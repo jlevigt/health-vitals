@@ -10,6 +10,8 @@ RUN bun install
 
 # --- Stage 3: Runner ---
 FROM base AS runner
+ARG APP_VERSION=dev
+ENV APP_VERSION=$APP_VERSION
 COPY --from=builder /app ./
 # Prune dev dependencies in place (more reliable for workspaces)
 RUN bun install --production

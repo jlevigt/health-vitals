@@ -9,7 +9,11 @@ const endpoint =
   env.NODE_ENV === "production" ? "https://binderlex.com" : `http://localhost:${PORT}`;
 
 app.listen(PORT, () => {
-  logger.info(`Server running at ${endpoint}`);
+  logger.info(`Server running at ${endpoint}`, {
+    version: env.APP_VERSION,
+    nodeEnv: env.NODE_ENV,
+    port: PORT,
+  });
 });
 
 // Graceful Shutdown

@@ -1,0 +1,362 @@
+name: Deploy Production
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      git_ref:
+        description: "Git ref or commit SHA on main to deploy (ignored when rollback_sha is set)"
+        required: false
+        default: "main"
+        type: string
+      rollback_sha:
+        description: "Optional 40-char Git SHA on main to redeploy from registry.fly.io (skips build & migrations)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Validate Trigger & Resolve Release SHA
+    runs-on: ubuntu-latest
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (
+        github.event_name == 'workflow_run' &&
+        github.event.workflow_run.name == 'CI' &&
+        github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_branch == 'main' &&
+        github.event.workflow_run.head_repository.full_name == github.repository &&
+        github.event.workflow_run.conclusion == 'success'
+      )
+    outputs:
+      deploy_sha: ${{ steps.resolve.outputs.deploy_sha }}
+      is_rollback: ${{ steps.resolve.outputs.is_rollback }}
+    steps:
+      - name: Checkout repository (trusted main history)
+        uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Resolve and verify release commit SHA
+        id: resolve
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          WORKFLOW_RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+          INPUT_GIT_REF: ${{ inputs.git_ref }}
+          INPUT_ROLLBACK_SHA: ${{ inputs.rollback_sha }}
+        run: |
+          set -euo pipefail
+
+          if [[ -n "${INPUT_ROLLBACK_SHA}" ]]; then
+            if [[ ! "${INPUT_ROLLBACK_SHA}" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "::error::rollback_sha must be a full 40-character lowercase hex Git SHA."
+              exit 1
+            fi
+            DEPLOY_SHA="${INPUT_ROLLBACK_SHA}"
+            IS_ROLLBACK="true"
+          else
+            if [[ "${EVENT_NAME}" == "workflow_run" ]]; then
+              TARGET_REF="${WORKFLOW_RUN_SHA}"
+            else
+              TARGET_REF="${INPUT_GIT_REF:-main}"
+            fi
+
+            if [[ "${TARGET_REF}" == "main" ]]; then
+              TARGET_REF="origin/main"
+            fi
+
+            DEPLOY_SHA="$(git rev-parse --verify "${TARGET_REF}^{commit}")"
+            IS_ROLLBACK="false"
+          fi
+
+          # Defense-in-depth: ensure the target commit is strictly an ancestor of origin/main
+          if ! git merge-base --is-ancestor "${DEPLOY_SHA}" origin/main; then
+            echo "::error::Commit ${DEPLOY_SHA} is not an ancestor of origin/main. Aborting production deploy."
+            exit 1
+          fi
+
+          echo "deploy_sha=${DEPLOY_SHA}" >> "${GITHUB_OUTPUT}"
+          echo "is_rollback=${IS_ROLLBACK}" >> "${GITHUB_OUTPUT}"
+          echo "Resolved release SHA: ${DEPLOY_SHA} (rollback=${IS_ROLLBACK})"
+
+  build-and-push:
+    name: Build & Push Immutable SHA Images
+    needs: prepare
+    runs-on: ubuntu-latest
+    environment: production
+    if: needs.prepare.outputs.is_rollback != 'true'
+    env:
+      DEPLOY_SHA: ${{ needs.prepare.outputs.deploy_sha }}
+    steps:
+      - name: Checkout verified release SHA
+        uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+        with:
+          ref: ${{ needs.prepare.outputs.deploy_sha }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@e468171a9de216ec08956ac3ada2f0791b6bd435 # v3.11.1
+
+      - name: Build Worker Image
+        uses: docker/build-push-action@263435318d21b8e681c14492fe198d362a7d2c83 # v6.18.0
+        with:
+          context: .
+          file: apps/worker/Dockerfile
+          load: true
+          push: false
+          tags: registry.fly.io/health-vitals-worker:${{ needs.prepare.outputs.deploy_sha }}
+          build-args: |
+            APP_VERSION=${{ needs.prepare.outputs.deploy_sha }}
+          cache-from: type=gha,scope=prod-worker
+          cache-to: type=gha,mode=max,scope=prod-worker
+
+      - name: Build API Image
+        uses: docker/build-push-action@263435318d21b8e681c14492fe198d362a7d2c83 # v6.18.0
+        with:
+          context: .
+          file: apps/api/Dockerfile
+          load: true
+          push: false
+          tags: registry.fly.io/health-vitals-api:${{ needs.prepare.outputs.deploy_sha }}
+          build-args: |
+            APP_VERSION=${{ needs.prepare.outputs.deploy_sha }}
+          cache-from: type=gha,scope=prod-api
+          cache-to: type=gha,mode=max,scope=prod-api
+
+      - name: Build Migrator Image (verify Dockerfile & warm cache before touching Neon)
+        uses: docker/build-push-action@263435318d21b8e681c14492fe198d362a7d2c83 # v6.18.0
+        with:
+          context: .
+          file: apps/jobs/migrator/Dockerfile
+          load: true
+          push: false
+          tags: health-vitals-migrator:${{ needs.prepare.outputs.deploy_sha }}
+          cache-from: type=gha,scope=prod-migrator
+          cache-to: type=gha,mode=max,scope=prod-migrator
+
+      - name: Verify Zero .env* Files in All Built Images
+        run: |
+          set -euo pipefail
+          for image in \
+            "registry.fly.io/health-vitals-worker:${DEPLOY_SHA}" \
+            "registry.fly.io/health-vitals-api:${DEPLOY_SHA}" \
+            "health-vitals-migrator:${DEPLOY_SHA}"; do
+            if docker run --rm --entrypoint sh "${image}" -c 'ls -A /app/.env* 2>/dev/null' | grep -q .; then
+              echo "::error::Secret leak detected: .env* file found inside ${image}"
+              exit 1
+            fi
+            echo "✓ Verified zero .env* files in ${image}"
+          done
+
+      - name: Log in to Fly Registry (Worker token)
+        uses: docker/login-action@5e57cd118135c172c3672efd75eb46360885c0ef # v3.6.0
+        with:
+          registry: registry.fly.io
+          username: x
+          password: ${{ secrets.FLY_API_TOKEN_WORKER }}
+
+      - name: Push Worker Image to registry.fly.io
+        run: docker push "registry.fly.io/health-vitals-worker:${DEPLOY_SHA}"
+
+      - name: Log in to Fly Registry (API token)
+        uses: docker/login-action@5e57cd118135c172c3672efd75eb46360885c0ef # v3.6.0
+        with:
+          registry: registry.fly.io
+          username: x
+          password: ${{ secrets.FLY_API_TOKEN_API }}
+
+      - name: Push API Image to registry.fly.io
+        run: docker push "registry.fly.io/health-vitals-api:${DEPLOY_SHA}"
+
+  migrate:
+    name: Run Production Database Migrations (Neon Direct)
+    needs: [prepare, build-and-push]
+    runs-on: ubuntu-latest
+    environment: production
+    if: needs.prepare.outputs.is_rollback != 'true'
+    env:
+      DEPLOY_SHA: ${{ needs.prepare.outputs.deploy_sha }}
+    steps:
+      - name: Checkout verified release SHA
+        uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+        with:
+          ref: ${{ needs.prepare.outputs.deploy_sha }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@e468171a9de216ec08956ac3ada2f0791b6bd435 # v3.11.1
+
+      - name: Load Cached Migrator Image
+        uses: docker/build-push-action@263435318d21b8e681c14492fe198d362a7d2c83 # v6.18.0
+        with:
+          context: .
+          file: apps/jobs/migrator/Dockerfile
+          load: true
+          push: false
+          tags: health-vitals-migrator:${{ needs.prepare.outputs.deploy_sha }}
+          cache-from: type=gha,scope=prod-migrator
+
+      - name: Execute One-Shot Migrator Container Against Neon Direct Endpoint
+        env:
+          DATABASE_URL_DIRECT: ${{ secrets.DATABASE_URL_DIRECT }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${DATABASE_URL_DIRECT}" ]]; then
+            echo "::error::DATABASE_URL_DIRECT secret is not configured in GitHub production environment."
+            exit 1
+          fi
+
+          docker run --rm \
+            -e NODE_ENV=production \
+            -e MIGRATOR_INIT_STORAGE=false \
+            -e DATABASE_URL="${DATABASE_URL_DIRECT}" \
+            "health-vitals-migrator:${DEPLOY_SHA}"
+
+  deploy-worker:
+    name: Deploy Worker (health-vitals-worker)
+    needs: [prepare, build-and-push, migrate]
+    runs-on: ubuntu-latest
+    environment: production
+    if: >-
+      always() &&
+      needs.prepare.result == 'success' &&
+      (
+        needs.prepare.outputs.is_rollback == 'true' ||
+        (needs.build-and-push.result == 'success' && needs.migrate.result == 'success')
+      )
+    env:
+      DEPLOY_SHA: ${{ needs.prepare.outputs.deploy_sha }}
+      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN_WORKER }}
+    steps:
+      - name: Checkout verified release SHA
+        uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+        with:
+          ref: ${{ needs.prepare.outputs.deploy_sha }}
+
+      - name: Set up Fly CLI
+        uses: superfly/flyctl-actions/setup-flyctl@fc53c09e1bc3be6f54706524e3b82c4f462f77be # 1.5
+
+      - name: Deploy Worker Immutable Image
+        run: |
+          flyctl deploy \
+            --ha=false \
+            --config infra/fly/worker.toml \
+            --image "registry.fly.io/health-vitals-worker:${DEPLOY_SHA}" \
+            --env "APP_VERSION=${DEPLOY_SHA}" \
+            --yes
+
+  deploy-api:
+    name: Deploy API (health-vitals-api)
+    needs: [prepare, deploy-worker]
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      DEPLOY_SHA: ${{ needs.prepare.outputs.deploy_sha }}
+      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN_API }}
+    steps:
+      - name: Checkout verified release SHA
+        uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+        with:
+          ref: ${{ needs.prepare.outputs.deploy_sha }}
+
+      - name: Set up Fly CLI
+        uses: superfly/flyctl-actions/setup-flyctl@fc53c09e1bc3be6f54706524e3b82c4f462f77be # 1.5
+
+      - name: Deploy API Immutable Image
+        run: |
+          flyctl deploy \
+            --ha=false \
+            --config infra/fly/api.toml \
+            --image "registry.fly.io/health-vitals-api:${DEPLOY_SHA}" \
+            --env "APP_VERSION=${DEPLOY_SHA}" \
+            --yes
+
+  verify:
+    name: Post-Deploy Verification & Release Summary
+    needs: [prepare, deploy-worker, deploy-api]
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      DEPLOY_SHA: ${{ needs.prepare.outputs.deploy_sha }}
+      IS_ROLLBACK: ${{ needs.prepare.outputs.is_rollback }}
+      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN_WORKER }}
+    steps:
+      - name: Set up Fly CLI
+        uses: superfly/flyctl-actions/setup-flyctl@fc53c09e1bc3be6f54706524e3b82c4f462f77be # 1.5
+
+      - name: Verify API /health & Deployed SHA
+        run: |
+          set -euo pipefail
+          HEALTH_URL="https://api.binderlex.com/health"
+          MAX_ATTEMPTS=12
+          SLEEP_SECONDS=5
+
+          for attempt in $(seq 1 "${MAX_ATTEMPTS}"); do
+            HTTP_CODE=$(curl -sS -o /tmp/health.json -w "%{http_code}" "${HEALTH_URL}" || echo "000")
+            if [[ "${HTTP_CODE}" == "200" ]]; then
+              VERSION=$(jq -r '.version // empty' /tmp/health.json)
+              MESSAGE=$(jq -r '.message // empty' /tmp/health.json)
+              DB_STATUS=$(jq -r '.db // empty' /tmp/health.json)
+              STORAGE_STATUS=$(jq -r '.storage // empty' /tmp/health.json)
+              QUEUE_STATUS=$(jq -r '.queue // empty' /tmp/health.json)
+
+              echo "Attempt ${attempt}: HTTP 200 (message=${MESSAGE}, version=${VERSION}, db=${DB_STATUS}, storage=${STORAGE_STATUS}, queue=${QUEUE_STATUS})"
+
+              if [[ "${MESSAGE}" == "OK" && "${VERSION}" == "${DEPLOY_SHA}" && "${DB_STATUS}" == "connected" && "${STORAGE_STATUS}" == "connected" && "${QUEUE_STATUS}" == "connected" ]]; then
+                echo "✓ API health and release SHA verified."
+                exit 0
+              fi
+            else
+              echo "Attempt ${attempt}/${MAX_ATTEMPTS}: HTTP ${HTTP_CODE} (waiting ${SLEEP_SECONDS}s for cold start / rollout)..."
+            fi
+            sleep "${SLEEP_SECONDS}"
+          done
+
+          echo "::error::API post-deploy health verification failed for SHA ${DEPLOY_SHA}."
+          cat /tmp/health.json 2>/dev/null || true
+          exit 1
+
+      - name: Verify Worker Machine State & Image Tag
+        run: |
+          set -euo pipefail
+          MACHINES_JSON="$(flyctl machine list --app health-vitals-worker --json)"
+          STARTED_MATCHES=$(echo "${MACHINES_JSON}" | jq --arg sha "${DEPLOY_SHA}" '[.[] | select(.state == "started" and (.config.image | contains($sha)))] | length')
+
+          if [[ "${STARTED_MATCHES}" -lt 1 ]]; then
+            echo "::error::No started health-vitals-worker Machine running image tag ${DEPLOY_SHA}."
+            echo "${MACHINES_JSON}" | jq '[.[] | {id, state, image: .config.image}]'
+            exit 1
+          fi
+
+          echo "✓ Worker Machine verified running image tag ${DEPLOY_SHA} (started=${STARTED_MATCHES})."
+
+      - name: Write Release Step Summary
+        if: always()
+        run: |
+          {
+            echo "## Production Release Summary"
+            echo ""
+            echo "| Field | Value |"
+            echo "| :--- | :--- |"
+            echo "| **Release SHA** | \`${DEPLOY_SHA}\` |"
+            echo "| **Mode** | \`$([[ "${IS_ROLLBACK}" == "true" ]] && echo "Rollback" || echo "Standard Release")\` |"
+            echo "| **Worker Image** | \`registry.fly.io/health-vitals-worker:${DEPLOY_SHA}\` |"
+            echo "| **API Image** | \`registry.fly.io/health-vitals-api:${DEPLOY_SHA}\` |"
+            echo ""
+            echo "### Rollback Procedure"
+            echo "Trigger **Deploy Production** via \`workflow_dispatch\` with \`rollback_sha\` set to a previous known-good 40-char SHA on \`main\`, or run locally:"
+            echo "\`\`\`bash"
+            echo "flyctl deploy --ha=false --config infra/fly/worker.toml --image registry.fly.io/health-vitals-worker:<GOOD_SHA> --env APP_VERSION=<GOOD_SHA>"
+            echo "flyctl deploy --ha=false --config infra/fly/api.toml --image registry.fly.io/health-vitals-api:<GOOD_SHA> --env APP_VERSION=<GOOD_SHA>"
+            echo "\`\`\`"
+          } >> "${GITHUB_STEP_SUMMARY}"

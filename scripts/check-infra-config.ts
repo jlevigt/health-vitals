@@ -45,6 +45,8 @@ const requiredFiles = [
   "infra/fly/worker.toml",
   "infra/fly/deploy.sh",
   ".github/workflows/ci.yml",
+  ".github/workflows/deploy-production.yml",
+  ".dockerignore",
 ];
 
 const contents = new Map<string, string>();
@@ -53,13 +55,16 @@ for (const file of requiredFiles) {
 }
 
 // 2. Verify Neon bucket name parity across neon.ts, Fly configs, production.env.example, and platform storage
-const expectedBucket = "health-vitals-uploads";
+const expectedBucket = "uploads";
 const neonTs = contents.get("neon.ts") ?? "";
 const apiToml = contents.get("infra/fly/api.toml") ?? "";
 const workerToml = contents.get("infra/fly/worker.toml") ?? "";
 const prodEnvContent = contents.get("infra/production.env.example") ?? "";
 
-check(neonTs.includes(`"${expectedBucket}"`), `neon.ts must declare bucket "${expectedBucket}"`);
+check(
+  neonTs.includes(`"${expectedBucket}"`) || neonTs.includes(`${expectedBucket}:`),
+  `neon.ts must declare bucket "${expectedBucket}"`,
+);
 check(
   apiToml.includes(`STORAGE_BUCKET = "${expectedBucket}"`),
   `infra/fly/api.toml must set STORAGE_BUCKET = "${expectedBucket}"`,
@@ -127,6 +132,59 @@ for (const key of requiredProdKeys.filter((k) => k !== "VITE_API_URL")) {
   check(
     envTs.includes(`${key}:`),
     `packages/platform/src/config/env.ts does not define key "${key}"`,
+  );
+}
+
+// 7. Verify .dockerignore excludes .env.* secrets
+const dockerignore = contents.get(".dockerignore") ?? "";
+check(
+  dockerignore.split("\n").some((line) => line.trim() === ".env.*"),
+  ".dockerignore must exclude .env.* so local .env.production secrets are never copied into images",
+);
+
+// 8. Verify CI remains independent of production credentials
+const ciYml = contents.get(".github/workflows/ci.yml") ?? "";
+check(
+  !ciYml.includes("FLY_API_TOKEN") && !ciYml.includes("DATABASE_URL_DIRECT"),
+  ".github/workflows/ci.yml must not reference production secrets (FLY_API_TOKEN, DATABASE_URL_DIRECT)",
+);
+
+// 9. Verify deploy-production.yml security, ordering, and cost guardrails
+const cdYml = contents.get(".github/workflows/deploy-production.yml") ?? "";
+check(
+  cdYml.includes("cancel-in-progress: false"),
+  ".github/workflows/deploy-production.yml must serialize deployments with cancel-in-progress: false",
+);
+check(
+  cdYml.includes("--ha=false"),
+  ".github/workflows/deploy-production.yml must enforce --ha=false to preserve single-Machine cost bounds",
+);
+check(
+  cdYml.includes("github.event.workflow_run.event == 'push'") &&
+    cdYml.includes("github.event.workflow_run.head_branch == 'main'") &&
+    cdYml.includes("github.event.workflow_run.head_repository.full_name == github.repository") &&
+    cdYml.includes("github.event.workflow_run.conclusion == 'success'"),
+  ".github/workflows/deploy-production.yml must validate workflow_run event, branch, repository, and conclusion",
+);
+check(
+  cdYml.includes("needs: [prepare, build-and-push]") &&
+    cdYml.includes("needs: [prepare, build-and-push, migrate]") &&
+    cdYml.includes("needs: [prepare, deploy-worker]"),
+  ".github/workflows/deploy-production.yml must enforce Build & Push -> Migrations -> Worker -> API ordering",
+);
+check(
+  cdYml.includes("MIGRATOR_INIT_STORAGE=false") && cdYml.includes("DATABASE_URL_DIRECT"),
+  ".github/workflows/deploy-production.yml must run migrations with MIGRATOR_INIT_STORAGE=false and DATABASE_URL_DIRECT",
+);
+
+const usesLines = cdYml
+  .split("\n")
+  .map((line) => line.trim())
+  .filter((line) => line.startsWith("uses:"));
+for (const line of usesLines) {
+  check(
+    /@[0-9a-f]{40}\b/.test(line),
+    `.github/workflows/deploy-production.yml must pin action to a 40-char commit SHA: ${line}`,
   );
 }
 

@@ -1,14 +1,14 @@
 import { AppError, ValidationError } from "@health-vitals/platform";
 import type { NextFunction, Request, Response } from "express";
 import { z } from "zod";
-import { db, logger, storage } from "@/container.ts";
+import { db, logger, storage, uploadsBucket } from "@/container.ts";
 import { DeleteFileService } from "./service.ts";
 
 const fileIdParamSchema = z.object({
   file_id: z.string().uuid("Invalid file ID"),
 });
 
-const service = new DeleteFileService(db, storage, logger);
+const service = new DeleteFileService(db, storage, logger, uploadsBucket);
 
 export async function deleteFileController(req: Request, res: Response, next: NextFunction) {
   try {

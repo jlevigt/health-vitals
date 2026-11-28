@@ -38,6 +38,7 @@ const healthDependencyStatusSchema = z.enum(["connected", "disconnected"]);
 const healthCheckResponseSchema = z.object({
   uptime: z.number(),
   message: z.enum(["OK", "DEGRADED"]),
+  version: z.string(),
   timestamp: z.number().int(),
   db: healthDependencyStatusSchema,
   storage: healthDependencyStatusSchema,

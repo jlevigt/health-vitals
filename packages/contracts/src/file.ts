@@ -62,14 +62,23 @@ export const ListFilesQuerySchema = z.object({
 export type ListFilesQuery = z.infer<typeof ListFilesQuerySchema>;
 
 /**
+ * Zod schema for file processing jobs sent to RabbitMQ.
+ *
+ * Uses default strip behavior (never `.strict()`) so older workers safely ignore
+ * additive optional fields produced by newer API versions during N/N+1 rollouts
+ * or rollbacks.
+ */
+export const FileProcessJobPayloadSchema = z.object({
+  file_id: z.string().uuid(),
+  object_key: z.string().min(1),
+  user_id: z.string().uuid(),
+  enqueued_at: z.string().min(1),
+});
+
+/**
  * Payload for file processing jobs sent to RabbitMQ
  */
-export interface FileProcessJobPayload {
-  file_id: string;
-  object_key: string;
-  user_id: string;
-  enqueued_at: string;
-}
+export type FileProcessJobPayload = z.infer<typeof FileProcessJobPayloadSchema>;
 
 /**
  * File record as stored in the database

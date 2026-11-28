@@ -7,13 +7,25 @@
 
 import type { FileProcessJobPayload } from "@health-vitals/contracts";
 import { Queues } from "@health-vitals/platform";
+import { env } from "@health-vitals/platform/config/env";
 import { processFileJob } from "./consumers/ai-extraction/handler.ts";
-import { db, getQueue, llmProvider, logger, shutdown, storage } from "./container.ts";
+import {
+  db,
+  getQueue,
+  llmProvider,
+  logger,
+  shutdown,
+  storage,
+  uploadsBucket,
+} from "./container.ts";
 
 const PREFETCH_COUNT = 1; // Process one job at a time for rate limiting
 
 async function main() {
-  logger.info("Starting worker...");
+  logger.info("Starting worker...", {
+    version: env.APP_VERSION,
+    nodeEnv: env.NODE_ENV,
+  });
 
   // Test database connection
   try {
@@ -62,7 +74,7 @@ async function main() {
     }
 
     try {
-      await processFileJob(payload, { db, storage, logger, llmProvider });
+      await processFileJob(payload, { db, storage, logger, llmProvider, uploadsBucket });
 
       const duration = Date.now() - startTime;
       logger.info("Job completed successfully", {

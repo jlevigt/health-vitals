@@ -12,6 +12,8 @@ import type { StorageClient, StorageConfig } from "./interface.ts";
  * Create an S3-compatible storage client (works with Minio and Cloudflare R2)
  */
 export function createStorageClient(config: StorageConfig): StorageClient {
+  const defaultBucket = config.bucket ?? Buckets.UPLOADS;
+
   const s3 = new S3Client({
     endpoint: config.endpoint,
     region: config.region,
@@ -108,9 +110,9 @@ export function createStorageClient(config: StorageConfig): StorageClient {
 
     async checkConnection(): Promise<boolean> {
       try {
-        await s3.send(new ListObjectsV2Command({ Bucket: Buckets.UPLOADS, MaxKeys: 1 }));
+        await s3.send(new ListObjectsV2Command({ Bucket: defaultBucket, MaxKeys: 1 }));
         return true;
-      } catch (err) {
+      } catch (_err) {
         return false;
       }
     },

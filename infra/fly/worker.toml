@@ -7,7 +7,7 @@ primary_region = "iad"
 
 [env]
   NODE_ENV = "production"
-  STORAGE_BUCKET = "health-vitals-uploads"
+  STORAGE_BUCKET = "uploads"
   LLM_PROVIDER = "google"
   GEMINI_MODEL = "gemini-3.5-flash-lite"
 

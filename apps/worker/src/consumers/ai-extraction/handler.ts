@@ -23,6 +23,7 @@ export interface JobContext {
   storage: StorageClient;
   logger: Logger;
   llmProvider: LLMProvider;
+  uploadsBucket?: string;
 }
 
 export async function processFileJob(
@@ -74,9 +75,10 @@ export async function processFileJob(
     });
 
     // Step 3: Download file from storage
+    const bucketName = ctx.uploadsBucket ?? Buckets.UPLOADS;
     let fileBuffer: Buffer;
     try {
-      fileBuffer = await storage.getFile(Buckets.UPLOADS, object_key);
+      fileBuffer = await storage.getFile(bucketName, object_key);
       logger.info("File downloaded from storage", {
         fileId: file_id,
         sizeBytes: fileBuffer.length,

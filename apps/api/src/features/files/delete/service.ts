@@ -16,6 +16,7 @@ export class DeleteFileService {
     private db: Database,
     private storage: StorageClient,
     private logger: Logger,
+    private uploadsBucket: string = Buckets.UPLOADS,
   ) {}
 
   async execute(userId: string, fileId: string): Promise<DeleteFileResult> {
@@ -34,7 +35,7 @@ export class DeleteFileService {
     const { id, object_key: objectKey } = result.rows[0] as { id: string; object_key: string };
 
     try {
-      await this.storage.deleteFile(Buckets.UPLOADS, objectKey);
+      await this.storage.deleteFile(this.uploadsBucket, objectKey);
     } catch (storageError: unknown) {
       this.logger.warn("File record deleted, but object removal from storage failed", {
         fileId: id,

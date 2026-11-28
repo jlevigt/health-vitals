@@ -14,6 +14,7 @@ export class RequestUploadService {
     private db: Database,
     private storage: StorageClient,
     private logger: Logger,
+    private uploadsBucket: string = Buckets.UPLOADS,
   ) {}
 
   async execute(userId: string, files: FileUploadItem[]): Promise<RequestUploadResponse> {
@@ -41,7 +42,7 @@ export class RequestUploadService {
 
         // Generate signed upload URL
         const uploadUrl = await this.storage.getSignedUploadUrl(
-          Buckets.UPLOADS,
+          this.uploadsBucket,
           objectKey,
           SIGNED_URL_EXPIRES_IN,
           file.content_type,

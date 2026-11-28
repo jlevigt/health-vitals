@@ -40,12 +40,15 @@ db.on("error", (err) => {
 });
 
 // === Storage ===
+export const uploadsBucket: string = env.STORAGE_BUCKET;
+
 export const storage: StorageClient = createStorageClient({
   endpoint: env.STORAGE_ENDPOINT,
   region: env.STORAGE_REGION,
   accessKeyId: env.STORAGE_ACCESS_KEY,
   secretAccessKey: env.STORAGE_SECRET_KEY,
   forcePathStyle: true,
+  bucket: uploadsBucket,
 });
 
 // === Queue (API is publisher) ===

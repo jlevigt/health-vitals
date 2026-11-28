@@ -1,10 +1,10 @@
 import { RequestUploadBodySchema } from "@health-vitals/contracts";
 import { AppError } from "@health-vitals/platform";
 import type { NextFunction, Request, Response } from "express";
-import { db, logger, storage } from "@/container.ts";
+import { db, logger, storage, uploadsBucket } from "@/container.ts";
 import { RequestUploadService } from "./service.ts";
 
-const service = new RequestUploadService(db, storage, logger);
+const service = new RequestUploadService(db, storage, logger, uploadsBucket);
 
 export async function requestUploadController(req: Request, res: Response, next: NextFunction) {
   try {

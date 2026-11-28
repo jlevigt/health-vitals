@@ -8,7 +8,7 @@ primary_region = "iad"
 [env]
   NODE_ENV = "production"
   PORT = "3000"
-  STORAGE_BUCKET = "health-vitals-uploads"
+  STORAGE_BUCKET = "uploads"
   LLM_PROVIDER = "google"
 
 [http_service]

@@ -1,7 +1,17 @@
 node_modules
 dist
+coverage
 .git
 .env
+.env.*
+.neon
 .agents
 .github
+docs
+infra
+scripts
+tests
+compose.yml
+apps/*/compose.yml
 *.log
+*.md

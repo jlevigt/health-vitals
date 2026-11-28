@@ -26,14 +26,18 @@ flowchart LR
 
 ## 2. Production Deploy Pipeline
 
-Ordered release sequence ensuring forward-only schema migrations run before new backend containers roll out.
+Automated GitHub Actions CD pipeline ([`.github/workflows/deploy-production.yml`](../../.github/workflows/deploy-production.yml)) triggered on green `CI` runs on `main` (or controlled `workflow_dispatch`), ensuring all container images build cleanly before forward-only migrations execute against Neon's direct endpoint and before Worker and API roll out sequentially.
 
 ```mermaid
 flowchart LR
-    CI["GitHub Actions (Green CI)"] --> Migrate["1. bun run migration:run (Neon)"]
-    Migrate --> FlyDeploy["2. ./infra/fly/deploy.sh (Fly.io)"]
-    FlyDeploy --> WebDeploy["3. vercel --prod (Vercel)"]
+    CI["GitHub Actions (Green CI on main)"] --> BuildPush["1. Build & Push SHA Images (registry.fly.io)"]
+    BuildPush --> Migrate["2. One-Shot Migrator (Neon Direct)"]
+    Migrate --> Worker["3. Deploy Worker (Fly.io, --ha=false)"]
+    Worker --> API["4. Deploy API (Fly.io, --ha=false)"]
+    API --> Verify["5. Smoke Verification (/health + SHA)"]
 ```
+
+*(Frontend `apps/web` deploys independently on Vercel from `main`.)*
 
 ---
 
@@ -62,7 +66,7 @@ flowchart LR
 | :--- | :--- | :--- |
 | **Ingress / TLS** | Traefik v3.6 HTTP (`*.localhost`) | Cloudflare DNS + Vercel TLS (`binderlex.com`) + Fly.io Let's Encrypt (`api.binderlex.com`) |
 | **PostgreSQL** | Docker `postgres:17-alpine` | Neon Serverless PostgreSQL (`sslmode=require`, 7d preview branch TTL in `neon.ts`) |
-| **Object Storage** | Docker `minio/minio` | Neon Object Storage (`health-vitals-uploads` private bucket in `neon.ts`) |
+| **Object Storage** | Docker `minio/minio` | Neon Object Storage (`uploads` private bucket in `neon.ts`; deliberate cutover to `lab-reports` tracked separately) |
 | **Message Broker** | Docker `rabbitmq:3-management-alpine` (`amqp://`) | CloudAMQP Little Lemur in `us-east-1` (`amqps://`, durable queue `file_processing`) |
 | **Backend Compute** | Local Bun watch or Docker Compose | Fly.io `iad`: `health-vitals-api` (`shared-cpu-1x`, 512 MB, auto-stop/start, `/health` 30s) & `health-vitals-worker` (`shared-cpu-1x`, 512 MB) |
 | **Frontend Hosting** | Vite dev server (`:5173`) or MSW `dev:mock` | Vercel CDN (`apps/web/vercel.json`) |

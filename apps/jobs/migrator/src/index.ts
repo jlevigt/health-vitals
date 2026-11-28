@@ -8,29 +8,148 @@ import {
   PutBucketCorsCommand,
   S3Client,
 } from "@aws-sdk/client-s3";
-import { env } from "@health-vitals/platform/config/env";
-import { createLogger } from "@health-vitals/platform/logger";
-import { Buckets } from "@health-vitals/platform/storage";
+import { type MigratorEnv, parseMigratorEnv } from "@health-vitals/platform/config/env";
+import { createLogger, type Logger } from "@health-vitals/platform/logger";
 import { Client } from "pg";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-const logger = createLogger({ name: "migrator" });
+export const MIGRATOR_ADVISORY_LOCK_ID = 1769100000000;
 
 /**
- * Calculate SHA-256 checksum of a string
+ * Immutable historical migrations that were applied to production with outer
+ * `BEGIN;` / `COMMIT;` statements before the migrator enforced per-file
+ * transaction wrapping. Their files on disk must NEVER be edited so SHA-256
+ * checksums stay identical; only their outer wrapper is stripped in memory
+ * immediately before execution.
  */
-function calculateChecksum(content: string): string {
+export const LEGACY_WRAPPED_MIGRATIONS = new Set<string>([
+  "1737210000000_users_auth.sql",
+  "1769100000000_add_files_table.sql",
+  "1769100100000_add_domain_tables.sql",
+  "1769100200000_add_llm_requests_table.sql",
+]);
+
+/**
+ * Calculate SHA-256 checksum of exact raw migration file contents.
+ */
+export function calculateChecksum(content: string): string {
   return crypto.createHash("sha256").update(content).digest("hex");
 }
 
-async function initStorage() {
-  const endpoint = env.STORAGE_ENDPOINT;
-  const region = env.STORAGE_REGION;
-  const accessKeyId = env.STORAGE_ACCESS_KEY;
-  const secretAccessKey = env.STORAGE_SECRET_KEY;
+/**
+ * Strip comments, single-quoted string literals, and dollar-quoted blocks
+ * (e.g., `DO $$ BEGIN ... END $$;`) so top-level transaction control keywords
+ * can be detected accurately without false positives on PL/pgSQL blocks.
+ */
+function stripNonTopLevelSql(sql: string): string {
+  return sql
+    .replace(/--[^\n]*/g, " ")
+    .replace(/\/\*[\s\S]*?\*\//g, " ")
+    .replace(/\$([A-Za-z_][A-Za-z0-9_]*)?\$[\s\S]*?\$\1\$/g, " ")
+    .replace(/'(?:''|[^'])*'/g, " ");
+}
 
-  logger.info(`🔌 Connecting to storage at ${endpoint}...`);
+const TOP_LEVEL_TXN_REGEX = /\b(BEGIN|START\s+TRANSACTION|COMMIT|ROLLBACK)\b/i;
+
+/**
+ * Prepare migration SQL for execution inside the migrator's per-file transaction.
+ *
+ * - For the 4 immutable legacy files, strips only the outer leading `BEGIN;`
+ *   and trailing `COMMIT;` in memory while preserving the unmodified file bytes
+ *   used for SHA-256 checksum computation.
+ * - For all new migrations, fails fast if manual transaction control statements
+ *   (`BEGIN`, `START TRANSACTION`, `COMMIT`, `ROLLBACK`) are present at top level.
+ */
+export function prepareMigrationSql(filename: string, rawSql: string): string {
+  let executableSql = rawSql;
+
+  if (LEGACY_WRAPPED_MIGRATIONS.has(filename)) {
+    executableSql = executableSql
+      .replace(/^\s*(?:--[^\n]*\n\s*)*BEGIN\s*;/i, "")
+      .replace(/COMMIT\s*;\s*(?:--[^\n]*\n\s*)*$/i, "")
+      .trim();
+  }
+
+  const sanitized = stripNonTopLevelSql(executableSql);
+  const match = sanitized.match(TOP_LEVEL_TXN_REGEX);
+
+  if (match) {
+    throw new Error(
+      `Migration "${filename}" contains manual transaction control statement "${match[0]}". ` +
+        `Remove top-level BEGIN/COMMIT/ROLLBACK statements; the migrator manages per-file transactions automatically.`,
+    );
+  }
+
+  return executableSql;
+}
+
+/**
+ * Enforce Neon direct (unpooled) connection strings in production because
+ * session-level advisory locks and schema DDL are unsafe over PgBouncer
+ * transaction pooling (`-pooler` endpoints).
+ */
+export function assertDirectConnectionInProduction(databaseUrl: string, nodeEnv: string): void {
+  if (nodeEnv !== "production") {
+    return;
+  }
+
+  let hostname: string;
+  try {
+    hostname = new URL(databaseUrl).hostname;
+  } catch {
+    throw new Error("Invalid DATABASE_URL format for production migration.");
+  }
+
+  if (hostname.includes("-pooler")) {
+    throw new Error(
+      `Production migrations must use a direct (unpooled) PostgreSQL connection string, ` +
+        `not a pooled "-pooler" endpoint (hostname: ${hostname}).`,
+    );
+  }
+}
+
+function isS3NotFoundError(error: unknown): boolean {
+  if (typeof error !== "object" || error === null) {
+    return false;
+  }
+  const err = error as { name?: string; $metadata?: { httpStatusCode?: number } };
+  return err.name === "NotFound" || err.$metadata?.httpStatusCode === 404;
+}
+
+function getErrorName(error: unknown): string | undefined {
+  if (typeof error === "object" && error !== null && "name" in error) {
+    const name = (error as { name?: unknown }).name;
+    return typeof name === "string" ? name : undefined;
+  }
+  return undefined;
+}
+
+function getErrorMessage(error: unknown): string {
+  if (error instanceof Error) {
+    return error.message;
+  }
+  return String(error);
+}
+
+export async function initStorage(migratorEnv: MigratorEnv, logger: Logger): Promise<void> {
+  if (!migratorEnv.MIGRATOR_INIT_STORAGE) {
+    logger.info("Skipping storage bucket initialization (MIGRATOR_INIT_STORAGE=false)");
+    return;
+  }
+
+  const endpoint = migratorEnv.STORAGE_ENDPOINT;
+  const region = migratorEnv.STORAGE_REGION;
+  const accessKeyId = migratorEnv.STORAGE_ACCESS_KEY;
+  const secretAccessKey = migratorEnv.STORAGE_SECRET_KEY;
+
+  if (!endpoint || !region || !accessKeyId || !secretAccessKey) {
+    throw new Error("Storage credentials are required when MIGRATOR_INIT_STORAGE is enabled");
+  }
+
+  const bucketName = migratorEnv.STORAGE_BUCKET;
+
+  logger.info("Connecting to storage for bucket initialization", { endpoint, bucket: bucketName });
 
   const s3 = new S3Client({
     endpoint,
@@ -42,27 +161,22 @@ async function initStorage() {
     forcePathStyle: true,
   });
 
-  const bucketName = Buckets.UPLOADS;
-
   try {
-    // 1. Check if bucket exists
     try {
       await s3.send(new HeadBucketCommand({ Bucket: bucketName }));
-      logger.info(`✅ Bucket '${bucketName}' already exists.`);
-    } catch (error: any) {
-      if (error.name === "NotFound" || error.$metadata?.httpStatusCode === 404) {
-        // 2. Create bucket
-        logger.info(`🛠️ Creating bucket '${bucketName}'...`);
+      logger.info("Storage bucket already exists", { bucket: bucketName });
+    } catch (error: unknown) {
+      if (isS3NotFoundError(error)) {
+        logger.info("Creating storage bucket", { bucket: bucketName });
         await s3.send(new CreateBucketCommand({ Bucket: bucketName }));
-        logger.info(`✅ Bucket '${bucketName}' created.`);
+        logger.info("Storage bucket created", { bucket: bucketName });
       } else {
         throw error;
       }
     }
 
-    // 3. Set CORS policy
     try {
-      logger.info(`🔐 Setting CORS policy for '${bucketName}'...`);
+      logger.info("Applying CORS policy to storage bucket", { bucket: bucketName });
       await s3.send(
         new PutBucketCorsCommand({
           Bucket: bucketName,
@@ -79,148 +193,254 @@ async function initStorage() {
           },
         }),
       );
-      logger.info(`✅ CORS policy set.`);
-    } catch (corsError: any) {
-      if (corsError.name === "NotImplemented") {
+      logger.info("Storage bucket CORS policy applied", { bucket: bucketName });
+    } catch (corsError: unknown) {
+      if (getErrorName(corsError) === "NotImplemented") {
         logger.info(
-          `ℹ️ CORS policy not supported by this storage provider (NotImplemented). ` +
-            `Ensure CORS is handled by the server environment (e.g., MINIO_API_CORS_ALLOW_ORIGIN).`,
+          "CORS policy not supported by storage provider (NotImplemented); configure CORS via server environment.",
         );
       } else {
-        logger.warn(
-          `⚠️ Warning: Failed to set CORS policy. Client uploads might fail if running in browser.\n` +
-            `Message: ${corsError.message}`,
-        );
+        logger.warn("Failed to set storage bucket CORS policy", {
+          bucket: bucketName,
+          message: getErrorMessage(corsError),
+        });
       }
     }
-  } catch (error) {
-    logger.error("❌ Error initializing storage:", { error });
-    // We don't exit here to allow migrations to run even if storage init fails
+  } catch (error: unknown) {
+    logger.error("Error initializing storage", {
+      bucket: bucketName,
+      message: getErrorMessage(error),
+    });
+    // Do not block migrations if local storage initialization fails
   }
 }
 
-async function migrate() {
-  // Create single connection using DATABASE_URL
+export interface RunMigrationsOptions {
+  databaseUrl: string;
+  migrationsDir: string;
+  nodeEnv: string;
+  logger: Logger;
+}
+
+export interface RunMigrationsResult {
+  applied: string[];
+  skipped: number;
+  durationMs: number;
+}
+
+interface PlannedMigration {
+  file: string;
+  checksum: string;
+  executableSql: string;
+}
+
+async function ensureMigrationsTable(client: Client): Promise<void> {
+  await client.query(`
+    CREATE TABLE IF NOT EXISTS migrations (
+      id SERIAL PRIMARY KEY,
+      name VARCHAR(255) NOT NULL,
+      checksum CHAR(64) NOT NULL,
+      run_at TIMESTAMP DEFAULT NOW()
+    );
+  `);
+
+  await client.query(`
+    DO $$
+    BEGIN
+      IF NOT EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_name = 'migrations' AND column_name = 'checksum'
+      ) THEN
+        ALTER TABLE migrations ADD COLUMN checksum CHAR(64);
+      END IF;
+    END $$;
+  `);
+}
+
+async function verifyAndPlanMigrations(
+  client: Client,
+  migrationsDir: string,
+  files: string[],
+  appliedMigrations: Map<string, string | null>,
+  logger: Logger,
+): Promise<{ pending: PlannedMigration[]; skipped: number }> {
+  const pending: PlannedMigration[] = [];
+  let skipped = 0;
+
+  for (const file of files) {
+    const filePath = path.join(migrationsDir, file);
+    const rawSql = fs.readFileSync(filePath, "utf-8");
+    const currentChecksum = calculateChecksum(rawSql);
+
+    if (!appliedMigrations.has(file)) {
+      pending.push({
+        file,
+        checksum: currentChecksum,
+        executableSql: prepareMigrationSql(file, rawSql),
+      });
+      continue;
+    }
+
+    const storedChecksum = appliedMigrations.get(file);
+    if (storedChecksum) {
+      if (storedChecksum.trim() !== currentChecksum) {
+        logger.error("Migration checksum divergence detected", {
+          file,
+          storedChecksum: storedChecksum.trim(),
+          currentChecksum,
+        });
+        throw new Error(`Migration checksum mismatch for ${file}`);
+      }
+    } else {
+      logger.info("Backfilling missing checksum for applied migration", { file });
+      await client.query("UPDATE migrations SET checksum = $1 WHERE name = $2", [
+        currentChecksum,
+        file,
+      ]);
+    }
+
+    skipped++;
+  }
+
+  return { pending, skipped };
+}
+
+async function applySingleMigration(
+  client: Client,
+  migration: PlannedMigration,
+  logger: Logger,
+): Promise<void> {
+  logger.info("Applying migration", { file: migration.file });
+  await client.query("BEGIN");
+
+  try {
+    await client.query(migration.executableSql);
+    await client.query("INSERT INTO migrations (name, checksum) VALUES ($1, $2)", [
+      migration.file,
+      migration.checksum,
+    ]);
+    await client.query("COMMIT");
+  } catch (error: unknown) {
+    try {
+      await client.query("ROLLBACK");
+    } catch {
+      // Ignore rollback errors if connection already dropped
+    }
+    logger.error("Migration failed; rolled back transaction", {
+      file: migration.file,
+      message: getErrorMessage(error),
+    });
+    throw error;
+  }
+}
+
+export async function runMigrations(options: RunMigrationsOptions): Promise<RunMigrationsResult> {
+  const { databaseUrl, migrationsDir, nodeEnv, logger } = options;
+  const startedAt = Date.now();
+
+  assertDirectConnectionInProduction(databaseUrl, nodeEnv);
+
+  if (!fs.existsSync(migrationsDir)) {
+    throw new Error(`Migrations directory not found: ${migrationsDir}`);
+  }
+
+  const files = fs
+    .readdirSync(migrationsDir)
+    .filter((file) => file.endsWith(".sql"))
+    .sort();
+
   const client = new Client({
-    connectionString: env.DATABASE_URL,
+    connectionString: databaseUrl,
   });
+
+  let lockAcquired = false;
 
   try {
     await client.connect();
+    logger.info("Starting database migrations", {
+      migrationsDir,
+      fileCount: files.length,
+    });
 
-    logger.info("Starting database migrations...");
+    // Acquire session-level advisory lock so it remains held across all
+    // per-file transactions until explicitly unlocked (or connection closes).
+    await client.query("SELECT pg_advisory_lock($1)", [MIGRATOR_ADVISORY_LOCK_ID]);
+    lockAcquired = true;
 
-    // 1. Start Transaction
-    await client.query("BEGIN");
+    await ensureMigrationsTable(client);
 
-    // 2. Advisory Lock (consistent ID across all instances)
-    await client.query("SELECT pg_advisory_xact_lock(1769100000000)");
-
-    // 3. Create control table if not exists with checksum column
-    await client.query(`
-      CREATE TABLE IF NOT EXISTS migrations (
-        id SERIAL PRIMARY KEY,
-        name VARCHAR(255) NOT NULL,
-        checksum CHAR(64) NOT NULL,
-        run_at TIMESTAMP DEFAULT NOW()
-      );
-    `);
-
-    // Ensure checksum column exists (for backward compatibility if migrating from older version)
-    await client.query(`
-      DO $$ 
-      BEGIN 
-        IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='migrations' AND column_name='checksum') THEN
-          ALTER TABLE migrations ADD COLUMN checksum CHAR(64);
-        END IF;
-      END $$;
-    `);
-
-    // 4. Read applied migrations
-    const { rows: appliedRows } = await client.query("SELECT name, checksum FROM migrations");
+    const { rows: appliedRows } = await client.query<{
+      name: string;
+      checksum: string | null;
+    }>("SELECT name, checksum FROM migrations");
     const appliedMigrations = new Map(appliedRows.map((row) => [row.name, row.checksum]));
 
-    // 5. Resolve migration files directory
-    const migrationsDir =
-      process.env.MIGRATIONS_DIR || path.join(__dirname, "../../../../database/migrations");
+    // Phase 1: Verify ALL already-applied checksums and validate ALL pending SQL
+    const { pending, skipped } = await verifyAndPlanMigrations(
+      client,
+      migrationsDir,
+      files,
+      appliedMigrations,
+      logger,
+    );
 
-    logger.info(`Reading migrations from: ${migrationsDir}`);
-
-    if (!fs.existsSync(migrationsDir)) {
-      logger.error(`Migrations directory not found: ${migrationsDir}`);
-      process.exit(1);
+    // Phase 2: Execute each pending migration + control-table insert atomically
+    const applied: string[] = [];
+    for (const migration of pending) {
+      await applySingleMigration(client, migration, logger);
+      applied.push(migration.file);
     }
 
-    const files = fs
-      .readdirSync(migrationsDir)
-      .filter((file) => file.endsWith(".sql"))
-      .sort();
+    const durationMs = Date.now() - startedAt;
 
-    // 6. Execution Loop
-    let count = 0;
-    for (const file of files) {
-      const filePath = path.join(migrationsDir, file);
-      const sql = fs.readFileSync(filePath, "utf-8");
-      const currentChecksum = calculateChecksum(sql);
-
-      if (appliedMigrations.has(file)) {
-        // Verify checksum
-        const storedChecksum = appliedMigrations.get(file);
-
-        if (storedChecksum) {
-          if (storedChecksum.trim() !== currentChecksum) {
-            logger.error(`❌ DIVERGENCE DETECTED: Migration "${file}" has been modified!`);
-            logger.error(`   Stored: ${storedChecksum}`);
-            logger.error(`   Current: ${currentChecksum}`);
-            throw new Error(`Migration checksum mismatch for ${file}`);
-          }
-        } else {
-          // Backfill missing checksum for existing migration
-          logger.info(`Backfilling missing checksum for: ${file}`);
-          await client.query("UPDATE migrations SET checksum = $1 WHERE name = $2", [
-            currentChecksum,
-            file,
-          ]);
-        }
-        continue;
-      }
-
-      logger.info(`Applying migration: ${file}`);
-
-      // Execute migration SQL
-      await client.query(sql);
-
-      // Record migration with checksum
-      await client.query("INSERT INTO migrations (name, checksum) VALUES ($1, $2)", [
-        file,
-        currentChecksum,
-      ]);
-      count++;
-    }
-
-    // 7. Final Commit
-    await client.query("COMMIT");
-
-    if (count > 0) {
-      logger.info(`Successfully applied ${count} migrations.`);
+    if (applied.length > 0) {
+      logger.info("Database migrations completed", {
+        appliedCount: applied.length,
+        skippedCount: skipped,
+        applied,
+        durationMs,
+      });
     } else {
-      logger.info("Database is already up to date.");
+      logger.info("Database is already up to date", {
+        skippedCount: skipped,
+        durationMs,
+      });
     }
-  } catch (error) {
-    // Rollback on error
-    try {
-      await client.query("ROLLBACK");
-    } catch (_ignore) {}
-    logger.error("Migration failed. Transaction rolled back.", { error });
-    process.exit(1);
+
+    return { applied, skipped, durationMs };
   } finally {
+    if (lockAcquired) {
+      try {
+        await client.query("SELECT pg_advisory_unlock($1)", [MIGRATOR_ADVISORY_LOCK_ID]);
+      } catch {
+        // Postgres releases session advisory locks automatically on disconnect
+      }
+    }
     await client.end();
   }
 }
 
-async function run() {
-  await initStorage();
-  await migrate();
+async function main(): Promise<void> {
+  const logger = createLogger({ name: "migrator" });
+
+  try {
+    const migratorEnv = parseMigratorEnv();
+    const migrationsDir =
+      migratorEnv.MIGRATIONS_DIR || path.join(__dirname, "../../../../database/migrations");
+
+    await initStorage(migratorEnv, logger);
+    await runMigrations({
+      databaseUrl: migratorEnv.DATABASE_URL,
+      migrationsDir,
+      nodeEnv: migratorEnv.NODE_ENV,
+      logger,
+    });
+  } catch (error: unknown) {
+    logger.error("Migrator execution failed", { message: getErrorMessage(error) });
+    process.exit(1);
+  }
 }
 
-run();
+if (import.meta.main) {
+  main();
+}

@@ -22,4 +22,5 @@ export interface StorageConfig {
   accessKeyId: string;
   secretAccessKey: string;
   forcePathStyle?: boolean;
+  bucket?: string;
 }

@@ -24,19 +24,15 @@ mkdir -p "$MIGRATIONS_DIR"
 
 FILE_PATH="$MIGRATIONS_DIR/$FILENAME"
 
-# Default content
+# Default content (no manual BEGIN/COMMIT — the migrator wraps each file in a transaction)
 cat <<EOF > "$FILE_PATH"
 -- Migration: $SAFE_NAME
 -- Created at: $(date -u +"%Y-%m-%dT%H:%M:%SZ")
+-- Note: Do NOT add top-level BEGIN; or COMMIT; statements.
+--       apps/jobs/migrator wraps each migration file in an atomic transaction
+--       under a session-level PostgreSQL advisory lock.
 
--- Write your SQL below.
--- Use BEGIN and COMMIT to ensure atomic transactions.
-
-BEGIN;
-
--- CREATE TABLE ...
-
-COMMIT;
+-- CREATE TABLE IF NOT EXISTS ...
 EOF
 
 echo "✅ Migration created successfully!"
