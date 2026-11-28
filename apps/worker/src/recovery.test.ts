@@ -32,13 +32,13 @@ describe("recoverStaleAndOrphanedJobs", () => {
                 rows: [
                   {
                     id: "file-retry",
-                    object_key: "uploads/u1/file-retry.pdf",
+                    object_key: "u1/file-retry.pdf",
                     user_id: "u1",
                     processing_attempts: 1,
                   },
                   {
                     id: "file-exhausted",
-                    object_key: "uploads/u1/file-exhausted.pdf",
+                    object_key: "u1/file-exhausted.pdf",
                     user_id: "u1",
                     processing_attempts: MAX_PROCESSING_ATTEMPTS,
                   },
@@ -50,7 +50,7 @@ describe("recoverStaleAndOrphanedJobs", () => {
                 rows: [
                   {
                     id: "file-orphan",
-                    object_key: "uploads/u2/file-orphan.pdf",
+                    object_key: "u2/file-orphan.pdf",
                     user_id: "u2",
                   },
                 ],

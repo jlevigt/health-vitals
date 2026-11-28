@@ -24,7 +24,7 @@ describe("DeleteFileService", () => {
     const db = {
       query: mock(async () => ({
         rowCount: 1,
-        rows: [{ id: "file-1", object_key: "uploads/user-1/file-1.pdf" }],
+        rows: [{ id: "file-1", object_key: "user-1/file-1.pdf" }],
       })),
     } as unknown as Database;
 
@@ -36,7 +36,7 @@ describe("DeleteFileService", () => {
     const result = await service.execute("user-1", "file-1");
 
     expect(result).toEqual({ file_id: "file-1", deleted: true });
-    expect(storage.deleteFile).toHaveBeenCalledWith(Buckets.UPLOADS, "uploads/user-1/file-1.pdf");
+    expect(storage.deleteFile).toHaveBeenCalledWith(Buckets.UPLOADS, "user-1/file-1.pdf");
   });
 
   it("throws NotFoundError when file does not exist or belongs to another user", async () => {
@@ -58,7 +58,7 @@ describe("DeleteFileService", () => {
     const db = {
       query: mock(async () => ({
         rowCount: 1,
-        rows: [{ id: "file-2", object_key: "uploads/user-1/file-2.pdf" }],
+        rows: [{ id: "file-2", object_key: "user-1/file-2.pdf" }],
       })),
     } as unknown as Database;
     const storage = {

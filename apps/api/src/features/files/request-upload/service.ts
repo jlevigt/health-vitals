@@ -30,7 +30,7 @@ export class RequestUploadService {
 
       for (const file of files) {
         const fileId = uuidv4();
-        const objectKey = `uploads/${userId}/${fileId}.pdf`;
+        const objectKey = `${userId}/${fileId}.pdf`;
         const expiresAt = new Date(Date.now() + SIGNED_URL_EXPIRES_IN * 1000);
 
         // Insert file record in CREATED state

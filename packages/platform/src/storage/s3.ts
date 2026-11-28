@@ -128,7 +128,7 @@ export function createStorageClient(config: StorageConfig): StorageClient {
  * Bucket names used across the application
  */
 export const Buckets = {
-  UPLOADS: "uploads",
+  UPLOADS: "lab-reports",
 } as const;
 
 export type BucketName = (typeof Buckets)[keyof typeof Buckets];

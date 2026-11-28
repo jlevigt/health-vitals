@@ -26,7 +26,7 @@ const envSchema = z.object({
   STORAGE_REGION: z.string().min(1),
   STORAGE_ACCESS_KEY: z.string().min(1),
   STORAGE_SECRET_KEY: z.string().min(1),
-  STORAGE_BUCKET: z.string().min(1).optional().default("uploads"),
+  STORAGE_BUCKET: z.string().min(1).optional().default("lab-reports"),
 
   // --- Queue ---
   RABBITMQ_URL: z.string().min(1).describe("RabbitMQ connection string"),
@@ -69,7 +69,7 @@ const migratorBaseEnvSchema = z.object({
   STORAGE_REGION: z.string().min(1).optional(),
   STORAGE_ACCESS_KEY: z.string().min(1).optional(),
   STORAGE_SECRET_KEY: z.string().min(1).optional(),
-  STORAGE_BUCKET: z.string().min(1).optional().default("uploads"),
+  STORAGE_BUCKET: z.string().min(1).optional().default("lab-reports"),
 });
 
 const migratorEnvSchema = migratorBaseEnvSchema

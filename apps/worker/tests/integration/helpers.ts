@@ -124,7 +124,7 @@ export async function createTestFile(
   },
 ): Promise<TestFile> {
   const filename = options?.filename ?? "test_report.pdf";
-  const objectKey = `uploads/${userId}/${Date.now()}_${filename}`;
+  const objectKey = `${userId}/${Date.now()}_${filename}`;
   const status = options?.status ?? FileStatus.QUEUED;
 
   const result = await db.query(

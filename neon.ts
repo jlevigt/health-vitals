@@ -5,8 +5,7 @@ export default defineConfig({
   auth: false,
   buckets: {
     // "private" is the default; use "public_read" for anonymous reads
-    // Active production bucket (deliberate rename to "lab-reports" tracked separately in Task 2.5)
-    uploads: { access: "private" },
+    "lab-reports": { access: "private" },
   },
   // Branch policy: per-branch tuning
   branch: (branch) => {

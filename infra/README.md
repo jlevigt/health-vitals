@@ -7,7 +7,7 @@ Zero-VPS, CLI-first production architecture tracked in this repository. For full
 | Concern | Provider | Repository Tracking |
 | :--- | :--- | :--- |
 | **Database** | Neon (PostgreSQL) | [`neon.ts`](../neon.ts), [`database/migrations/`](../database/migrations/), [`apps/jobs/migrator/`](../apps/jobs/migrator/) |
-| **Object Storage** | Neon Object Storage | [`neon.ts`](../neon.ts) (`uploads` private bucket via `STORAGE_BUCKET`), [`packages/platform/src/storage/`](../packages/platform/src/storage/) |
+| **Object Storage** | Neon Object Storage | [`neon.ts`](../neon.ts) (`lab-reports` private bucket via `STORAGE_BUCKET`), [`packages/platform/src/storage/`](../packages/platform/src/storage/) |
 | **Message Broker** | CloudAMQP (RabbitMQ) | [`packages/platform/src/queue/rabbitmq.ts`](../packages/platform/src/queue/rabbitmq.ts) (`file_processing` queue), [`infra/production.env.example`](./production.env.example) |
 | **Frontend Server** | Vercel | [`apps/web/vercel.json`](../apps/web/vercel.json) |
 | **Backend Compute** | Fly.io (`api` + `worker`) | [`infra/fly/api.toml`](./fly/api.toml), [`infra/fly/worker.toml`](./fly/worker.toml), [`infra/fly/deploy.sh`](./fly/deploy.sh) |

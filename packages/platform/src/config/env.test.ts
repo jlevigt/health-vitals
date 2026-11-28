@@ -15,7 +15,7 @@ describe("Environment configuration parsing", () => {
 
       expect(parsed.NODE_ENV).toBe("development");
       expect(parsed.APP_VERSION).toBe("dev");
-      expect(parsed.STORAGE_BUCKET).toBe("uploads");
+      expect(parsed.STORAGE_BUCKET).toBe("lab-reports");
       expect(parsed.PORT).toBe(3000);
     });
 
@@ -54,7 +54,7 @@ describe("Environment configuration parsing", () => {
 
       expect(parsed.NODE_ENV).toBe("production");
       expect(parsed.MIGRATOR_INIT_STORAGE).toBe(false);
-      expect(parsed.STORAGE_BUCKET).toBe("uploads");
+      expect(parsed.STORAGE_BUCKET).toBe("lab-reports");
     });
 
     it("defaults MIGRATOR_INIT_STORAGE to true in development and requires storage credentials", () => {

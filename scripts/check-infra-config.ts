@@ -55,7 +55,7 @@ for (const file of requiredFiles) {
 }
 
 // 2. Verify Neon bucket name parity across neon.ts, Fly configs, production.env.example, and platform storage
-const expectedBucket = "uploads";
+const expectedBucket = "lab-reports";
 const neonTs = contents.get("neon.ts") ?? "";
 const apiToml = contents.get("infra/fly/api.toml") ?? "";
 const workerToml = contents.get("infra/fly/worker.toml") ?? "";

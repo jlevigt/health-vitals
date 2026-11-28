@@ -54,7 +54,7 @@ describeE2E("Full-Stack System E2E (Live API + Postgres + RabbitMQ + MinIO)", ()
         STORAGE_REGION: "us-east-1",
         STORAGE_ACCESS_KEY: "minioadmin",
         STORAGE_SECRET_KEY: "minioadmin",
-        STORAGE_BUCKET: "health-vitals-uploads",
+        STORAGE_BUCKET: "lab-reports",
         SECRET_JWT_KEY: "e2e-secret-jwt-key-1234567890",
         MAIL_PROVIDER: "mock",
       },
