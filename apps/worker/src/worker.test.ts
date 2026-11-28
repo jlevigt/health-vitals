@@ -9,7 +9,7 @@ import type {
   StorageClient,
 } from "@health-vitals/platform";
 import { JobAbortedError } from "./consumers/ai-extraction/llm-processor.ts";
-import { startWorkerRuntime } from "./worker.ts";
+import { startWorkerRuntime } from "./runtime.ts";
 
 function createLoggerMock(): Logger {
   const logger: Logger = {
