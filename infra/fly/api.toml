@@ -4,6 +4,11 @@
 
 app = "health-vitals-api"
 primary_region = "iad"
+kill_signal = "SIGTERM"
+kill_timeout = "15s"
+
+[deploy]
+  strategy = "rolling"
 
 [env]
   NODE_ENV = "production"
@@ -24,7 +29,7 @@ primary_region = "iad"
     timeout = "5s"
     grace_period = "15s"
     method = "GET"
-    path = "/health"
+    path = "/health/live"
 
 [[vm]]
   size = "shared-cpu-1x"

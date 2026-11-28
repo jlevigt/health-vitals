@@ -43,12 +43,17 @@ export function createStorageClient(config: StorageConfig): StorageClient {
       );
     },
 
-    async getFile(bucket: string, key: string): Promise<Buffer> {
+    async getFile(
+      bucket: string,
+      key: string,
+      options?: { abortSignal?: AbortSignal },
+    ): Promise<Buffer> {
       const response = await s3.send(
         new GetObjectCommand({
           Bucket: bucket,
           Key: key,
         }),
+        options?.abortSignal ? { abortSignal: options.abortSignal } : undefined,
       );
 
       if (!response.Body) {

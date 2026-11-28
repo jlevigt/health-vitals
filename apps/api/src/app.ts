@@ -1,3 +1,4 @@
+import { env } from "@health-vitals/platform/config/env";
 import cookieParser from "cookie-parser";
 import cors from "cors";
 import express from "express";
@@ -5,11 +6,12 @@ import { errorMiddleware } from "@/middlewares/error.middleware";
 import { httpLogger } from "@/middlewares/http.logger";
 import { routes } from "@/routes.ts";
 
-const allowedOrigins =
-  process.env.NODE_ENV === "production" ? ["https://binderlex.com"] : ["http://localhost:5173"];
-
 export const createApp = () => {
   const app = express();
+  const allowedOrigins =
+    env.NODE_ENV === "production"
+      ? [env.WEB_URL || "https://binderlex.com"]
+      : ["http://localhost:5173"];
 
   app.use(
     cors({

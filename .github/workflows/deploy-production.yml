@@ -255,6 +255,15 @@ jobs:
             --env "APP_VERSION=${DEPLOY_SHA}" \
             --yes
 
+      - name: Ensure Worker Machine Is Started
+        run: |
+          set -euo pipefail
+          STOPPED_IDS=$(flyctl machine list --app health-vitals-worker --json | jq -r '.[] | select(.state == "stopped") | .id')
+          for id in ${STOPPED_IDS}; do
+            echo "Starting stopped worker Machine ${id}..."
+            flyctl machine start "${id}" --app health-vitals-worker
+          done
+
   deploy-api:
     name: Deploy API (health-vitals-api)
     needs: [prepare, deploy-worker]

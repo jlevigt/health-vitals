@@ -1,22 +1,24 @@
 /**
  * Process File Job Handler
  *
- * Main job handler implementing the worker lifecycle:
- * 1. Lock and validate file state
- * 2. Transition to PROCESSING
- * 3. Download file from storage
- * 4. Parse PDF to text
- * 5. Check rate limits
- * 6. Call LLM and record metrics
- * 7. Persist results
- * 8. Update file status
+ * Implements a lease- and fencing-token-protected worker lifecycle:
+ * 1. Lock file row (`FOR UPDATE`), claim QUEUED or expired PROCESSING lease
+ * 2. Enforce retry cap (`MAX_PROCESSING_ATTEMPTS`)
+ * 3. Renew processing lease periodically while active
+ * 4. Download PDF (with cooperative AbortSignal) and extract text
+ * 5. Call LLM, record metrics, and atomically persist report + fenced SUCCEEDED
  */
 
+import { randomUUID } from "node:crypto";
 import { type FileProcessJobPayload, FileStatus } from "@health-vitals/contracts";
 import type { Database, LLMProvider, Logger, StorageClient } from "@health-vitals/platform";
 import { Buckets } from "@health-vitals/platform";
-import { processWithLlm } from "./llm-processor.ts";
+import { JobAbortedError, processWithLlm } from "./llm-processor.ts";
 import { extractTextFromPdf } from "./pdf-extractor.ts";
+
+export const MAX_PROCESSING_ATTEMPTS = 3;
+export const DEFAULT_LEASE_DURATION_SECONDS = 180;
+export const DEFAULT_LEASE_RENEWAL_INTERVAL_MS = 60_000;
 
 export interface JobContext {
   db: Database;
@@ -24,110 +26,121 @@ export interface JobContext {
   logger: Logger;
   llmProvider: LLMProvider;
   uploadsBucket?: string;
+  signal?: AbortSignal;
+  leaseDurationSeconds?: number;
+  leaseRenewalIntervalMs?: number;
 }
 
-export async function processFileJob(
-  payload: FileProcessJobPayload,
-  ctx: JobContext,
-): Promise<void> {
-  const { file_id, object_key, user_id } = payload;
-  const { db, storage, logger, llmProvider } = ctx;
+interface LockedFileRow {
+  id: string;
+  status: string;
+  original_filename: string;
+  processing_lease_expires_at: Date | string | null;
+  processing_attempts: number | null;
+}
 
+type ClaimOutcome =
+  | { claimed: false }
+  | { claimed: true; attemptId: string; filename: string; attemptNumber: number };
+
+function isAbortError(error: unknown, signal?: AbortSignal): boolean {
+  if (signal?.aborted || error instanceof JobAbortedError) {
+    return true;
+  }
+  return error instanceof Error && error.name === "AbortError";
+}
+
+function isExpiredLease(file: LockedFileRow): boolean {
+  if (file.status !== FileStatus.PROCESSING || !file.processing_lease_expires_at) {
+    return false;
+  }
+  return new Date(file.processing_lease_expires_at).getTime() < Date.now();
+}
+
+async function claimFileLease(
+  db: Database,
+  fileId: string,
+  leaseDurationSeconds: number,
+  logger: Logger,
+): Promise<ClaimOutcome> {
   const client = await db.connect();
 
   try {
-    // Step 1: Lock and validate
     await client.query("BEGIN");
 
-    const fileResult = await client.query(
-      `SELECT id, status, original_filename
+    const fileResult = await client.query<LockedFileRow>(
+      `SELECT id, status, original_filename, processing_lease_expires_at, processing_attempts
        FROM files
        WHERE id = $1
        FOR UPDATE`,
-      [file_id],
+      [fileId],
     );
 
     if (fileResult.rows.length === 0) {
-      throw new Error(`File not found: ${file_id}`);
+      await client.query("ROLLBACK");
+      throw new Error(`File not found: ${fileId}`);
     }
 
     const file = fileResult.rows[0];
+    const expiredLease = isExpiredLease(file);
 
-    if (file.status !== FileStatus.QUEUED) {
-      logger.warn("File not in QUEUED state, skipping", {
-        fileId: file_id,
+    if (file.status !== FileStatus.QUEUED && !expiredLease) {
+      logger.warn("File not eligible for processing, skipping", {
+        fileId,
         currentStatus: file.status,
       });
       await client.query("ROLLBACK");
-      return; // Not an error - just skip
+      return { claimed: false };
     }
 
-    // Step 2: Transition to PROCESSING
-    await client.query(`UPDATE files SET status = $1 WHERE id = $2`, [
-      FileStatus.PROCESSING,
-      file_id,
-    ]);
+    const previousAttempts = file.processing_attempts ?? 0;
+    if (previousAttempts >= MAX_PROCESSING_ATTEMPTS) {
+      await client.query(
+        `UPDATE files
+         SET status = $1,
+             error_code = $2,
+             processing_lease_expires_at = NULL,
+             processed_at = now()
+         WHERE id = $3`,
+        [FileStatus.FAILED_TERMINAL, "MAX_ATTEMPTS_EXCEEDED", fileId],
+      );
+      await client.query("COMMIT");
+      logger.warn("File exceeded max processing attempts; marked FAILED_TERMINAL", {
+        fileId,
+        attempts: previousAttempts,
+      });
+      return { claimed: false };
+    }
+
+    const attemptId = randomUUID();
+    const attemptNumber = previousAttempts + 1;
+
+    await client.query(
+      `UPDATE files
+       SET status = $1,
+           processing_attempt_id = $2,
+           processing_lease_expires_at = now() + ($3 * interval '1 second'),
+           processing_attempts = $4
+       WHERE id = $5`,
+      [FileStatus.PROCESSING, attemptId, leaseDurationSeconds, attemptNumber, fileId],
+    );
     await client.query("COMMIT");
 
-    logger.info("File locked and transitioned to PROCESSING", {
-      fileId: file_id,
+    logger.info("File locked and lease acquired", {
+      fileId,
+      attemptId,
+      attemptNumber,
+      reclaimedExpiredLease: expiredLease,
       filename: file.original_filename,
     });
 
-    // Step 3: Download file from storage
-    const bucketName = ctx.uploadsBucket ?? Buckets.UPLOADS;
-    let fileBuffer: Buffer;
-    try {
-      fileBuffer = await storage.getFile(bucketName, object_key);
-      logger.info("File downloaded from storage", {
-        fileId: file_id,
-        sizeBytes: fileBuffer.length,
-      });
-    } catch (storageError) {
-      await setFileFailed(db, file_id, FileStatus.FAILED_RETRYABLE, "STORAGE_ERROR");
-      throw storageError;
-    }
-
-    // Step 4: Parse PDF to text
-    let extractedText: string;
-    try {
-      extractedText = await extractTextFromPdf(fileBuffer);
-
-      if (!extractedText || extractedText.trim().length < 50) {
-        await setFileFailed(db, file_id, FileStatus.FAILED_TERMINAL, "EMPTY_TEXT");
-        throw new Error("No meaningful text extracted from PDF");
-      }
-
-      logger.info("Text extracted from PDF", {
-        fileId: file_id,
-        textLength: extractedText.length,
-      });
-    } catch (parseError) {
-      if ((parseError as Error).message === "No meaningful text extracted from PDF") {
-        throw parseError;
-      }
-      await setFileFailed(db, file_id, FileStatus.FAILED_RETRYABLE, "PDF_PARSE_ERROR");
-      throw parseError;
-    }
-    await processWithLlm(
-      db,
-      file_id,
-      user_id,
-      extractedText,
-      file.original_filename,
-      logger,
-      llmProvider,
-    );
-
-    // Step 8: Update file status to SUCCEEDED
-    await db.query(`UPDATE files SET status = $1, processed_at = now() WHERE id = $2`, [
-      FileStatus.SUCCEEDED,
-      file_id,
-    ]);
-
-    logger.info("File processing completed successfully", { fileId: file_id });
-  } catch (error) {
-    // Rollback if we're in a transaction
+    return {
+      claimed: true,
+      attemptId,
+      filename: file.original_filename,
+      attemptNumber,
+    };
+  } catch (error: unknown) {
     try {
       await client.query("ROLLBACK");
     } catch {
@@ -139,14 +152,183 @@ export async function processFileJob(
   }
 }
 
+function startLeaseHeartbeat(
+  db: Database,
+  fileId: string,
+  attemptId: string,
+  leaseDurationSeconds: number,
+  renewalIntervalMs: number,
+  logger: Logger,
+): ReturnType<typeof setInterval> {
+  const timer = setInterval(() => {
+    void db
+      .query(
+        `UPDATE files
+         SET processing_lease_expires_at = now() + ($1 * interval '1 second')
+         WHERE id = $2
+           AND status = $3
+           AND processing_attempt_id = $4`,
+        [leaseDurationSeconds, fileId, FileStatus.PROCESSING, attemptId],
+      )
+      .catch((error: unknown) => {
+        logger.warn("Failed to renew processing lease", {
+          fileId,
+          attemptId,
+          message: error instanceof Error ? error.message : String(error),
+        });
+      });
+  }, renewalIntervalMs);
+  timer.unref();
+  return timer;
+}
+
+async function downloadFileBuffer(
+  storage: StorageClient,
+  db: Database,
+  bucketName: string,
+  objectKey: string,
+  fileId: string,
+  attemptId: string,
+  logger: Logger,
+  signal?: AbortSignal,
+): Promise<Buffer> {
+  if (signal?.aborted) {
+    throw new JobAbortedError();
+  }
+
+  try {
+    const fileBuffer = await storage.getFile(bucketName, objectKey, { abortSignal: signal });
+    logger.info("File downloaded from storage", {
+      fileId,
+      sizeBytes: fileBuffer.length,
+    });
+    return fileBuffer;
+  } catch (storageError: unknown) {
+    if (isAbortError(storageError, signal)) {
+      throw new JobAbortedError();
+    }
+    await setFileFailed(db, fileId, FileStatus.FAILED_RETRYABLE, "STORAGE_ERROR", attemptId);
+    throw storageError;
+  }
+}
+
+async function parsePdfOrFail(
+  fileBuffer: Buffer,
+  db: Database,
+  fileId: string,
+  attemptId: string,
+  logger: Logger,
+  signal?: AbortSignal,
+): Promise<string> {
+  if (signal?.aborted) {
+    throw new JobAbortedError();
+  }
+
+  try {
+    const extractedText = await extractTextFromPdf(fileBuffer);
+
+    if (!extractedText || extractedText.trim().length < 50) {
+      await setFileFailed(db, fileId, FileStatus.FAILED_TERMINAL, "EMPTY_TEXT", attemptId);
+      throw new Error("No meaningful text extracted from PDF");
+    }
+
+    logger.info("Text extracted from PDF", {
+      fileId,
+      textLength: extractedText.length,
+    });
+    return extractedText;
+  } catch (parseError: unknown) {
+    if (isAbortError(parseError, signal)) {
+      throw new JobAbortedError();
+    }
+    if (
+      parseError instanceof Error &&
+      parseError.message === "No meaningful text extracted from PDF"
+    ) {
+      throw parseError;
+    }
+    await setFileFailed(db, fileId, FileStatus.FAILED_RETRYABLE, "PDF_PARSE_ERROR", attemptId);
+    throw parseError;
+  }
+}
+
+export async function processFileJob(
+  payload: FileProcessJobPayload,
+  ctx: JobContext,
+): Promise<void> {
+  const { file_id, object_key, user_id } = payload;
+  const { db, storage, logger, llmProvider, signal } = ctx;
+  const leaseDurationSeconds = ctx.leaseDurationSeconds ?? DEFAULT_LEASE_DURATION_SECONDS;
+  const leaseRenewalIntervalMs = ctx.leaseRenewalIntervalMs ?? DEFAULT_LEASE_RENEWAL_INTERVAL_MS;
+  const bucketName = ctx.uploadsBucket ?? Buckets.UPLOADS;
+
+  if (signal?.aborted) {
+    throw new JobAbortedError();
+  }
+
+  const claim = await claimFileLease(db, file_id, leaseDurationSeconds, logger);
+  if (!claim.claimed) {
+    return;
+  }
+
+  const heartbeat = startLeaseHeartbeat(
+    db,
+    file_id,
+    claim.attemptId,
+    leaseDurationSeconds,
+    leaseRenewalIntervalMs,
+    logger,
+  );
+
+  try {
+    const fileBuffer = await downloadFileBuffer(
+      storage,
+      db,
+      bucketName,
+      object_key,
+      file_id,
+      claim.attemptId,
+      logger,
+      signal,
+    );
+
+    const extractedText = await parsePdfOrFail(
+      fileBuffer,
+      db,
+      file_id,
+      claim.attemptId,
+      logger,
+      signal,
+    );
+
+    await processWithLlm(db, file_id, user_id, extractedText, claim.filename, logger, llmProvider, {
+      attemptId: claim.attemptId,
+      signal,
+    });
+
+    logger.info("File processing completed successfully", {
+      fileId: file_id,
+      attemptId: claim.attemptId,
+    });
+  } finally {
+    clearInterval(heartbeat);
+  }
+}
+
 async function setFileFailed(
   db: Database,
   fileId: string,
   status: (typeof FileStatus)[keyof typeof FileStatus],
   errorCode: string,
+  attemptId: string,
 ): Promise<void> {
   await db.query(
-    `UPDATE files SET status = $1, error_code = $2, processed_at = now() WHERE id = $3`,
-    [status, errorCode, fileId],
+    `UPDATE files
+     SET status = $1,
+         error_code = $2,
+         processing_lease_expires_at = NULL,
+         processed_at = now()
+     WHERE id = $3 AND processing_attempt_id = $4`,
+    [status, errorCode, fileId, attemptId],
   );
 }

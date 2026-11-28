@@ -78,9 +78,22 @@ check(
   `infra/production.env.example must set STORAGE_BUCKET=${expectedBucket}`,
 );
 
-// 3. Verify Fly API health check and port settings
-check(apiToml.includes('path = "/health"'), 'infra/fly/api.toml must check path = "/health"');
+// 3. Verify Fly API & Worker health checks, signals, timeouts, and restart policy
+check(
+  apiToml.includes('path = "/health/live"'),
+  'infra/fly/api.toml must check path = "/health/live"',
+);
 check(apiToml.includes("internal_port = 3000"), "infra/fly/api.toml must set internal_port = 3000");
+check(
+  apiToml.includes('kill_signal = "SIGTERM"') && apiToml.includes("kill_timeout"),
+  'infra/fly/api.toml must configure kill_signal = "SIGTERM" and kill_timeout',
+);
+check(
+  workerToml.includes('kill_signal = "SIGTERM"') &&
+    workerToml.includes("kill_timeout") &&
+    workerToml.includes('policy = "always"'),
+  'infra/fly/worker.toml must configure kill_signal = "SIGTERM", kill_timeout, and [[restart]] policy = "always"',
+);
 
 // 4. Verify Vercel JSON is valid and configures SPA rewrites
 const vercelRaw = contents.get("apps/web/vercel.json") ?? "";

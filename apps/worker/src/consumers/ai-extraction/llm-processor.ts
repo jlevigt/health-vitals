@@ -4,7 +4,8 @@
  * Handles LLM API calls with:
  * - Dynamic model-scoped rate limit checking before calls
  * - Request tracking for observability
- * - Result parsing and database persistence
+ * - Cooperative cancellation checks
+ * - Fenced atomic persistence of reports, observations, and final file status
  */
 
 import {
@@ -16,6 +17,31 @@ import {
 } from "@health-vitals/contracts";
 import type { Database, LLMProvider, Logger } from "@health-vitals/platform";
 
+export class JobAbortedError extends Error {
+  constructor(message = "Job aborted due to worker shutdown") {
+    super(message);
+    this.name = "JobAbortedError";
+  }
+}
+
+export class LeaseLostError extends Error {
+  constructor(fileId: string, attemptId: string) {
+    super(`Processing lease lost for file ${fileId} (attempt ${attemptId})`);
+    this.name = "LeaseLostError";
+  }
+}
+
+export interface ProcessWithLlmOptions {
+  attemptId?: string;
+  signal?: AbortSignal;
+}
+
+function assertNotAborted(signal?: AbortSignal): void {
+  if (signal?.aborted) {
+    throw new JobAbortedError();
+  }
+}
+
 export async function processWithLlm(
   db: Database,
   fileId: string,
@@ -24,19 +50,34 @@ export async function processWithLlm(
   filename: string,
   logger: Logger,
   llmProvider: LLMProvider,
+  options?: ProcessWithLlmOptions,
 ): Promise<void> {
   const { provider, model } = llmProvider;
   const quota = llmProvider.getQuota();
+  const attemptId = options?.attemptId;
+  const signal = options?.signal;
+
+  assertNotAborted(signal);
 
   // Check rate limits if provider/model enforces a quota (bypassed for mock and local Ollama)
   if (quota !== null) {
     const canProceed = await checkRateLimits(db, provider, model, quota, logger);
     if (!canProceed) {
-      // Set file back to QUEUED for retry
-      await db.query(`UPDATE files SET status = $1 WHERE id = $2`, [FileStatus.QUEUED, fileId]);
+      // Release lease and set file back to QUEUED so recovery sweep retries cleanly
+      await db.query(
+        `UPDATE files
+         SET status = $1,
+             processing_attempt_id = NULL,
+             processing_lease_expires_at = NULL,
+             enqueued_at = COALESCE(enqueued_at, now())
+         WHERE id = $2`,
+        [FileStatus.QUEUED, fileId],
+      );
       throw new Error("Rate limit exceeded, job requeued");
     }
   }
+
+  assertNotAborted(signal);
 
   // Record LLM request start
   const llmRequestResult = await db.query(
@@ -45,30 +86,30 @@ export async function processWithLlm(
      RETURNING id`,
     [fileId, provider, model],
   );
-  const llmRequestId = llmRequestResult.rows[0].id;
+  const llmRequestId = llmRequestResult.rows[0].id as string;
 
   const startTime = Date.now();
   let providerResponse: LLMProviderResponse;
 
   try {
     providerResponse = await llmProvider.processDocument(extractedText, filename);
-  } catch (llmError) {
+  } catch (llmError: unknown) {
     const latency = Date.now() - startTime;
+    const errorMessage = llmError instanceof Error ? llmError.message : String(llmError);
 
     // Update LLM request with error
     await db.query(
-      `UPDATE llm_requests 
+      `UPDATE llm_requests
        SET finished_at = now(), latency_ms = $1, error_code = $2, error_message = $3
        WHERE id = $4`,
-      [latency, "LLM_ERROR", (llmError as Error).message, llmRequestId],
+      [latency, "LLM_ERROR", errorMessage, llmRequestId],
     );
 
-    await db.query(`UPDATE files SET status = $1, error_code = $2 WHERE id = $3`, [
-      FileStatus.FAILED_RETRYABLE,
-      "LLM_ERROR",
-      fileId,
-    ]);
+    if (signal?.aborted) {
+      throw new JobAbortedError();
+    }
 
+    await markFileFailed(db, fileId, FileStatus.FAILED_RETRYABLE, "LLM_ERROR", attemptId);
     throw llmError;
   }
 
@@ -77,11 +118,11 @@ export async function processWithLlm(
 
   // Update LLM request with success and metrics
   await db.query(
-    `UPDATE llm_requests 
-     SET finished_at = now(), 
-         latency_ms = $1, 
-         prompt_tokens = $2, 
-         completion_tokens = $3, 
+    `UPDATE llm_requests
+     SET finished_at = now(),
+         latency_ms = $1,
+         prompt_tokens = $2,
+         completion_tokens = $3,
          total_tokens = $4,
          model = COALESCE($5, model)
      WHERE id = $6`,
@@ -95,7 +136,33 @@ export async function processWithLlm(
     ],
   );
 
-  await persistReportAndObservations(db, fileId, response, logger);
+  assertNotAborted(signal);
+  await persistReportAndObservations(db, fileId, response, logger, attemptId);
+}
+
+async function markFileFailed(
+  db: Database,
+  fileId: string,
+  status: (typeof FileStatus)[keyof typeof FileStatus],
+  errorCode: string,
+  attemptId?: string,
+): Promise<void> {
+  if (attemptId) {
+    await db.query(
+      `UPDATE files
+       SET status = $1, error_code = $2, processing_lease_expires_at = NULL, processed_at = now()
+       WHERE id = $3 AND processing_attempt_id = $4`,
+      [status, errorCode, fileId, attemptId],
+    );
+    return;
+  }
+
+  await db.query(
+    `UPDATE files
+     SET status = $1, error_code = $2, processing_lease_expires_at = NULL, processed_at = now()
+     WHERE id = $3`,
+    [status, errorCode, fileId],
+  );
 }
 
 async function persistReportAndObservations(
@@ -103,10 +170,32 @@ async function persistReportAndObservations(
   fileId: string,
   response: LLMResult,
   logger: Logger,
+  attemptId?: string,
 ): Promise<void> {
   const client = await db.connect();
   try {
     await client.query("BEGIN");
+
+    // When fenced by attemptId, verify and claim the terminal transition inside
+    // the exact same transaction so a stale/expired attempt can NEVER persist a
+    // duplicate report or overwrite a newer attempt.
+    if (attemptId) {
+      const fenceResult = await client.query(
+        `UPDATE files
+         SET status = $1,
+             processed_at = now(),
+             processing_lease_expires_at = NULL
+         WHERE id = $2
+           AND status = $3
+           AND processing_attempt_id = $4
+         RETURNING id`,
+        [FileStatus.SUCCEEDED, fileId, FileStatus.PROCESSING, attemptId],
+      );
+
+      if (fenceResult.rowCount === 0) {
+        throw new LeaseLostError(fileId, attemptId);
+      }
+    }
 
     // Insert report
     const reportResult = await client.query(
@@ -115,11 +204,10 @@ async function persistReportAndObservations(
        RETURNING id`,
       [fileId, response.collection_date, response.lab_name],
     );
-    const reportId = reportResult.rows[0].id;
+    const reportId = reportResult.rows[0].id as string;
 
     // Insert observations
     for (const obs of response.observations) {
-      // Find or create observation definition
       const defResult = await client.query(
         `SELECT id FROM observation_definitions WHERE canonical_name = $1`,
         [obs.canonical_name],
@@ -127,9 +215,8 @@ async function persistReportAndObservations(
 
       let observationDefId: string;
       if (defResult.rows.length > 0) {
-        observationDefId = defResult.rows[0].id;
+        observationDefId = defResult.rows[0].id as string;
       } else {
-        // Find or create category
         const categoryResult = await client.query(
           `INSERT INTO observation_categories (code, display_name)
            VALUES ($1, $2)
@@ -137,16 +224,15 @@ async function persistReportAndObservations(
            RETURNING id`,
           [obs.category, obs.category.replace(/_/g, " ").replace(/\b\w/g, (l) => l.toUpperCase())],
         );
-        const categoryId = categoryResult.rows[0].id;
+        const categoryId = categoryResult.rows[0].id as number;
 
-        // Create observation definition
         const newDefResult = await client.query(
           `INSERT INTO observation_definitions (category_id, canonical_name, base_unit)
            VALUES ($1, $2, $3)
            RETURNING id`,
           [categoryId, obs.canonical_name, obs.base_unit || "unknown"],
         );
-        observationDefId = newDefResult.rows[0].id;
+        observationDefId = newDefResult.rows[0].id as string;
       }
 
       await client.query(
@@ -174,15 +260,18 @@ async function persistReportAndObservations(
       reportId,
       observationsCount: response.observations.length,
     });
-  } catch (dbError) {
+  } catch (dbError: unknown) {
     await client.query("ROLLBACK");
 
-    await db.query(`UPDATE files SET status = $1, error_code = $2 WHERE id = $3`, [
-      FileStatus.FAILED_RETRYABLE,
-      "DB_ERROR",
-      fileId,
-    ]);
+    if (dbError instanceof LeaseLostError) {
+      logger.warn("Rolled back persistence because processing lease was lost", {
+        fileId,
+        attemptId,
+      });
+      throw dbError;
+    }
 
+    await markFileFailed(db, fileId, FileStatus.FAILED_RETRYABLE, "DB_ERROR", attemptId);
     throw dbError;
   } finally {
     client.release();

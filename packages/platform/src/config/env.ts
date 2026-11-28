@@ -18,6 +18,7 @@ const envSchema = z.object({
   // --- Core / Common ---
   NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
   APP_VERSION: z.string().min(1).optional().default("dev"),
+  FLY_REGION: z.string().min(1).optional(),
   DATABASE_URL: z.string().min(1).describe("PostgreSQL connection string"),
 
   // --- Storage ---

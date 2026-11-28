@@ -4,12 +4,21 @@
 
 app = "health-vitals-worker"
 primary_region = "iad"
+kill_signal = "SIGTERM"
+kill_timeout = "60s"
+
+[deploy]
+  strategy = "rolling"
 
 [env]
   NODE_ENV = "production"
   STORAGE_BUCKET = "uploads"
   LLM_PROVIDER = "google"
   GEMINI_MODEL = "gemini-3.5-flash-lite"
+
+[[restart]]
+  policy = "always"
+  processes = ["app"]
 
 [[vm]]
   size = "shared-cpu-1x"

@@ -3,7 +3,7 @@
  */
 export interface StorageClient {
   uploadFile(bucket: string, key: string, body: Buffer, contentType?: string): Promise<void>;
-  getFile(bucket: string, key: string): Promise<Buffer>;
+  getFile(bucket: string, key: string, options?: { abortSignal?: AbortSignal }): Promise<Buffer>;
   deleteFile(bucket: string, key: string): Promise<void>;
   listFiles(bucket: string, prefix?: string): Promise<string[]>;
   getSignedUploadUrl(

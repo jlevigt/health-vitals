@@ -22,6 +22,15 @@ const defaultDeps: HealthControllerDeps = {
 export class HealthController {
   constructor(private readonly deps: HealthControllerDeps = defaultDeps) {}
 
+  live = (_req: Request, res: Response) => {
+    res.status(200).json({
+      status: "ok",
+      version: this.deps.getVersion(),
+      uptime: process.uptime(),
+      timestamp: Date.now(),
+    });
+  };
+
   handle = async (_req: Request, res: Response) => {
     const healthcheck = {
       uptime: process.uptime(),

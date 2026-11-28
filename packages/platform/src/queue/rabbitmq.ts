@@ -1,24 +1,81 @@
 import amqp, { type Channel, type ConsumeMessage } from "amqplib";
 import type { QueueChannel, QueueConnection } from "./interface.ts";
 
+const DEFAULT_HEARTBEAT_SECONDS = 30;
+
+/**
+ * Append a default AMQP heartbeat query param when not already configured so
+ * managed brokers (e.g., CloudAMQP) detect dead TCP peers and keep idle
+ * consumers alive instead of dropping silent sockets.
+ */
+function withDefaultHeartbeat(rawUrl: string): string {
+  try {
+    const parsed = new URL(rawUrl);
+    if (!parsed.searchParams.has("heartbeat")) {
+      parsed.searchParams.set("heartbeat", String(DEFAULT_HEARTBEAT_SECONDS));
+    }
+    return parsed.toString();
+  } catch {
+    return rawUrl;
+  }
+}
+
 /**
  * Create a connection to RabbitMQ
  */
 export async function createQueueConnection(url: string): Promise<QueueConnection> {
-  const connection = await amqp.connect(url);
-  connection.on("error", () => {
-    // Prevent unhandled EventEmitter 'error' crashes on transient AMQP errors
+  const connection = await amqp.connect(withDefaultHeartbeat(url));
+  const closeListeners: Array<(reason?: unknown) => void> = [];
+  let lastError: unknown;
+  let notifiedClose = false;
+
+  const notifyClose = (reason?: unknown) => {
+    if (notifiedClose) {
+      return;
+    }
+    notifiedClose = true;
+    const effectiveReason = reason ?? lastError;
+    for (const listener of closeListeners) {
+      listener(effectiveReason);
+    }
+  };
+
+  connection.on("error", (err: unknown) => {
+    lastError = err;
   });
+  connection.on("close", () => {
+    notifyClose(lastError);
+  });
+
   const channel = await connection.createChannel();
-  channel.on("error", () => {
-    // Prevent unhandled EventEmitter 'error' crashes when a channel closes
+  channel.on("error", (err: unknown) => {
+    lastError = err;
+  });
+  channel.on("close", () => {
+    notifyClose(lastError);
   });
 
   return {
     channel: wrapChannel(channel),
+    onClose(callback: (reason?: unknown) => void) {
+      if (notifiedClose) {
+        callback(lastError);
+        return;
+      }
+      closeListeners.push(callback);
+    },
     async close() {
-      await channel.close();
-      await connection.close();
+      notifiedClose = true;
+      try {
+        await channel.close();
+      } catch {
+        // Channel may already be closed
+      }
+      try {
+        await connection.close();
+      } catch {
+        // Connection may already be closed
+      }
     },
   };
 }
@@ -39,7 +96,11 @@ function wrapChannel(channel: Channel): QueueChannel {
       return channel.sendToQueue(queue, content, options);
     },
     async consume(queue: string, callback: (msg: ConsumeMessage | null) => void) {
-      await channel.consume(queue, callback);
+      const reply = await channel.consume(queue, callback);
+      return { consumerTag: reply.consumerTag };
+    },
+    async cancel(consumerTag: string) {
+      await channel.cancel(consumerTag);
     },
     ack(msg: ConsumeMessage) {
       channel.ack(msg);

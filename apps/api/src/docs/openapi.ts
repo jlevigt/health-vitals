@@ -35,6 +35,13 @@ type JsonObject = Record<string, unknown>;
 
 const healthDependencyStatusSchema = z.enum(["connected", "disconnected"]);
 
+const healthLiveResponseSchema = z.object({
+  status: z.literal("ok"),
+  version: z.string(),
+  uptime: z.number(),
+  timestamp: z.number().int(),
+});
+
 const healthCheckResponseSchema = z.object({
   uptime: z.number(),
   message: z.enum(["OK", "DEGRADED"]),
@@ -140,6 +147,7 @@ export function buildOpenApiDocument(): JsonObject {
       schemas: {
         // System & Errors
         HealthCheckResponse: toOpenApiSchema(healthCheckResponseSchema),
+        HealthLiveResponse: toOpenApiSchema(healthLiveResponseSchema),
         ErrorResponse: toOpenApiSchema(errorResponseSchema),
         ValidationErrorResponse: toOpenApiSchema(validationErrorResponseSchema),
 
@@ -192,6 +200,7 @@ export function buildOpenApiDocument(): JsonObject {
               content: jsonContent(schemaRef("HealthCheckResponse"), {
                 uptime: 124.5,
                 message: "OK",
+                version: "4fa3f9036823274d006a1c5c4671db752e3d3817",
                 timestamp: 1769100000000,
                 db: "connected",
                 storage: "connected",
@@ -208,6 +217,25 @@ export function buildOpenApiDocument(): JsonObject {
             "503": {
               description: "One or more critical dependencies are disconnected",
               content: jsonContent(schemaRef("HealthCheckResponse")),
+            },
+          },
+        },
+      },
+      "/health/live": {
+        get: {
+          tags: ["System"],
+          summary: "Fast process liveness probe",
+          description:
+            "Lightweight liveness check with zero external I/O used by Fly.io HTTP routing checks.",
+          responses: {
+            "200": {
+              description: "API process is alive and accepting requests",
+              content: jsonContent(schemaRef("HealthLiveResponse"), {
+                status: "ok",
+                version: "4fa3f9036823274d006a1c5c4671db752e3d3817",
+                uptime: 124.5,
+                timestamp: 1769100000000,
+              }),
             },
           },
         },

@@ -27,6 +27,12 @@ export const db: Database = createDbPool({
   connectionString: env.DATABASE_URL,
 });
 
+db.on("error", (err) => {
+  logger.warn("Unexpected error on idle database client; pool will reconnect on next query", {
+    message: err.message,
+  });
+});
+
 // === Storage ===
 export const uploadsBucket: string = env.STORAGE_BUCKET;
 

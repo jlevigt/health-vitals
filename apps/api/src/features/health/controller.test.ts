@@ -37,6 +37,32 @@ function createResponseMock() {
 }
 
 describe("HealthController", () => {
+  it("returns 200 ok with APP_VERSION on /health/live without querying external dependencies", () => {
+    const dbQuery = mock(async () => ({ rows: [] }));
+    const storageCheck = mock(async () => true);
+    const getQueue = mock(async () => ({}) as unknown as QueueConnection);
+
+    const controller = new HealthController({
+      db: { query: dbQuery } as unknown as Database,
+      storage: { checkConnection: storageCheck } as unknown as StorageClient,
+      getQueue,
+      logger: createLoggerMock(),
+      getVersion: () => "live-sha-123",
+    });
+
+    const response = createResponseMock();
+    controller.live({} as Request, response.res);
+
+    expect(response.getStatus()).toBe(200);
+    expect(response.getBody().status).toBe("ok");
+    expect(response.getBody().version).toBe("live-sha-123");
+    expect(typeof response.getBody().uptime).toBe("number");
+    expect(typeof response.getBody().timestamp).toBe("number");
+    expect(dbQuery).not.toHaveBeenCalled();
+    expect(storageCheck).not.toHaveBeenCalled();
+    expect(getQueue).not.toHaveBeenCalled();
+  });
+
   it("returns 200 OK with APP_VERSION when db, storage, and queue are connected", async () => {
     const controller = new HealthController({
       db: { query: mock(async () => ({ rows: [{ "?column?": 1 }] })) } as unknown as Database,

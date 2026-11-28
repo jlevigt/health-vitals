@@ -35,8 +35,9 @@ export const db: Database = createDbPool({
 });
 
 db.on("error", (err) => {
-  dbLogger.error(`Unexpected error on idle client: ${err}`);
-  process.exit(-1);
+  dbLogger.warn("Unexpected error on idle database client; pool will reconnect on next query", {
+    message: err.message,
+  });
 });
 
 // === Storage ===
@@ -85,5 +86,20 @@ if (env.NODE_ENV === "test") {
 }
 
 export const mailProvider = mailer;
+
+// === Cleanup ===
+export async function shutdown(): Promise<void> {
+  if (_queue) {
+    try {
+      await _queue.close();
+    } catch (error) {
+      logger.warn("Error closing RabbitMQ connection during API shutdown", { error });
+    } finally {
+      _queue = null;
+    }
+  }
+
+  await db.end();
+}
 
 // Note: API does NOT use LLM directly — worker handles LLM calls

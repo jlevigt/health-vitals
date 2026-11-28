@@ -35,6 +35,7 @@ describe("OpenAPI & Swagger UI Docs", () => {
 
     const expectedOperations: Array<[string, string]> = [
       ["/health", "get"],
+      ["/health/live", "get"],
       ["/auth/register", "post"],
       ["/auth/login", "post"],
       ["/auth/verify-email", "get"],
@@ -58,7 +59,7 @@ describe("OpenAPI & Swagger UI Docs", () => {
       expect(doc.paths[pathKey]?.[method]).toBeDefined();
     }
 
-    expect(Object.keys(doc.paths).length).toBe(16);
+    expect(Object.keys(doc.paths).length).toBe(17);
   });
 
   it("generates component schemas directly from @health-vitals/contracts Zod schemas", () => {

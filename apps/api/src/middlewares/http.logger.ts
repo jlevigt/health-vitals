@@ -1,12 +1,11 @@
-import morgan from "morgan";
+import { env } from "@health-vitals/platform/config/env";
 import pino from "pino";
 import { pinoHttp } from "pino-http";
 
-// Create pino instance for HTTP logging
+// Create pino instance for structured HTTP logging
 const pinoInstance = pino({
   name: "http",
-  level: process.env.LOG_LEVEL ?? "info",
+  level: env.NODE_ENV === "test" ? "silent" : "info",
 });
 
-export const httpLogger =
-  process.env.NODE_ENV === "production" ? pinoHttp({ logger: pinoInstance }) : morgan("dev");
+export const httpLogger = pinoHttp({ logger: pinoInstance });

@@ -10,7 +10,11 @@ export interface QueueChannel {
     content: Buffer,
     options?: { persistent?: boolean; contentType?: string },
   ): boolean;
-  consume(queue: string, callback: (msg: ConsumeMessage | null) => void): Promise<void>;
+  consume(
+    queue: string,
+    callback: (msg: ConsumeMessage | null) => void,
+  ): Promise<{ consumerTag: string }>;
+  cancel(consumerTag: string): Promise<void>;
   ack(msg: ConsumeMessage): void;
   nack(msg: ConsumeMessage, allUpTo?: boolean, requeue?: boolean): void;
   prefetch(count: number): Promise<void>;
@@ -23,6 +27,7 @@ export interface QueueChannel {
  */
 export interface QueueConnection {
   channel: QueueChannel;
+  onClose(callback: (reason?: unknown) => void): void;
   close(): Promise<void>;
 }
 
