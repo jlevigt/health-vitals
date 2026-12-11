@@ -1,6 +1,9 @@
 import { GoogleGenAI, Type } from "@google/genai";
 import {
   DEFAULT_EXAM_EXTRACTION_MODEL,
+  DEFAULT_EXTRACTION_SEED,
+  DEFAULT_EXTRACTION_TEMPERATURE,
+  EXTRACTION_PROMPT_VERSION,
   type ExamExtractionModel,
   GEMINI_MODEL_QUOTAS,
   type LLMProviderResponse,
@@ -8,38 +11,46 @@ import {
   type LLMResult,
   LLMResultSchema,
   type ModelQuota,
+  NORMALIZER_VERSION,
+  OBSERVATION_BASE_UNITS,
+  OBSERVATION_CATEGORIES,
 } from "@health-vitals/contracts";
 import { AppError } from "../errors/index.ts";
 import type { Logger } from "../logger/interface.ts";
 import { normalizeBiomarker } from "./biomarker-normalizer.ts";
 import type { LLMProvider } from "./interface.ts";
+import { reconcileObservationUnits } from "./unit-normalizer.ts";
 
 /**
  * Shared prompt builder for clinical exam extraction
  */
 export function buildExtractionPrompt(extractedText: string, fileName: string): string {
+  const categoriesList = OBSERVATION_CATEGORIES.map((c) => `'${c}'`).join(", ");
+  const baseUnitsList = OBSERVATION_BASE_UNITS.map((u) => `'${u}'`).join(", ");
+
   return [
     "Analyze the entire following lab report text and the provided file name. Return a SINGLE JSON object that represents the whole document.",
     "Do not create multiple objects or an array. The object MUST contain a 'collection_date' in YYYY-MM-DD format. The 'lab_name' is optional.",
     "Aggregate ALL measurements from all sections of the report into a single 'observations' array.",
     "For each measurement, extract:",
-    "- category: One of ['lipid_panel', 'glucose_metabolism', 'blood_pressure', 'hematology', 'hormones', 'renal_function', 'liver_function', 'other']",
-    "- canonical_name: A standardized, lowercase, snake_case English name for the measurement. ALWAYS use these exact canonical names when applicable: total_cholesterol, hdl_cholesterol, ldl_cholesterol, vldl_cholesterol, non_hdl_cholesterol, triglycerides, fasting_glucose, hba1c, estimated_average_glucose, insulin, homa_ir, creatinine, urea, uric_acid, egfr, albumin, hemoglobin, hematocrit, erythrocytes, leukocytes, neutrophils, lymphocytes, eosinophils, basophils, monocytes, platelets, ferritin, vitamin_b12, vitamin_d, sodium, potassium.",
-    "- raw_name: Clear clinical name as it appears in the text. CRITICAL: If a row label is generic or ambiguous (such as 'TOTAL' under 'Contagem de Leucócitos' / 'LEUCOGRAMA'), qualify it with its parent section context (e.g. 'Leucócitos Totais', never bare 'TOTAL').",
+    `- category: One of [${categoriesList}]`,
+    "- canonical_name: A standardized, lowercase, snake_case English name for the measurement. ALWAYS use these exact canonical names when applicable: total_cholesterol, hdl_cholesterol, ldl_cholesterol, vldl_cholesterol, non_hdl_cholesterol, triglycerides, fasting_glucose, hba1c, estimated_average_glucose, insulin, homa_ir, creatinine, urea, uric_acid, egfr, albumin, total_protein, hemoglobin, hematocrit, erythrocytes, mcv, mch, mchc, rdw, mpv, leukocytes, neutrophils, lymphocytes, eosinophils, basophils, monocytes, platelets, ferritin, serum_iron, esr, ast, alt, ggt, tsh, free_t4, total_t4, free_t3, total_t3, total_testosterone, free_testosterone, estradiol, prolactin, dhea, vitamin_b12, vitamin_d, folic_acid, sodium, potassium, calcium, magnesium, zinc, hs_crp.",
+    "- raw_name: Clear clinical name as it appears in the text. CRITICAL: If a row label is generic or ambiguous (such as 'TOTAL' under 'Contagem de Leucócitos' / 'LEUCOGRAMA' or 'PLAQUETAS'), qualify it with its parent section context (e.g. 'Leucócitos Totais', 'Plaquetas Totais', never bare 'TOTAL').",
     "- raw_value: The measured value as text.",
-    "- raw_unit: The unit as text (e.g. '/mm³', 'mg/dL', '%', 'g/dL').",
-    "- normalized_value: The numeric value. Remove spaces used as thousand separators (e.g. '3 654' -> 3654) and use '.' as decimal separator when original uses ','.",
-    "- base_unit: One of ['mg_dl', 'mmol_l', 'percent', 'ui_l', 'ng_ml', 'unknown'].",
-    "- reference_low: Lower bound numeric value (if available and in the EXACT same unit as raw_unit).",
-    "- reference_high: Upper bound numeric value (if available and in the EXACT same unit as raw_unit).",
-    "- loinc_code: Standard LOINC code whenever known (e.g. '2093-3' Total Cholesterol, '2085-9' HDL, '2089-1' LDL, '2571-8' Triglycerides, '1558-6' Fasting Glucose, '4548-4' HbA1c, '2160-0' Creatinine, '3094-0' Urea, '62238-1' eGFR).",
+    "- raw_unit: The unit as text (e.g. 'milhões/mm³', '/mm³', 'mg/dL', 'g/dL', '%', 'U/L', 'mEq/L', 'µg/dL', 'ng/mL', 'pg/mL', 'µUI/mL', 'mg/L').",
+    "- normalized_value: The numeric value.",
+    `- base_unit: One of [${baseUnitsList}].`,
+    "- reference_low: Lower bound numeric value (if available and in the EXACT same unit and magnitude scale as normalized_value).",
+    "- reference_high: Upper bound numeric value (if available and in the EXACT same unit and magnitude scale as normalized_value).",
+    "- loinc_code: Standard LOINC code whenever known (e.g. '2093-3' Total Cholesterol, '2085-9' HDL, '2089-1' LDL, '2571-8' Triglycerides, '1558-6' Fasting Glucose, '4548-4' HbA1c, '2160-0' Creatinine, '3094-0' Urea, '62238-1' eGFR, '789-8' Erythrocytes, '6690-2' Leukocytes, '777-3' Platelets).",
     "- material: Specimen material.",
     "CRITICAL CLINICAL EXTRACTION RULES:",
-    "1. UNIT CONSISTENCY: reference_low and reference_high MUST be in the EXACT same unit as normalized_value and raw_unit. NEVER pair a percentage ('%') value with an absolute ('/mm³', '/µL') reference range.",
-    "2. DUAL-UNIT DIFFERENTIAL TABLES (e.g. Leucograma / WBC differential with both '%' and '/mm³' columns): Prefer extracting the ABSOLUTE count ('/mm³') when the reference range is given in '/mm³' (e.g. extract Linfócitos = 2173 '/mm³' with reference 1000–4500, NOT 33.5 '%' with reference 1000–4500). If you also extract a relative '%' observation that has no '%' reference range, omit reference_low and reference_high (do not attach the '/mm³' bounds) and suffix raw_name with '(%)' and canonical_name with '_percent'.",
-    "3. AGE/SEX REFERENCE RANGES: When multiple age-stratified reference ranges are listed (e.g. infants, children, 'Adultos'), choose the Adult ('Adultos') reference range unless the report explicitly indicates a pediatric patient.",
-    "4. LABORATORY NAME (lab_name): Extract the performing clinical laboratory's name from header, footer, website domain, address, or technical director block (e.g., 'Laboratório Clementino Fraga'). NEVER extract the health insurance / 'Convênio' (such as 'Unimed', 'Unimed Fortaleza', 'Bradesco Saúde', 'Amil', 'SulAmérica') as lab_name.",
-    "5. DATES: Ensure 'collection_date' is always valid and in 'YYYY-MM-DD' format. If only a year is found, use 'YYYY-01-01'.",
+    "1. UNIT & MAGNITUDE SCALE CONSISTENCY: normalized_value, reference_low, and reference_high MUST be in the EXACT same unit and order of magnitude. Pay special attention to Erythrocytes/Hemácias ('5130000 /mm³' vs '4.3 a 6.0 milhões/mm³' -> prefer 'milhões/mm³': 5.13 with 4.3–6.0) and Leukocytes/Platelets ('mil/mm³' or '10³/µL' vs '/mm³'). NEVER pair a percentage ('%') value with an absolute ('/mm³', '/µL') reference range.",
+    "2. NUMBER FORMATTING (PT-BR & EN): Remove spaces used as thousand separators ('3 654' -> 3654, '140 000' -> 140000). In Brazilian lab cell counts/ranges, '.' followed by 3 digits is a thousand separator ('140.000 a 450.000/mm³' -> 140000 to 450000, '3.600 a 11.000/mm³' -> 3600 to 11000, '1.700 a 7.800' -> 1700 to 7800). Use '.' as decimal separator when the report uses ',' ('3,67' -> 3.67).",
+    "3. DUAL-UNIT DIFFERENTIAL TABLES (e.g. Leucograma / WBC differential with both '%' and '/mm³' columns, or Eletroforese with '%' and 'g/dL'): Prefer extracting the ABSOLUTE count ('/mm³' or 'g/dL') when the reference range is given in that unit (e.g. extract Linfócitos = 2173 '/mm³' with reference 1000–4500, NOT 33.5 '%' with reference 1000–4500). If you also extract a relative '%' observation, suffix raw_name with '(%)' and canonical_name with '_percent', and omit reference_low/reference_high unless explicit '%' bounds exist.",
+    "4. AGE/SEX REFERENCE RANGES: When multiple age-stratified reference ranges are listed (e.g. infants, children, 'Adultos'), choose the Adult ('Adultos') reference range unless the report explicitly indicates a pediatric patient.",
+    "5. LABORATORY NAME (lab_name): Extract the performing clinical laboratory's name from header, footer, website domain, address, or technical director block (e.g., 'Laboratório Clementino Fraga'). NEVER extract the health insurance / 'Convênio' (such as 'Unimed', 'Unimed Fortaleza', 'Bradesco Saúde', 'Amil', 'SulAmérica') as lab_name.",
+    "6. DATES: Ensure 'collection_date' is always valid and in 'YYYY-MM-DD' format. If only a year is found, use 'YYYY-01-01'.",
     `File Name: ${fileName}`,
     `Text: ${extractedText}`,
   ].join("\n");
@@ -96,7 +107,8 @@ function mergeArrayResponse(items: unknown[], logger: Logger): Record<string, un
 }
 
 /**
- * Shared parser and validator for structured LLM JSON responses
+ * Shared parser, validator, biomarker canonicalizer, and deterministic unit/scale reconciler
+ * for structured LLM JSON responses.
  */
 export function parseExtractionResponse(
   jsonText: string | undefined,
@@ -138,39 +150,25 @@ export function parseExtractionResponse(
     throw new AppError("LLM response failed schema validation.", 502);
   }
 
-  // Normalize canonical names via LOINC & clinical alias registry + strip impossible % reference bounds
+  // 1. Canonicalize biomarker name/LOINC/category via LOINC & clinical alias registry
+  // 2. Reconcile units, 10^6 / 10^3 hematology scales, safe molar/mass conversions, and bound guards
   const observations = validated.data.observations.map((obs) => {
     const normalized = normalizeBiomarker({
       canonicalName: obs.canonical_name,
       loincCode: obs.loinc_code,
       rawName: obs.raw_name,
+      rawUnit: obs.raw_unit,
+      baseUnit: obs.base_unit,
     });
 
     const enriched = {
       ...obs,
       canonical_name: normalized.canonicalName,
-      loinc_code: obs.loinc_code ?? normalized.loincCode,
+      category: normalized.category ?? obs.category,
+      loinc_code: normalized.loincCode ?? obs.loinc_code,
     };
 
-    const isPercent = enriched.base_unit === "percent" || enriched.raw_unit?.trim() === "%";
-    const hasImpossiblePercentBounds =
-      isPercent &&
-      ((enriched.reference_high !== undefined && enriched.reference_high > 100) ||
-        (enriched.reference_low !== undefined && enriched.reference_low > 100));
-
-    if (hasImpossiblePercentBounds) {
-      logger.warn("Stripping unit-mismatched reference range from percentage observation", {
-        canonical_name: enriched.canonical_name,
-        raw_name: enriched.raw_name,
-        raw_unit: enriched.raw_unit,
-        reference_low: enriched.reference_low,
-        reference_high: enriched.reference_high,
-      });
-      const { reference_low: _low, reference_high: _high, ...rest } = enriched;
-      return rest;
-    }
-
-    return enriched;
+    return reconcileObservationUnits(enriched, logger);
   });
 
   return {
@@ -179,22 +177,29 @@ export function parseExtractionResponse(
   };
 }
 
+export type GeminiClientLike = Pick<GoogleGenAI, "models">;
+
 /**
- * Gemini LLM provider for health report parsing
+ * Gemini LLM provider for deterministic health report parsing
  */
 export class GeminiProvider implements LLMProvider {
   public readonly provider = LLMProviderType.GOOGLE;
   public readonly model: ExamExtractionModel;
-  private ai: GoogleGenAI;
+  private ai: GeminiClientLike;
   private logger: Logger;
 
   constructor(
     logger: Logger,
     apiKey?: string,
     model: ExamExtractionModel = DEFAULT_EXAM_EXTRACTION_MODEL,
+    client?: GeminiClientLike,
   ) {
     this.logger = logger;
     this.model = model;
+    if (client) {
+      this.ai = client;
+      return;
+    }
     const key = apiKey ?? process.env.GEMINI_API_KEY;
     if (!key) {
       throw new Error("GEMINI_API_KEY is required for GeminiProvider");
@@ -214,73 +219,65 @@ export class GeminiProvider implements LLMProvider {
         model: this.model,
         contents: [{ role: "user", parts: [{ text: prompt }] }],
         config: {
+          temperature: DEFAULT_EXTRACTION_TEMPERATURE,
+          seed: DEFAULT_EXTRACTION_SEED,
           responseMimeType: "application/json",
-        },
-        // @ts-expect-error - responseSchema types not fully exposed
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            collection_date: {
-              type: Type.STRING,
-              description: "Date of the exam collection (e.g., YYYY-MM-DD).",
-            },
-            lab_name: { type: Type.STRING, description: "Name of the laboratory." },
-            observations: {
-              type: Type.ARRAY,
-              description: "List of all measurements and their results.",
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  category: {
-                    type: Type.STRING,
-                    enum: [
-                      "lipid_panel",
-                      "glucose_metabolism",
-                      "blood_pressure",
-                      "hematology",
-                      "hormones",
-                      "renal_function",
-                      "liver_function",
-                      "other",
-                    ],
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              collection_date: {
+                type: Type.STRING,
+                description: "Date of the exam collection (e.g., YYYY-MM-DD).",
+              },
+              lab_name: { type: Type.STRING, description: "Name of the laboratory." },
+              observations: {
+                type: Type.ARRAY,
+                description: "List of all measurements and their results.",
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    category: {
+                      type: Type.STRING,
+                      enum: [...OBSERVATION_CATEGORIES],
+                    },
+                    canonical_name: { type: Type.STRING },
+                    raw_name: {
+                      type: Type.STRING,
+                      description: "Name of the measurement as written in the report.",
+                    },
+                    loinc_code: { type: Type.STRING, description: "LOINC code, if available." },
+                    raw_value: {
+                      type: Type.STRING,
+                      description: "Value of the measurement, can be numeric or text.",
+                    },
+                    raw_unit: {
+                      type: Type.STRING,
+                      description: "Unit of the measurement, if available.",
+                    },
+                    normalized_value: { type: Type.NUMBER },
+                    base_unit: {
+                      type: Type.STRING,
+                      enum: [...OBSERVATION_BASE_UNITS],
+                    },
+                    material: {
+                      type: Type.STRING,
+                      description: "Specimen material (e.g., Blood, Serum).",
+                    },
+                    reference_low: {
+                      type: Type.NUMBER,
+                      description: "Lower bound of the reference range.",
+                    },
+                    reference_high: {
+                      type: Type.NUMBER,
+                      description: "Upper bound of the reference range.",
+                    },
                   },
-                  canonical_name: { type: Type.STRING },
-                  raw_name: {
-                    type: Type.STRING,
-                    description: "Name of the measurement as written in the report.",
-                  },
-                  loinc_code: { type: Type.STRING, description: "LOINC code, if available." },
-                  raw_value: {
-                    type: Type.STRING,
-                    description: "Value of the measurement, can be numeric or text.",
-                  },
-                  raw_unit: {
-                    type: Type.STRING,
-                    description: "Unit of the measurement, if available.",
-                  },
-                  normalized_value: { type: Type.NUMBER },
-                  base_unit: {
-                    type: Type.STRING,
-                    enum: ["mg_dl", "mmol_l", "percent", "ui_l", "ng_ml", "unknown"],
-                  },
-                  material: {
-                    type: Type.STRING,
-                    description: "Specimen material (e.g., Blood, Serum).",
-                  },
-                  reference_low: {
-                    type: Type.NUMBER,
-                    description: "Lower bound of the reference range.",
-                  },
-                  reference_high: {
-                    type: Type.NUMBER,
-                    description: "Upper bound of the reference range.",
-                  },
+                  required: ["category", "canonical_name", "raw_name", "raw_value"],
                 },
-                required: ["category", "canonical_name", "raw_name", "raw_value"],
               },
             },
+            required: ["collection_date", "observations"],
           },
-          required: ["collection_date", "observations"],
         },
       });
 
@@ -299,6 +296,8 @@ export class GeminiProvider implements LLMProvider {
         data: finalData,
         usage,
         model: this.model,
+        prompt_version: EXTRACTION_PROMPT_VERSION,
+        normalizer_version: NORMALIZER_VERSION,
       };
     } catch (error: unknown) {
       if (error instanceof AppError) {

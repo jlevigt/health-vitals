@@ -9,11 +9,13 @@
  */
 
 import {
+  EXTRACTION_PROMPT_VERSION,
   FileStatus,
   type LLMProviderResponse,
   type LLMProviderType,
   type LLMResult,
   type ModelQuota,
+  NORMALIZER_VERSION,
 } from "@health-vitals/contracts";
 import type { Database, LLMProvider, Logger } from "@health-vitals/platform";
 
@@ -79,12 +81,12 @@ export async function processWithLlm(
 
   assertNotAborted(signal);
 
-  // Record LLM request start
+  // Record LLM request start with extraction versioning metadata
   const llmRequestResult = await db.query(
-    `INSERT INTO llm_requests (file_id, provider, model, started_at)
-     VALUES ($1, $2, $3, now())
+    `INSERT INTO llm_requests (file_id, provider, model, prompt_version, normalizer_version, started_at)
+     VALUES ($1, $2, $3, $4, $5, now())
      RETURNING id`,
-    [fileId, provider, model],
+    [fileId, provider, model, EXTRACTION_PROMPT_VERSION, NORMALIZER_VERSION],
   );
   const llmRequestId = llmRequestResult.rows[0].id as string;
 
@@ -96,6 +98,16 @@ export async function processWithLlm(
   } catch (llmError: unknown) {
     const latency = Date.now() - startTime;
     const errorMessage = llmError instanceof Error ? llmError.message : String(llmError);
+
+    logger.error("LLM document extraction failed", {
+      fileId,
+      provider,
+      model,
+      promptVersion: EXTRACTION_PROMPT_VERSION,
+      normalizerVersion: NORMALIZER_VERSION,
+      latencyMs: latency,
+      error: errorMessage,
+    });
 
     // Update LLM request with error
     await db.query(
@@ -114,9 +126,18 @@ export async function processWithLlm(
   }
 
   const latency = Date.now() - startTime;
-  const { data: response, usage, model: responseModel } = providerResponse;
+  const {
+    data: response,
+    usage,
+    model: responseModel,
+    prompt_version: promptVersion,
+    normalizer_version: normalizerVersion,
+  } = providerResponse;
 
-  // Update LLM request with success and metrics
+  const effectivePromptVersion = promptVersion ?? EXTRACTION_PROMPT_VERSION;
+  const effectiveNormalizerVersion = normalizerVersion ?? NORMALIZER_VERSION;
+
+  // Update LLM request with success, metrics, and version metadata
   await db.query(
     `UPDATE llm_requests
      SET finished_at = now(),
@@ -124,20 +145,27 @@ export async function processWithLlm(
          prompt_tokens = $2,
          completion_tokens = $3,
          total_tokens = $4,
-         model = COALESCE($5, model)
-     WHERE id = $6`,
+         model = COALESCE($5, model),
+         prompt_version = COALESCE($6, prompt_version),
+         normalizer_version = COALESCE($7, normalizer_version)
+     WHERE id = $8`,
     [
       latency,
       usage?.prompt_tokens ?? null,
       usage?.completion_tokens ?? null,
       usage?.total_tokens ?? null,
       responseModel ?? null,
+      effectivePromptVersion,
+      effectiveNormalizerVersion,
       llmRequestId,
     ],
   );
 
   assertNotAborted(signal);
-  await persistReportAndObservations(db, fileId, response, logger, attemptId);
+  await persistReportAndObservations(db, fileId, response, logger, attemptId, {
+    promptVersion: effectivePromptVersion,
+    normalizerVersion: effectiveNormalizerVersion,
+  });
 }
 
 async function markFileFailed(
@@ -171,6 +199,7 @@ async function persistReportAndObservations(
   response: LLMResult,
   logger: Logger,
   attemptId?: string,
+  versionMeta?: { promptVersion: string; normalizerVersion: string },
 ): Promise<void> {
   const client = await db.connect();
   try {
@@ -259,6 +288,8 @@ async function persistReportAndObservations(
       fileId,
       reportId,
       observationsCount: response.observations.length,
+      promptVersion: versionMeta?.promptVersion,
+      normalizerVersion: versionMeta?.normalizerVersion,
     });
   } catch (dbError: unknown) {
     await client.query("ROLLBACK");

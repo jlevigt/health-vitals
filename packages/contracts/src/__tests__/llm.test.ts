@@ -1,12 +1,18 @@
 import { describe, expect, it } from "bun:test";
 import {
   DEFAULT_EXAM_EXTRACTION_MODEL,
+  DEFAULT_EXTRACTION_SEED,
+  DEFAULT_EXTRACTION_TEMPERATURE,
+  EXTRACTION_PROMPT_VERSION,
   ExamExtractionModel,
   ExamExtractionModelSchema,
   GEMINI_MODEL_QUOTAS,
   LLMProviderType,
   LLMProviderTypeSchema,
   LLMResultSchema,
+  NORMALIZER_VERSION,
+  OBSERVATION_BASE_UNITS,
+  OBSERVATION_CATEGORIES,
 } from "../llm.ts";
 
 describe("LLM Contracts", () => {
@@ -135,6 +141,26 @@ describe("LLM Contracts", () => {
           observations: [],
         }).success,
       ).toBe(false);
+    });
+  });
+
+  describe("Extraction versioning and canonical base units", () => {
+    it("should define deterministic decoding defaults and semver metadata", () => {
+      expect(DEFAULT_EXTRACTION_TEMPERATURE).toBe(0);
+      expect(DEFAULT_EXTRACTION_SEED).toBe(42);
+      expect(EXTRACTION_PROMPT_VERSION).toMatch(/^\d+\.\d+\.\d+$/);
+      expect(NORMALIZER_VERSION).toMatch(/^\d+\.\d+\.\d+$/);
+    });
+
+    it("should keep all observation base units within the 20-character database column limit", () => {
+      expect(OBSERVATION_CATEGORIES.length).toBeGreaterThanOrEqual(8);
+      expect(OBSERVATION_BASE_UNITS).toContain("millions_mm3");
+      expect(OBSERVATION_BASE_UNITS).toContain("per_mm3");
+      expect(OBSERVATION_BASE_UNITS).toContain("g_dl");
+
+      for (const unit of OBSERVATION_BASE_UNITS) {
+        expect(unit.length).toBeLessThanOrEqual(20);
+      }
     });
   });
 });

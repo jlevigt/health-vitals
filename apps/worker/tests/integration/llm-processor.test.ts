@@ -6,6 +6,7 @@
 
 import { afterAll, beforeAll, describe, expect, it, mock } from "bun:test";
 import {
+  EXTRACTION_PROMPT_VERSION,
   ExamExtractionModel,
   FileStatus,
   GEMINI_MODEL_QUOTAS,
@@ -13,6 +14,7 @@ import {
   LLMProviderType,
   type LLMResult,
   type ModelQuota,
+  NORMALIZER_VERSION,
 } from "@health-vitals/contracts";
 import type { LLMProvider } from "@health-vitals/platform";
 import { processWithLlm } from "../../src/consumers/ai-extraction/llm-processor.ts";
@@ -157,11 +159,13 @@ describe("LLM Processor", () => {
         mockProvider,
       );
 
-      // Verify llm_requests entry
+      // Verify llm_requests entry including extraction version metadata
       const result = await db.query("SELECT * FROM llm_requests WHERE file_id = $1", [file.id]);
       expect(result.rows.length).toBe(1);
       expect(result.rows[0].provider).toBe(LLMProviderType.GOOGLE);
       expect(result.rows[0].model).toBe(ExamExtractionModel.GEMINI_3_5_FLASH_LITE);
+      expect(result.rows[0].prompt_version).toBe(EXTRACTION_PROMPT_VERSION);
+      expect(result.rows[0].normalizer_version).toBe(NORMALIZER_VERSION);
       expect(result.rows[0].finished_at).not.toBeNull();
     });
 

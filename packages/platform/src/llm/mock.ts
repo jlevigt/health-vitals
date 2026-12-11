@@ -1,7 +1,9 @@
 import {
+  EXTRACTION_PROMPT_VERSION,
   type LLMProviderResponse,
   LLMProviderType,
   type ModelQuota,
+  NORMALIZER_VERSION,
 } from "@health-vitals/contracts";
 import type { LLMProvider } from "./interface.ts";
 
@@ -22,6 +24,8 @@ export class MockLLMProvider implements LLMProvider {
 
     return {
       model: this.model,
+      prompt_version: EXTRACTION_PROMPT_VERSION,
+      normalizer_version: NORMALIZER_VERSION,
       usage: {
         prompt_tokens: 100,
         completion_tokens: 50,
