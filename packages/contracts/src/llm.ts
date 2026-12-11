@@ -1,6 +1,65 @@
 import { z } from "zod";
 
 /**
+ * Extraction pipeline versioning and deterministic decoding defaults.
+ * Increment whenever prompt instructions or deterministic normalization rules change.
+ */
+export const EXTRACTION_PROMPT_VERSION = "2.0.0";
+export const NORMALIZER_VERSION = "2.0.0";
+export const DEFAULT_EXTRACTION_TEMPERATURE = 0;
+export const DEFAULT_EXTRACTION_SEED = 42;
+
+/**
+ * Supported clinical observation categories
+ */
+export const OBSERVATION_CATEGORIES = [
+  "lipid_panel",
+  "glucose_metabolism",
+  "blood_pressure",
+  "hematology",
+  "hormones",
+  "renal_function",
+  "liver_function",
+  "other",
+] as const;
+
+export type ObservationCategory = (typeof OBSERVATION_CATEGORIES)[number];
+export const ObservationCategorySchema = z.enum(OBSERVATION_CATEGORIES);
+
+/**
+ * Canonical observation base_unit identifiers (each <= 20 chars to fit observation_definitions.base_unit)
+ */
+export const OBSERVATION_BASE_UNITS = [
+  "mg_dl",
+  "mmol_l",
+  "percent",
+  "ui_l",
+  "ng_ml",
+  "g_dl",
+  "per_mm3",
+  "millions_mm3",
+  "meq_l",
+  "ug_dl",
+  "pg_ml",
+  "ng_dl",
+  "fl",
+  "pg",
+  "mg_l",
+  "ml_min",
+  "uui_ml",
+  "mm_h",
+  "unknown",
+] as const;
+
+export type ObservationBaseUnit = (typeof OBSERVATION_BASE_UNITS)[number];
+export const ObservationBaseUnitSchema = z.enum(OBSERVATION_BASE_UNITS);
+
+/**
+ * Clinical interpretation status computed against reference intervals
+ */
+export type ClinicalInterpretation = "Normal" | "Low" | "High";
+
+/**
  * Supported LLM Provider types
  */
 export const LLMProviderType = {
@@ -64,12 +123,14 @@ export interface LLMUsage {
 }
 
 /**
- * Combined response from an LLM provider including usage metrics
+ * Combined response from an LLM provider including usage and reproducibility metadata
  */
 export interface LLMProviderResponse {
   data: LLMResult;
   usage?: LLMUsage;
   model?: string;
+  prompt_version?: string;
+  normalizer_version?: string;
 }
 
 /**
@@ -89,6 +150,8 @@ export const LLMObservationSchema = z.object({
   reference_high: z.number().optional(),
 });
 
+export type LLMObservation = z.infer<typeof LLMObservationSchema>;
+
 /**
  * Runtime validation schema for structured LLM extraction output
  */
@@ -101,17 +164,5 @@ export const LLMResultSchema = z.object({
 export interface LLMResult {
   collection_date: string;
   lab_name?: string;
-  observations: Array<{
-    category: string;
-    canonical_name: string;
-    raw_name: string;
-    loinc_code?: string;
-    raw_value: string;
-    raw_unit?: string;
-    material?: string;
-    normalized_value?: number;
-    base_unit?: string;
-    reference_low?: number;
-    reference_high?: number;
-  }>;
+  observations: LLMObservation[];
 }

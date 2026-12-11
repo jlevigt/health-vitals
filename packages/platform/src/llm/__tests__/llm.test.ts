@@ -1,11 +1,19 @@
 import { afterEach, describe, expect, it, mock } from "bun:test";
-import { ExamExtractionModel, LLMProviderType } from "@health-vitals/contracts";
+import {
+  DEFAULT_EXTRACTION_SEED,
+  DEFAULT_EXTRACTION_TEMPERATURE,
+  EXTRACTION_PROMPT_VERSION,
+  ExamExtractionModel,
+  LLMProviderType,
+  NORMALIZER_VERSION,
+} from "@health-vitals/contracts";
 import { AppError } from "../../errors/index.ts";
 import { createLogger } from "../../logger/index.ts";
 import { createLLMProvider } from "../factory.ts";
-import { GeminiProvider } from "../gemini.ts";
+import { type GeminiClientLike, GeminiProvider } from "../gemini.ts";
 import { MockLLMProvider } from "../mock.ts";
 import { OllamaProvider } from "../ollama.ts";
+import { computeClinicalInterpretation } from "../unit-normalizer.ts";
 
 const silentLogger = createLogger({ name: "llm-test", level: "silent" });
 
@@ -97,8 +105,92 @@ describe("Platform LLM Providers & Factory", () => {
     });
   });
 
+  describe("GeminiProvider", () => {
+    it("should enforce deterministic config (temperature=0, seed, responseSchema inside config) and reconcile scales", async () => {
+      let capturedRequest: Record<string, unknown> | undefined;
+
+      const stubClient = {
+        models: {
+          generateContent: mock(async (params: Record<string, unknown>) => {
+            capturedRequest = params;
+            return {
+              usageMetadata: {
+                promptTokenCount: 250,
+                candidatesTokenCount: 110,
+                totalTokenCount: 360,
+              },
+              candidates: [
+                {
+                  content: {
+                    parts: [
+                      {
+                        text: JSON.stringify({
+                          collection_date: "2024-02-22",
+                          lab_name: "Laboratório Clementino Fraga",
+                          observations: [
+                            {
+                              category: "hematology",
+                              canonical_name: "hemacias",
+                              raw_name: "Hemácias",
+                              raw_value: "5130000",
+                              raw_unit: "/mm³",
+                              normalized_value: 5130000,
+                              base_unit: "unknown",
+                              reference_low: 4.3,
+                              reference_high: 6.0,
+                            },
+                          ],
+                        }),
+                      },
+                    ],
+                  },
+                },
+              ],
+            };
+          }),
+        },
+      } as unknown as GeminiClientLike;
+
+      const gemini = new GeminiProvider(
+        silentLogger,
+        undefined,
+        ExamExtractionModel.GEMINI_3_5_FLASH_LITE,
+        stubClient,
+      );
+
+      const result = await gemini.processDocument("Hemácias | 5130000/mm³", "exam.pdf");
+
+      const config = capturedRequest?.config as Record<string, unknown> | undefined;
+      expect(config?.temperature).toBe(DEFAULT_EXTRACTION_TEMPERATURE);
+      expect(config?.seed).toBe(DEFAULT_EXTRACTION_SEED);
+      expect(config?.responseMimeType).toBe("application/json");
+      expect(config?.responseSchema).toBeDefined();
+      expect(capturedRequest?.responseSchema).toBeUndefined();
+
+      expect(result.prompt_version).toBe(EXTRACTION_PROMPT_VERSION);
+      expect(result.normalizer_version).toBe(NORMALIZER_VERSION);
+      expect(result.usage).toEqual({
+        prompt_tokens: 250,
+        completion_tokens: 110,
+        total_tokens: 360,
+      });
+
+      const rbc = result.data.observations[0];
+      expect(rbc.canonical_name).toBe("erythrocytes");
+      expect(rbc.loinc_code).toBe("789-8");
+      expect(rbc.normalized_value).toBe(5.13);
+      expect(rbc.raw_unit).toBe("milhões/mm³");
+      expect(rbc.base_unit).toBe("millions_mm3");
+      expect(rbc.reference_low).toBe(4.3);
+      expect(rbc.reference_high).toBe(6.0);
+      expect(
+        computeClinicalInterpretation(rbc.normalized_value, rbc.reference_low, rbc.reference_high),
+      ).toBe("Normal");
+    });
+  });
+
   describe("OllamaProvider", () => {
-    it("should send POST /api/chat with structured format and map token usage", async () => {
+    it("should send POST /api/chat with deterministic options, structured format, and map token usage", async () => {
       let capturedUrl = "";
       let capturedBody: Record<string, unknown> = {};
 
@@ -150,8 +242,14 @@ describe("Platform LLM Providers & Factory", () => {
       expect(capturedBody.model).toBe("llama3.2");
       expect(capturedBody.stream).toBe(false);
       expect(capturedBody.format).toBeDefined();
+      expect(capturedBody.options).toEqual({
+        temperature: DEFAULT_EXTRACTION_TEMPERATURE,
+        seed: DEFAULT_EXTRACTION_SEED,
+      });
 
       expect(result.model).toBe("llama3.2");
+      expect(result.prompt_version).toBe(EXTRACTION_PROMPT_VERSION);
+      expect(result.normalizer_version).toBe(NORMALIZER_VERSION);
       expect(result.usage).toEqual({
         prompt_tokens: 120,
         completion_tokens: 80,
@@ -317,10 +415,12 @@ describe("Platform LLM Providers & Factory", () => {
       );
       expect(eosinophils?.reference_low).toBeUndefined();
       expect(eosinophils?.reference_high).toBeUndefined();
+      expect(eosinophils?.loinc_code).toBe("713-8");
 
       const lymphocytes = result.data.observations.find((o) => o.canonical_name === "lymphocytes");
       expect(lymphocytes?.reference_low).toBe(1000);
       expect(lymphocytes?.reference_high).toBe(4500);
+      expect(lymphocytes?.base_unit).toBe("per_mm3");
 
       const hba1c = result.data.observations.find((o) => o.canonical_name === "hba1c");
       expect(hba1c?.reference_low).toBe(4.0);

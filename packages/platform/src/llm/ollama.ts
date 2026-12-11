@@ -1,7 +1,13 @@
 import {
+  DEFAULT_EXTRACTION_SEED,
+  DEFAULT_EXTRACTION_TEMPERATURE,
+  EXTRACTION_PROMPT_VERSION,
   type LLMProviderResponse,
   LLMProviderType,
   type ModelQuota,
+  NORMALIZER_VERSION,
+  OBSERVATION_BASE_UNITS,
+  OBSERVATION_CATEGORIES,
 } from "@health-vitals/contracts";
 import { AppError } from "../errors/index.ts";
 import type { Logger } from "../logger/interface.ts";
@@ -42,16 +48,7 @@ const OLLAMA_RESPONSE_SCHEMA = {
         properties: {
           category: {
             type: "string",
-            enum: [
-              "lipid_panel",
-              "glucose_metabolism",
-              "blood_pressure",
-              "hematology",
-              "hormones",
-              "renal_function",
-              "liver_function",
-              "other",
-            ],
+            enum: [...OBSERVATION_CATEGORIES],
           },
           canonical_name: { type: "string" },
           raw_name: { type: "string" },
@@ -61,7 +58,7 @@ const OLLAMA_RESPONSE_SCHEMA = {
           normalized_value: { type: "number" },
           base_unit: {
             type: "string",
-            enum: ["mg_dl", "mmol_l", "percent", "ui_l", "ng_ml", "unknown"],
+            enum: [...OBSERVATION_BASE_UNITS],
           },
           material: { type: "string" },
           reference_low: { type: "number" },
@@ -75,7 +72,7 @@ const OLLAMA_RESPONSE_SCHEMA = {
 } as const;
 
 /**
- * Local Ollama LLM provider for offline/free clinical report parsing
+ * Local Ollama LLM provider for offline/free deterministic clinical report parsing
  */
 export class OllamaProvider implements LLMProvider {
   public readonly provider = LLMProviderType.LOCAL;
@@ -107,6 +104,10 @@ export class OllamaProvider implements LLMProvider {
           messages: [{ role: "user", content: prompt }],
           stream: false,
           format: OLLAMA_RESPONSE_SCHEMA,
+          options: {
+            temperature: DEFAULT_EXTRACTION_TEMPERATURE,
+            seed: DEFAULT_EXTRACTION_SEED,
+          },
         }),
       });
 
@@ -137,6 +138,8 @@ export class OllamaProvider implements LLMProvider {
         data: finalData,
         usage,
         model: payload.model ?? this.model,
+        prompt_version: EXTRACTION_PROMPT_VERSION,
+        normalizer_version: NORMALIZER_VERSION,
       };
     } catch (error: unknown) {
       if (error instanceof AppError) {
