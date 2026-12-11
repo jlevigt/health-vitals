@@ -16,7 +16,7 @@ Health metrics management and AI-powered PDF lab report extraction platform.
   - `packages/emails`: Branded React Email v6 transactional templates.
 - **Infrastructure:** Local Docker Compose (`compose.yml`: Traefik, Postgres 17, RabbitMQ, MinIO). Production Split Managed Stack: Vercel (`apps/web`), Neon (PostgreSQL + Object Storage configured in `neon.ts`), CloudAMQP (RabbitMQ), Fly.io (`apps/api`, `apps/worker`), Cloudflare (DNS), Resend (email).
 
-See `docs/README.md` and `docs/architecture/` for full C4 system topology, infrastructure inventory, API docs, and testing details.
+See `docs/README.md` and `docs/architecture/` for system architecture, deployment topology, infrastructure inventory, API docs, and testing details.
 
 ## Core Commands
 

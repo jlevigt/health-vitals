@@ -1,98 +1,64 @@
-# Containers, Dependencies & Flows (C4 Level 2)
+# Apps, Packages & Processing Flow
 
-Health Vitals is a Bun Workspace monorepo with four runnable containers (`apps/*`) and three internal shared packages (`packages/*`). Each diagram below isolates a single architectural concern.
+Health Vitals is a Bun Workspace monorepo with four runnable apps (`apps/*`) and three internal shared packages (`packages/*`).
 
 ---
 
-## 1. High-Level Runtime Containers
+## 1. Workspace Package Dependencies
 
-Live services and data stores interacting at runtime.
+Internal Bun Workspace dependency matrix. Applications never import from one another, and all cross-workspace imports use declared package exports only.
+
+| App | `platform` | `contracts` | `emails` |
+| :--- | :---: | :---: | :---: |
+| `apps/web` | | ✓ | |
+| `apps/api` | ✓ | ✓ | ✓ |
+| `apps/worker` | ✓ | ✓ | |
+| `apps/jobs/migrator` | ✓ | | |
+
+`packages/platform` depends on `packages/contracts`. `packages/contracts` and `packages/emails` are leaf packages.
+
+---
+
+## 2. App & Package Responsibilities
+
+| Workspace | Role & Key Contracts |
+| :--- | :--- |
+| **`apps/web`** | Patient-facing SPA (`src/api/client.ts` native `fetch` wrapper, MSW `dev:mock`, i18n locales, clinical biomarker trend dashboards, direct presigned PUT uploads). |
+| **`apps/api`** | Express 5 REST API (`auth`, `files`, `reports`, `dashboard`, `health`, `docs`). Handles Argon2id + JWT access / HttpOnly refresh cookies, OpenAPI 3.0.3 (`/openapi.json` & `/docs`), presigned S3 URLs, and publishing `FileProcessJobPayload`. |
+| **`apps/worker`** | Idempotent RabbitMQ consumer (`prefetch = 1`). Locks `files` row (`SELECT ... FOR UPDATE`), skips non-`QUEUED` rows, parses PDF text (min 50 chars), enforces `llm_requests` rate limits, invokes `LLMProvider`, persists `reports` + `observations`, and marks `SUCCEEDED` or `FAILED_*`. |
+| **`apps/jobs/migrator`** | Run-once pre-deploy bootstrap. Acquires `pg_advisory_xact_lock(1769100000000)`, verifies SHA-256 checksums of applied migrations, applies pending `.sql` files in one transaction, and initializes local MinIO bucket/CORS when enabled. |
+| **`packages/contracts`** | Pure declarative leaf package (zero internal workspace dependencies). Single source of truth for Zod v4 schemas, enums (`FileStatus`, `ExamExtractionModel`), DTO types, and OpenAPI schema generation. |
+| **`packages/platform`** | Infrastructure adapters (`Database`, `Queue`, `StorageClient`, `MailProvider`, `LLMProvider`, `Logger`, `AppError`) and fail-fast startup environment validation (`env.ts`). |
+| **`packages/emails`** | Branded React Email templates rendered by `apps/api` into HTML + plain-text fallbacks for email verification and password recovery. |
+
+For library versions and selection rationale, see [Dependencies & Testing Strategy](./dependencies-and-testing.md).
+
+---
+
+## 3. Upload & Extraction Sequence
+
+End-to-end synchronous upload and asynchronous AI extraction flow across runtime components:
 
 ```mermaid
-flowchart LR
-    Web["Web SPA (React)"] -->|"HTTPS"| API["REST API (Express)"]
-    API -->|"SQL"| PG[("PostgreSQL")]
-    API -->|"Presign / Delete"| S3[("Object Storage")]
-    API -->|"Enqueue"| RMQ["RabbitMQ"]
-    RMQ -->|"Consume"| Worker["AI Worker"]
-    Worker -->|"Get PDF"| S3
-    Worker -->|"Save Results"| PG
+sequenceDiagram
+    actor Browser
+    participant API
+    participant Storage as Object Storage
+    participant Queue as RabbitMQ
+    participant Worker
+    participant DB as PostgreSQL
+    participant Gemini as Google Gemini
+
+    Browser->>API: Request upload URL
+    API->>Storage: Sign PUT URL
+    API-->>Browser: Presigned URL
+    Browser->>Storage: PUT PDF directly
+    Browser->>API: Confirm upload
+    API->>Queue: Publish job
+    API-->>Browser: 200 OK (QUEUED)
+    Queue->>Worker: Deliver job (prefetch 1)
+    Worker->>DB: Lock row (FOR UPDATE) & set PROCESSING
+    Worker->>Storage: Download PDF
+    Worker->>Gemini: Extract biomarkers JSON
+    Worker->>DB: Persist report, observations & SUCCEEDED
 ```
-
-*(External SaaS calls: `REST API` sends emails via Resend; `AI Worker` calls Google Gemini or local Ollama.)*
-
----
-
-## 2. Workspace Package Dependencies (Compile-Time)
-
-Internal Bun Workspace dependency DAG. Applications never import from one another, and all cross-workspace imports use declared package exports only.
-
-```mermaid
-flowchart TD
-    Web["apps/web"] --> Contracts["packages/contracts"]
-    API["apps/api"] --> Contracts
-    API --> Platform["packages/platform"]
-    API --> Emails["packages/emails"]
-    Worker["apps/worker"] --> Contracts
-    Worker --> Platform
-    Migrator["apps/jobs/migrator"] --> Platform
-    Platform --> Contracts
-```
-
----
-
-## 3. Frontend & Direct Upload Flow
-
-How the browser loads the SPA, requests signed URLs, streams PDFs directly to object storage, and confirms uploads.
-
-```mermaid
-flowchart LR
-    Browser["Patient Browser"] -->|"1. Load SPA"| Web["apps/web"]
-    Browser -->|"2. Request URL"| API["apps/api"]
-    API -->|"3. Sign PUT URL"| S3[("Object Storage")]
-    Browser -->|"4. Direct PDF PUT"| S3
-    Browser -->|"5. Confirm Upload"| API
-```
-
----
-
-## 4. Backend Async Extraction Flow
-
-How confirmed uploads are processed idempotently in the background without blocking HTTP requests.
-
-```mermaid
-flowchart LR
-    API["apps/api"] -->|"1. Publish Job"| RMQ["RabbitMQ (file_processing)"]
-    RMQ -->|"2. Deliver (prefetch 1)"| Worker["apps/worker"]
-    Worker -->|"3. Lock Row"| PG[("PostgreSQL")]
-    Worker -->|"4. Download PDF"| S3[("Object Storage")]
-    Worker -->|"5. Extract JSON"| LLM["Gemini / Ollama"]
-    Worker -->|"6. Persist & Mark Done"| PG
-```
-
----
-
-## 5. Migration & Bootstrap Flow
-
-Run-once job executed prior to releasing new `api` or `worker` versions.
-
-```mermaid
-flowchart LR
-    Migrator["apps/jobs/migrator"] -->|"1. Ensure Bucket & CORS"| S3[("Object Storage")]
-    Migrator -->|"2. Advisory Lock & Checksums"| PG[("PostgreSQL")]
-    Migrator -->|"3. Apply SQL (1 Tx)"| PG
-```
-
----
-
-## Container & Package Specifications
-
-| Container / Package | Runtime Role | Key Contracts & Implementation Details |
-| :--- | :--- | :--- |
-| **`apps/web`** | React 19 + Vite 8 + Tailwind 4 SPA (`Recharts`, `GSAP`, `i18next`). | Uses native `fetch` wrapper (`src/api/client.ts`), MSW mock mode (`dev:mock`), and direct presigned PUT uploads. |
-| **`apps/api`** | Express 5 REST API (`auth`, `files`, `reports`, `dashboard`, `health`, `docs`). | Argon2id + JWT access / HttpOnly refresh cookies; serves OpenAPI 3.0.3 at `/openapi.json` and Swagger UI at `/docs`; publishes `FileProcessJobPayload`. |
-| **`apps/worker`** | Headless RabbitMQ consumer (`prefetch = 1`). | Locks `files` row with `SELECT ... FOR UPDATE`, skips non-`QUEUED` rows, transitions atomically to `PROCESSING`, extracts text (`pdf-parse`, min 50 chars), checks `llm_requests` rate limits, invokes `LLMProvider`, persists `reports` + `observations`, marks `SUCCEEDED` or `FAILED_*`. |
-| **`apps/jobs/migrator`** | Run-once pre-deploy schema & bucket initializer. | Acquires `pg_advisory_xact_lock(1769100000000)`, verifies SHA-256 checksums of applied migrations, applies pending SQL in one `BEGIN ... COMMIT` transaction, ensures bucket + CORS. |
-| **`packages/contracts`** | Pure declarative leaf package (zero internal workspace dependencies). | Single source of truth for Zod v4 schemas, enums (`FileStatus`, `ExamExtractionModel`), DTO types, and OpenAPI schema generation. |
-| **`packages/platform`** | Infrastructure abstraction layer (`Database`, `Queue`, `StorageClient`, `MailProvider`, `LLMProvider`, `Logger`, `AppError`, `env.ts`). | Centralizes external SDKs and fail-fast startup environment validation. |
-| **`packages/emails`** | Branded transactional email templates (React Email v6). | Rendered by `apps/api` into HTML + plain-text fallbacks for email verification and password recovery. |

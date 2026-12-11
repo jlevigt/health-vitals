@@ -69,13 +69,15 @@ All automated tests run via Bun's native runner (`bun test`):
 
 Defined in [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) on every push and pull request to `main`:
 
-```mermaid
-flowchart LR
-    Checkout["Checkout"] --> Install["Install"]
-    Install --> Lint["Lint"]
-    Lint --> InfraCheck["Infra Check"]
-    InfraCheck --> Typecheck["Typecheck"]
-    Typecheck --> Migrate["Migrate"]
-    Migrate --> Test["Test"]
-    Test --> Build["Docker Build (main)"]
-```
+- **Job `test` (every push and pull request to `main`):**
+  - Checkout repository & set up Bun
+  - Install dependencies (`bun install --frozen-lockfile`)
+  - Lint & format check (`bun run lint`)
+  - Infrastructure config parity check (`bun run infra:check`)
+  - Typecheck (`bun run typecheck`)
+  - Run forward-only database migrations (`bun run migration:run`)
+  - Run unit and integration tests (`bun run test`)
+- **Job `build` (push to `main` only, after `test`):**
+  - Create canary `.env.production` to verify `.dockerignore`
+  - Build Docker images for `api`, `worker`, `migrator`, and `web`
+  - Verify zero `.env*` files exist inside backend images

@@ -1,6 +1,6 @@
 # Health Vitals — Production Infrastructure (Split Managed Stack)
 
-Zero-VPS, CLI-first production architecture tracked in this repository. For full C4 diagrams and operational failure-mode analysis, see [`docs/architecture/deployment.md`](../docs/architecture/deployment.md) and [`docs/architecture/infrastructure.md`](../docs/architecture/infrastructure.md).
+Zero-VPS, CLI-first production architecture tracked in this repository. For architecture diagrams and operational failure-mode analysis, see [`docs/architecture/deployment.md`](../docs/architecture/deployment.md) and [`docs/architecture/infrastructure.md`](../docs/architecture/infrastructure.md).
 
 ## Tracked Providers Overview
 
