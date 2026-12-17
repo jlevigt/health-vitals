@@ -1,7 +1,7 @@
 // src/shared/middlewares/auth.middleware.ts
 
 import { AppError } from "@health-vitals/platform";
-import { env } from "@health-vitals/platform/config/env";
+import { apiEnv as env } from "@health-vitals/platform/config/env";
 import type { NextFunction, Request, Response } from "express";
 import jwt from "jsonwebtoken";
 

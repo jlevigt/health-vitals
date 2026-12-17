@@ -15,7 +15,6 @@ swap_size_mb = 256
   NODE_ENV = "production"
   PORT = "3000"
   STORAGE_BUCKET = "lab-reports"
-  LLM_PROVIDER = "google"
 
 [http_service]
   internal_port = 3000

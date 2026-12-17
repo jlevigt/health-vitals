@@ -19,7 +19,7 @@ import {
   ResendProvider,
   type StorageClient,
 } from "@health-vitals/platform";
-import { env } from "@health-vitals/platform/config/env";
+import { apiEnv as env } from "@health-vitals/platform/config/env";
 
 // === Logger ===
 export const logger: Logger = createLogger({ name: "api" });

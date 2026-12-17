@@ -1,4 +1,4 @@
-import { env } from "@health-vitals/platform/config/env";
+import { apiEnv as env } from "@health-vitals/platform/config/env";
 import pino from "pino";
 import { pinoHttp } from "pino-http";
 

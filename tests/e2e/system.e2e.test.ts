@@ -1,14 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { type Subprocess, spawn } from "bun";
+import { parseApiEnv } from "../../packages/platform/src/config/env.ts";
 import { createDbPool, type Database } from "../../packages/platform/src/db/index.ts";
 
 const API_PORT = Number(process.env.E2E_API_PORT || 3100);
 const API_URL = `http://127.0.0.1:${API_PORT}`;
-const DATABASE_URL =
-  process.env.DATABASE_URL ||
-  "postgres://local_user:local_password@127.0.0.1:5439/health_vitals_e2e";
-const RABBITMQ_URL = process.env.RABBITMQ_URL || "amqp://guest:guest@127.0.0.1:5672/";
-const STORAGE_ENDPOINT = process.env.STORAGE_ENDPOINT || "http://127.0.0.1:9000";
 
 const MINIMAL_PDF = Buffer.from("%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n", "utf-8");
 
@@ -34,44 +30,51 @@ describeE2E("Full-Stack System E2E (Live API + Postgres + RabbitMQ + MinIO)", ()
   const testEmail = `e2e_${Date.now()}@binderlex.com`;
   const testPassword = "e2e-password-123";
   let serverProc: Subprocess | null = null;
-  let db: Database;
+  let db: Database | null = null;
   let accessToken = "";
   let refreshCookie = "";
   let uploadedFileId = "";
 
   beforeAll(async () => {
-    db = createDbPool({ connectionString: DATABASE_URL });
+    const e2eEnv = parseApiEnv({
+      ...process.env,
+      NODE_ENV: "test",
+    });
+
+    db = createDbPool({ connectionString: e2eEnv.DATABASE_URL });
 
     serverProc = spawn(["bun", "run", "--cwd", "apps/api", "src/server.ts"], {
       env: {
         ...process.env,
+        DATABASE_URL: e2eEnv.DATABASE_URL,
+        MAIL_PROVIDER: "mock",
         NODE_ENV: "test",
         PORT: String(API_PORT),
-        WEB_URL: "http://localhost:5173",
-        DATABASE_URL,
-        RABBITMQ_URL,
-        STORAGE_ENDPOINT,
-        STORAGE_REGION: "us-east-1",
-        STORAGE_ACCESS_KEY: "minioadmin",
-        STORAGE_SECRET_KEY: "minioadmin",
-        STORAGE_BUCKET: "lab-reports",
-        SECRET_JWT_KEY: "e2e-secret-jwt-key-1234567890",
-        MAIL_PROVIDER: "mock",
+        RABBITMQ_URL: e2eEnv.RABBITMQ_URL,
+        SECRET_JWT_KEY: e2eEnv.SECRET_JWT_KEY,
+        STORAGE_ACCESS_KEY: e2eEnv.STORAGE_ACCESS_KEY,
+        STORAGE_BUCKET: e2eEnv.STORAGE_BUCKET,
+        STORAGE_ENDPOINT: e2eEnv.STORAGE_ENDPOINT,
+        STORAGE_REGION: e2eEnv.STORAGE_REGION,
+        STORAGE_SECRET_KEY: e2eEnv.STORAGE_SECRET_KEY,
+        WEB_URL: e2eEnv.WEB_URL ?? "http://localhost:5173",
       },
       stdout: "pipe",
       stderr: "pipe",
     });
 
-    await waitForHealth(API_URL);
-  });
+    await waitForHealth(API_URL, 15_000);
+  }, 15_000);
 
   afterAll(async () => {
     if (serverProc) {
       serverProc.kill();
       await serverProc.exited;
     }
-    await db.query("DELETE FROM users WHERE email = $1", [testEmail]);
-    await db.end();
+    if (db) {
+      await db.query("DELETE FROM users WHERE email = $1", [testEmail]);
+      await db.end();
+    }
   });
 
   it("GET /health reports db, storage, and queue all connected", async () => {

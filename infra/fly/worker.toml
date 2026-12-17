@@ -12,10 +12,10 @@ swap_size_mb = 512
   strategy = "rolling"
 
 [env]
+  GEMINI_MODEL = "gemini-3.5-flash-lite"
+  LLM_PROVIDER = "google"
   NODE_ENV = "production"
   STORAGE_BUCKET = "lab-reports"
-  LLM_PROVIDER = "google"
-  GEMINI_MODEL = "gemini-3.5-flash-lite"
 
 [[restart]]
   policy = "always"
