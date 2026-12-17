@@ -517,6 +517,9 @@ export function buildOpenApiDocument(): JsonObject {
             "400": errorResponse("Invalid file ID or body"),
             "401": errorResponse("Unauthorized"),
             "404": errorResponse("File not found"),
+            "503": errorResponse(
+              "Queue temporarily unavailable; file reverted to CREATED for retry",
+            ),
           },
         },
       },

@@ -6,6 +6,13 @@ import {
 import type { Database, Logger, QueueChannel } from "@health-vitals/platform";
 import { AppError, publishJob, Queues } from "@health-vitals/platform";
 
+interface LockedFileRow {
+  id: string;
+  user_id: string;
+  object_key: string;
+  status: string;
+}
+
 export class ConfirmUploadService {
   constructor(
     private db: Database,
@@ -13,21 +20,14 @@ export class ConfirmUploadService {
     private getQueueChannel: () => Promise<QueueChannel>,
   ) {}
 
-  async execute(
-    userId: string,
-    fileId: string,
-    _etag?: string,
-    _checksum?: string,
-  ): Promise<ConfirmUploadResponse> {
-    this.logger.info(`Confirming upload for file ${fileId}`, { userId, fileId });
-
+  private async transitionFileToQueued(userId: string, fileId: string, now: Date): Promise<string> {
     const client = await this.db.connect();
 
     try {
       await client.query("BEGIN");
 
       // Fetch and lock the file record
-      const fileResult = await client.query(
+      const fileResult = await client.query<LockedFileRow>(
         `SELECT id, user_id, object_key, status
          FROM files
          WHERE id = $1
@@ -41,9 +41,9 @@ export class ConfirmUploadService {
 
       const file = fileResult.rows[0];
 
-      // Verify ownership
+      // Verify ownership without leaking file existence
       if (file.user_id !== userId) {
-        throw new AppError("File not found", 404); // Don't leak existence
+        throw new AppError("File not found", 404);
       }
 
       // Validate state transition
@@ -51,8 +51,6 @@ export class ConfirmUploadService {
         throw new AppError(`Cannot confirm upload: file is in '${file.status}' state`, 400);
       }
 
-      // Transition to QUEUED
-      const now = new Date();
       await client.query(
         `UPDATE files
          SET status = $1, enqueued_at = $2
@@ -61,36 +59,87 @@ export class ConfirmUploadService {
       );
 
       await client.query("COMMIT");
-
-      // Publish job to queue (after commit to avoid orphan messages)
-      const jobPayload: FileProcessJobPayload = {
-        file_id: fileId,
-        object_key: file.object_key,
-        user_id: userId,
-        enqueued_at: now.toISOString(),
-      };
-
-      try {
-        const channel = await this.getQueueChannel();
-        await publishJob(channel, Queues.FILE_PROCESSING, jobPayload);
-        this.logger.info(`Job published for file ${fileId}`, { fileId });
-      } catch (queueError) {
-        // Log but don't fail - worker can pick up from DB scan
-        this.logger.error("Failed to publish job to queue", {
-          error: queueError,
-          fileId,
-        });
-      }
-
-      return {
-        file_id: fileId,
-        status: FileStatus.QUEUED,
-      };
+      return file.object_key;
     } catch (error) {
-      await client.query("ROLLBACK");
+      try {
+        await client.query("ROLLBACK");
+      } catch {
+        // Ignore rollback errors
+      }
       throw error;
     } finally {
       client.release();
     }
+  }
+
+  private async publishWithRetry(jobPayload: FileProcessJobPayload): Promise<void> {
+    try {
+      const channel = await this.getQueueChannel();
+      await publishJob(channel, Queues.FILE_PROCESSING, jobPayload);
+      return;
+    } catch (firstError) {
+      this.logger.warn("Initial RabbitMQ publish failed; retrying with fresh channel", {
+        fileId: jobPayload.file_id,
+        message: firstError instanceof Error ? firstError.message : String(firstError),
+      });
+    }
+
+    const retryChannel = await this.getQueueChannel();
+    await publishJob(retryChannel, Queues.FILE_PROCESSING, jobPayload);
+  }
+
+  private async revertQueuedToCreated(fileId: string): Promise<void> {
+    try {
+      await this.db.query(
+        `UPDATE files
+         SET status = $1, enqueued_at = NULL
+         WHERE id = $2
+           AND status = $3
+           AND processing_attempt_id IS NULL`,
+        [FileStatus.CREATED, fileId, FileStatus.QUEUED],
+      );
+    } catch (rollbackError) {
+      this.logger.error("Failed to revert file status to CREATED after queue publish failure", {
+        fileId,
+        error: rollbackError,
+      });
+    }
+  }
+
+  async execute(
+    userId: string,
+    fileId: string,
+    _etag?: string,
+    _checksum?: string,
+  ): Promise<ConfirmUploadResponse> {
+    this.logger.info(`Confirming upload for file ${fileId}`, { userId, fileId });
+
+    const now = new Date();
+    const objectKey = await this.transitionFileToQueued(userId, fileId, now);
+
+    // Publish job after commit so workers never observe an uncommitted QUEUED row
+    const jobPayload: FileProcessJobPayload = {
+      file_id: fileId,
+      object_key: objectKey,
+      user_id: userId,
+      enqueued_at: now.toISOString(),
+    };
+
+    try {
+      await this.publishWithRetry(jobPayload);
+      this.logger.info(`Job published for file ${fileId}`, { fileId });
+    } catch (queueError) {
+      this.logger.error("Failed to publish job to queue after retry; reverting file to CREATED", {
+        error: queueError,
+        fileId,
+      });
+      await this.revertQueuedToCreated(fileId);
+      throw new AppError("Failed to enqueue file for processing; please retry", 503);
+    }
+
+    return {
+      file_id: fileId,
+      status: FileStatus.QUEUED,
+    };
   }
 }

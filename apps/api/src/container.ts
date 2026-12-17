@@ -31,7 +31,7 @@ export const db: Database = createDbPool({
   connectionString: env.DATABASE_URL,
   max: 10,
   idleTimeoutMillis: 30000,
-  connectionTimeoutMillis: 5000,
+  connectionTimeoutMillis: 10000,
 });
 
 db.on("error", (err) => {
@@ -54,20 +54,39 @@ export const storage: StorageClient = createStorageClient({
 
 // === Queue (API is publisher) ===
 let _queue: QueueConnection | null = null;
+let _queueConnectPromise: Promise<QueueConnection> | null = null;
 
 export async function getQueue(): Promise<QueueConnection> {
-  if (!_queue) {
-    logger.info("Connecting to RabbitMQ...");
-    try {
-      _queue = await createQueueConnection(env.RABBITMQ_URL);
-      logger.info("RabbitMQ connection established");
-    } catch (error) {
-      logger.error("Failed to connect to RabbitMQ", { error });
-      // API cannot function without queue for async tasks, fail fast or let it throw
-      throw error;
-    }
+  if (_queue) {
+    return _queue;
   }
-  return _queue;
+
+  if (!_queueConnectPromise) {
+    _queueConnectPromise = (async () => {
+      logger.info("Connecting to RabbitMQ...");
+      try {
+        const connection = await createQueueConnection(env.RABBITMQ_URL);
+        connection.onClose((reason) => {
+          if (_queue === connection) {
+            _queue = null;
+            logger.warn("RabbitMQ connection closed; will reconnect on next request", {
+              reason: reason instanceof Error ? reason.message : String(reason ?? "unknown"),
+            });
+          }
+        });
+        _queue = connection;
+        logger.info("RabbitMQ connection established");
+        return connection;
+      } catch (error) {
+        logger.error("Failed to connect to RabbitMQ", { error });
+        throw error;
+      } finally {
+        _queueConnectPromise = null;
+      }
+    })();
+  }
+
+  return _queueConnectPromise;
 }
 
 // === Mail Provider ===
@@ -89,13 +108,14 @@ export const mailProvider = mailer;
 
 // === Cleanup ===
 export async function shutdown(): Promise<void> {
+  _queueConnectPromise = null;
   if (_queue) {
+    const queueToClose = _queue;
+    _queue = null;
     try {
-      await _queue.close();
+      await queueToClose.close();
     } catch (error) {
       logger.warn("Error closing RabbitMQ connection during API shutdown", { error });
-    } finally {
-      _queue = null;
     }
   }
 
