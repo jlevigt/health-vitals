@@ -8,8 +8,8 @@ import type {
   QueueConnection,
   StorageClient,
 } from "@health-vitals/platform";
-import { JobAbortedError } from "./consumers/ai-extraction/llm-processor.ts";
-import { startWorkerRuntime } from "./runtime.ts";
+import { JobAbortedError, RateLimitError } from "./consumers/ai-extraction/llm-processor.ts";
+import { getMsUntilNextUtcDay, startWorkerRuntime } from "./runtime.ts";
 
 function createLoggerMock(): Logger {
   const logger: Logger = {
@@ -248,5 +248,191 @@ describe("WorkerRuntime lifecycle & resilience", () => {
     queue.triggerUnexpectedClose(new Error("socket reset by broker"));
 
     expect(onExit).toHaveBeenCalledWith(1);
+  });
+
+  it("runs recovery once on startup and stops polling when idle", async () => {
+    const queue = createMockQueue();
+    const runRecovery = mock(async () => ({
+      requeuedExpiredLeases: 0,
+      terminatedExhausted: 0,
+      republishedOrphanedQueued: 0,
+      hasRemainingPendingWork: false,
+    }));
+
+    const runtime = await startWorkerRuntime({
+      db: {} as Database,
+      queue: queue.connection,
+      storage: {} as StorageClient,
+      logger: createLoggerMock(),
+      llmProvider: {} as LLMProvider,
+      uploadsBucket: "lab-reports",
+      processJob: async () => {},
+      runRecovery,
+      onShutdownResources: async () => {},
+      onExit: mock(() => {}),
+      recoveryIntervalMs: 15,
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(runRecovery).toHaveBeenCalledTimes(1);
+
+    await runtime.shutdown("SIGTERM");
+  });
+
+  it("reschedules recovery while pending work exists and stops once drained", async () => {
+    const queue = createMockQueue();
+    let sweepCalls = 0;
+    const runRecovery = mock(async () => {
+      sweepCalls++;
+      return {
+        requeuedExpiredLeases: 0,
+        terminatedExhausted: 0,
+        republishedOrphanedQueued: 0,
+        hasRemainingPendingWork: sweepCalls < 3,
+      };
+    });
+
+    const runtime = await startWorkerRuntime({
+      db: {} as Database,
+      queue: queue.connection,
+      storage: {} as StorageClient,
+      logger: createLoggerMock(),
+      llmProvider: {} as LLMProvider,
+      uploadsBucket: "lab-reports",
+      processJob: async () => {},
+      runRecovery,
+      onShutdownResources: async () => {},
+      onExit: mock(() => {}),
+      recoveryIntervalMs: 15,
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(runRecovery).toHaveBeenCalledTimes(3);
+
+    await runtime.shutdown("SIGTERM");
+  });
+
+  it("schedules follow-up sweep on RPM RateLimitError and uses rpdRetryDelayMs for RPD RateLimitError", async () => {
+    const queue = createMockQueue();
+    const runRecovery = mock(async () => ({
+      requeuedExpiredLeases: 0,
+      terminatedExhausted: 0,
+      republishedOrphanedQueued: 0,
+      hasRemainingPendingWork: false,
+    }));
+
+    let failWindow: "rpm" | "rpd" = "rpm";
+    const processJob = mock(async () => {
+      throw new RateLimitError(failWindow);
+    });
+
+    const runtime = await startWorkerRuntime({
+      db: {} as Database,
+      queue: queue.connection,
+      storage: {} as StorageClient,
+      logger: createLoggerMock(),
+      llmProvider: {} as LLMProvider,
+      uploadsBucket: "lab-reports",
+      processJob,
+      runRecovery,
+      onShutdownResources: async () => {},
+      onExit: mock(() => {}),
+      recoveryIntervalMs: 15,
+      rpdRetryDelayMs: 60,
+    });
+
+    // Startup sweep (1)
+    expect(runRecovery).toHaveBeenCalledTimes(1);
+
+    // RPM error schedules sweep at recoveryIntervalMs (15ms)
+    const rpmMsg = createFakeMessage(validPayload);
+    queue.deliver(rpmMsg);
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    expect(queue.channel.nack).toHaveBeenCalledWith(rpmMsg, false, false);
+    expect(runRecovery).toHaveBeenCalledTimes(2);
+
+    // RPD error schedules sweep at rpdRetryDelayMs (60ms), not 15ms
+    failWindow = "rpd";
+    const rpdMsg = createFakeMessage(validPayload);
+    queue.deliver(rpdMsg);
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(runRecovery).toHaveBeenCalledTimes(2);
+
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(runRecovery).toHaveBeenCalledTimes(3);
+
+    await runtime.shutdown("SIGTERM");
+  });
+
+  it("schedules a follow-up recovery sweep when an active lease is skipped", async () => {
+    const queue = createMockQueue();
+    const runRecovery = mock(async () => ({
+      requeuedExpiredLeases: 0,
+      terminatedExhausted: 0,
+      republishedOrphanedQueued: 0,
+      hasRemainingPendingWork: false,
+    }));
+
+    const processJob = mock(async (_payload, ctx: { onActiveLeaseSkipped?: () => void }) => {
+      ctx.onActiveLeaseSkipped?.();
+    });
+
+    const runtime = await startWorkerRuntime({
+      db: {} as Database,
+      queue: queue.connection,
+      storage: {} as StorageClient,
+      logger: createLoggerMock(),
+      llmProvider: {} as LLMProvider,
+      uploadsBucket: "lab-reports",
+      processJob,
+      runRecovery,
+      onShutdownResources: async () => {},
+      onExit: mock(() => {}),
+      recoveryIntervalMs: 15,
+    });
+
+    expect(runRecovery).toHaveBeenCalledTimes(1);
+    queue.deliver(createFakeMessage(validPayload));
+
+    await new Promise((resolve) => setTimeout(resolve, 45));
+    expect(runRecovery).toHaveBeenCalledTimes(2);
+
+    await runtime.shutdown("SIGTERM");
+  });
+
+  it("stops retrying transient recovery errors after maxRecoveryErrorRetries", async () => {
+    const queue = createMockQueue();
+    const runRecovery = mock(async () => {
+      throw new Error("Connection terminated due to connection timeout");
+    });
+
+    const runtime = await startWorkerRuntime({
+      db: {} as Database,
+      queue: queue.connection,
+      storage: {} as StorageClient,
+      logger: createLoggerMock(),
+      llmProvider: {} as LLMProvider,
+      uploadsBucket: "lab-reports",
+      processJob: async () => {},
+      runRecovery,
+      onShutdownResources: async () => {},
+      onExit: mock(() => {}),
+      recoveryIntervalMs: 10,
+      maxRecoveryErrorRetries: 2,
+    });
+
+    // Startup (1) + retry 1 (10ms) + retry 2 (20ms) = 3 calls total, then stops
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect(runRecovery).toHaveBeenCalledTimes(3);
+
+    await runtime.shutdown("SIGTERM");
+  });
+
+  it("computes delay until next UTC day rollover with minimum floor", () => {
+    const middayUtc = Date.UTC(2026, 11, 17, 12, 0, 0);
+    expect(getMsUntilNextUtcDay(middayUtc, 120_000)).toBe(12 * 3600 * 1000 + 5_000);
+
+    const nearMidnightUtc = Date.UTC(2026, 11, 17, 23, 59, 50);
+    expect(getMsUntilNextUtcDay(nearMidnightUtc, 120_000)).toBe(120_000);
   });
 });

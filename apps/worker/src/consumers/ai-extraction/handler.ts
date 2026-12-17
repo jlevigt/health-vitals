@@ -29,6 +29,7 @@ export interface JobContext {
   signal?: AbortSignal;
   leaseDurationSeconds?: number;
   leaseRenewalIntervalMs?: number;
+  onActiveLeaseSkipped?: () => void;
 }
 
 interface LockedFileRow {
@@ -40,7 +41,7 @@ interface LockedFileRow {
 }
 
 type ClaimOutcome =
-  | { claimed: false }
+  | { claimed: false; reason: "active_lease" | "not_eligible" }
   | { claimed: true; attemptId: string; filename: string; attemptNumber: number };
 
 function isAbortError(error: unknown, signal?: AbortSignal): boolean {
@@ -90,7 +91,10 @@ async function claimFileLease(
         currentStatus: file.status,
       });
       await client.query("ROLLBACK");
-      return { claimed: false };
+      return {
+        claimed: false,
+        reason: file.status === FileStatus.PROCESSING ? "active_lease" : "not_eligible",
+      };
     }
 
     const previousAttempts = file.processing_attempts ?? 0;
@@ -109,7 +113,7 @@ async function claimFileLease(
         fileId,
         attempts: previousAttempts,
       });
-      return { claimed: false };
+      return { claimed: false, reason: "not_eligible" };
     }
 
     const attemptId = randomUUID();
@@ -268,6 +272,9 @@ export async function processFileJob(
 
   const claim = await claimFileLease(db, file_id, leaseDurationSeconds, logger);
   if (!claim.claimed) {
+    if (claim.reason === "active_lease") {
+      ctx.onActiveLeaseSkipped?.();
+    }
     return;
   }
 
