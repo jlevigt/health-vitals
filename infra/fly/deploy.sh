@@ -75,26 +75,26 @@ if [[ "${SYNC_SECRETS}" == "true" ]]; then
   echo "🔐 Syncing secrets to health-vitals-api..."
   fly secrets set --app health-vitals-api --stage \
     DATABASE_URL="${DATABASE_URL}" \
+    MAIL_FROM="${MAIL_FROM:-HealthVitals <noreply@binderlex.com>}" \
+    MAIL_PROVIDER="${MAIL_PROVIDER:-resend}" \
     RABBITMQ_URL="${RABBITMQ_URL}" \
+    RESEND_API_KEY="${RESEND_API_KEY:-}" \
+    SECRET_JWT_KEY="${SECRET_JWT_KEY}" \
+    STORAGE_ACCESS_KEY="${STORAGE_ACCESS_KEY}" \
     STORAGE_ENDPOINT="${STORAGE_ENDPOINT}" \
     STORAGE_REGION="${STORAGE_REGION}" \
-    STORAGE_ACCESS_KEY="${STORAGE_ACCESS_KEY}" \
     STORAGE_SECRET_KEY="${STORAGE_SECRET_KEY}" \
-    SECRET_JWT_KEY="${SECRET_JWT_KEY}" \
-    WEB_URL="${WEB_URL:-https://binderlex.com}" \
-    MAIL_PROVIDER="${MAIL_PROVIDER:-resend}" \
-    MAIL_FROM="${MAIL_FROM:-HealthVitals <noreply@binderlex.com>}" \
-    RESEND_API_KEY="${RESEND_API_KEY:-}"
+    WEB_URL="${WEB_URL:-https://binderlex.com}"
 
   echo "🔐 Syncing secrets to health-vitals-worker..."
   fly secrets set --app health-vitals-worker --stage \
     DATABASE_URL="${DATABASE_URL}" \
+    GEMINI_API_KEY="${GEMINI_API_KEY}" \
     RABBITMQ_URL="${RABBITMQ_URL}" \
+    STORAGE_ACCESS_KEY="${STORAGE_ACCESS_KEY}" \
     STORAGE_ENDPOINT="${STORAGE_ENDPOINT}" \
     STORAGE_REGION="${STORAGE_REGION}" \
-    STORAGE_ACCESS_KEY="${STORAGE_ACCESS_KEY}" \
-    STORAGE_SECRET_KEY="${STORAGE_SECRET_KEY}" \
-    GEMINI_API_KEY="${GEMINI_API_KEY}"
+    STORAGE_SECRET_KEY="${STORAGE_SECRET_KEY}"
 fi
 
 echo "⚠️  Reminder: ensure database migrations have been applied against Neon (DATABASE_URL_DIRECT) before deploying."

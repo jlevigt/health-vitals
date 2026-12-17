@@ -10,8 +10,8 @@ export function createDbPool(config: DbConfig): Database {
   const pool = new Pool({
     connectionString: config.connectionString,
     max: config.max ?? 10,
-    idleTimeoutMillis: config.idleTimeoutMillis ?? 30000,
-    connectionTimeoutMillis: config.connectionTimeoutMillis ?? 2000,
+    idleTimeoutMillis: config.idleTimeoutMillis ?? 30_000,
+    connectionTimeoutMillis: config.connectionTimeoutMillis ?? 10_000,
   });
 
   return pool;

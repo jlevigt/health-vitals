@@ -5,7 +5,7 @@
  */
 
 import { Queues } from "@health-vitals/platform";
-import { env } from "@health-vitals/platform/config/env";
+import { workerEnv as env } from "@health-vitals/platform/config/env";
 import {
   db,
   getQueue,

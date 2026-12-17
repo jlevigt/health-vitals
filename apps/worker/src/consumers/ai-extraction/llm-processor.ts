@@ -26,6 +26,18 @@ export class JobAbortedError extends Error {
   }
 }
 
+export type RateLimitWindow = "rpm" | "tpm" | "rpd";
+
+export class RateLimitError extends Error {
+  readonly window: RateLimitWindow;
+
+  constructor(window: RateLimitWindow) {
+    super("Rate limit exceeded, job requeued");
+    this.name = "RateLimitError";
+    this.window = window;
+  }
+}
+
 export class LeaseLostError extends Error {
   constructor(fileId: string, attemptId: string) {
     super(`Processing lease lost for file ${fileId} (attempt ${attemptId})`);
@@ -63,8 +75,8 @@ export async function processWithLlm(
 
   // Check rate limits if provider/model enforces a quota (bypassed for mock and local Ollama)
   if (quota !== null) {
-    const canProceed = await checkRateLimits(db, provider, model, quota, logger);
-    if (!canProceed) {
+    const exceededWindow = await checkRateLimits(db, provider, model, quota, logger);
+    if (exceededWindow !== null) {
       // Release lease and set file back to QUEUED so recovery sweep retries cleanly
       await db.query(
         `UPDATE files
@@ -75,7 +87,7 @@ export async function processWithLlm(
          WHERE id = $2`,
         [FileStatus.QUEUED, fileId],
       );
-      throw new Error("Rate limit exceeded, job requeued");
+      throw new RateLimitError(exceededWindow);
     }
   }
 
@@ -315,7 +327,7 @@ async function checkRateLimits(
   model: string,
   quota: ModelQuota,
   logger: Logger,
-): Promise<boolean> {
+): Promise<RateLimitWindow | null> {
   // Check requests per minute (RPM)
   const rpmResult = await db.query(
     `SELECT COUNT(*) as count
@@ -333,7 +345,7 @@ async function checkRateLimits(
       current: rpm,
       limit: quota.rpm,
     });
-    return false;
+    return "rpm";
   }
 
   // Check requests per day (RPD)
@@ -353,7 +365,7 @@ async function checkRateLimits(
       current: rpd,
       limit: quota.rpd,
     });
-    return false;
+    return "rpd";
   }
 
   // Check tokens per minute (TPM)
@@ -373,8 +385,8 @@ async function checkRateLimits(
       current: tpm,
       limit: quota.tpm,
     });
-    return false;
+    return "tpm";
   }
 
-  return true;
+  return null;
 }

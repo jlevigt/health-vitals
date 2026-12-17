@@ -17,7 +17,7 @@ import {
   type QueueConnection,
   type StorageClient,
 } from "@health-vitals/platform";
-import { env } from "@health-vitals/platform/config/env";
+import { workerEnv as env } from "@health-vitals/platform/config/env";
 
 // === Logger ===
 export const logger: Logger = createLogger({ name: "worker" });
@@ -25,6 +25,9 @@ export const logger: Logger = createLogger({ name: "worker" });
 // === Database ===
 export const db: Database = createDbPool({
   connectionString: env.DATABASE_URL,
+  max: 5,
+  idleTimeoutMillis: 30_000,
+  connectionTimeoutMillis: 10_000,
 });
 
 db.on("error", (err) => {

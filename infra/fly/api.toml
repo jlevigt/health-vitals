@@ -6,6 +6,7 @@ app = "health-vitals-api"
 primary_region = "iad"
 kill_signal = "SIGTERM"
 kill_timeout = "15s"
+swap_size_mb = 256
 
 [deploy]
   strategy = "rolling"
@@ -14,7 +15,6 @@ kill_timeout = "15s"
   NODE_ENV = "production"
   PORT = "3000"
   STORAGE_BUCKET = "lab-reports"
-  LLM_PROVIDER = "google"
 
 [http_service]
   internal_port = 3000
@@ -33,4 +33,4 @@ kill_timeout = "15s"
 
 [[vm]]
   size = "shared-cpu-1x"
-  memory = "512mb"
+  memory = "256mb"

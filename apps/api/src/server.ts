@@ -1,5 +1,5 @@
 import type { Server } from "node:http";
-import { env } from "@health-vitals/platform/config/env";
+import { apiEnv as env } from "@health-vitals/platform/config/env";
 import { createApp } from "@/app.ts";
 import { logger, shutdown } from "@/container.ts";
 

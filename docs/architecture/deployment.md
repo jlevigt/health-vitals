@@ -86,7 +86,7 @@ flowchart LR
 | **PostgreSQL** | `postgres:17-alpine` | Neon Serverless PostgreSQL (`sslmode=require`, 7d preview branch TTL) |
 | **Object Storage** | `minio/minio` | Neon Object Storage (`lab-reports` private bucket) |
 | **Message Broker** | `rabbitmq:3-management-alpine` (`amqp://`) | CloudAMQP Little Lemur, `us-east-1` (`amqps://`, durable `file_processing` queue) |
-| **Backend Compute** | Local Bun watch or Docker Compose | Fly.io `iad`: `health-vitals-api` (`shared-cpu-1x`, 512 MB, auto-stop/start, `/health/live` 30s, `SIGTERM` 15s) & `health-vitals-worker` (`shared-cpu-1x`, 512 MB, `restart = "always"`, `SIGTERM` 60s) |
+| **Backend Compute** | Local Bun watch or Docker Compose | Fly.io `iad`: `health-vitals-api` (`shared-cpu-1x`, 256 MB + 256 MB swap, auto-stop/start, `/health/live` 30s, `SIGTERM` 15s) & `health-vitals-worker` (`shared-cpu-1x`, 256 MB + 512 MB swap, `restart = "always"`, `SIGTERM` 60s) |
 | **Frontend Hosting** | Vite dev server (`:5173`) or MSW `dev:mock` | Vercel CDN (`apps/web/vercel.json`) |
 | **Email & LLM** | Mock / Nodemailer + Mock / Ollama / Gemini | Resend (`noreply@binderlex.com`) + Google Gemini AI Studio (`gemini-3.5-flash-lite`) |
 | **Image Registry** | Local Docker daemon | Fly.io registry (`registry.fly.io`); Docker Hub optional mirror only |

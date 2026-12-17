@@ -20,6 +20,7 @@ export interface RecoveryResult {
   requeuedExpiredLeases: number;
   terminatedExhausted: number;
   republishedOrphanedQueued: number;
+  hasRemainingPendingWork: boolean;
 }
 
 interface ExpiredLeaseRow {
@@ -35,20 +36,21 @@ interface OrphanedQueuedRow {
   user_id: string;
 }
 
-export async function recoverStaleAndOrphanedJobs(
+async function safeRollback(client: Awaited<ReturnType<Database["connect"]>>): Promise<void> {
+  try {
+    await client.query("ROLLBACK");
+  } catch {
+    // Ignore rollback errors
+  }
+}
+
+async function recoverExpiredLeases(
   db: Database,
   channel: QueueChannel,
-  logger: Logger,
-  options?: { orphanThresholdMinutes?: number; batchSize?: number },
-): Promise<RecoveryResult> {
-  const orphanThresholdMinutes = options?.orphanThresholdMinutes ?? 2;
-  const batchSize = options?.batchSize ?? 20;
-
+  batchSize: number,
+): Promise<{ requeuedExpiredLeases: number; terminatedExhausted: number }> {
   let requeuedExpiredLeases = 0;
   let terminatedExhausted = 0;
-  let republishedOrphanedQueued = 0;
-
-  // 1. Recover expired PROCESSING leases safely with FOR UPDATE SKIP LOCKED
   const toPublish: FileProcessJobPayload[] = [];
   const client = await db.connect();
 
@@ -101,11 +103,7 @@ export async function recoverStaleAndOrphanedJobs(
 
     await client.query("COMMIT");
   } catch (error: unknown) {
-    try {
-      await client.query("ROLLBACK");
-    } catch {
-      // Ignore rollback errors
-    }
+    await safeRollback(client);
     throw error;
   } finally {
     client.release();
@@ -115,9 +113,19 @@ export async function recoverStaleAndOrphanedJobs(
     await publishJob(channel, Queues.FILE_PROCESSING, job);
   }
 
-  // 2. Republish orphaned QUEUED jobs (e.g., after publish failure or rate-limit requeue)
+  return { requeuedExpiredLeases, terminatedExhausted };
+}
+
+async function republishOrphanedQueued(
+  db: Database,
+  channel: QueueChannel,
+  orphanThresholdMinutes: number,
+  batchSize: number,
+): Promise<{ republishedOrphanedQueued: number; stillPending: boolean }> {
   const orphanClient = await db.connect();
   const orphanPayloads: FileProcessJobPayload[] = [];
+  let republishedOrphanedQueued = 0;
+  let stillPending = false;
 
   try {
     await orphanClient.query("BEGIN");
@@ -146,12 +154,18 @@ export async function recoverStaleAndOrphanedJobs(
     }
 
     await orphanClient.query("COMMIT");
+
+    const pendingResult = await orphanClient.query<{ has_pending: boolean }>(
+      `SELECT EXISTS (
+         SELECT 1
+         FROM files
+         WHERE status = $1 OR status = $2
+       ) AS has_pending`,
+      [FileStatus.PROCESSING, FileStatus.QUEUED],
+    );
+    stillPending = Boolean(pendingResult.rows[0]?.has_pending);
   } catch (error: unknown) {
-    try {
-      await orphanClient.query("ROLLBACK");
-    } catch {
-      // Ignore rollback errors
-    }
+    await safeRollback(orphanClient);
     throw error;
   } finally {
     orphanClient.release();
@@ -161,11 +175,42 @@ export async function recoverStaleAndOrphanedJobs(
     await publishJob(channel, Queues.FILE_PROCESSING, job);
   }
 
+  return { republishedOrphanedQueued, stillPending };
+}
+
+export async function recoverStaleAndOrphanedJobs(
+  db: Database,
+  channel: QueueChannel,
+  logger: Logger,
+  options?: { orphanThresholdMinutes?: number; batchSize?: number },
+): Promise<RecoveryResult> {
+  const orphanThresholdMinutes = options?.orphanThresholdMinutes ?? 2;
+  const batchSize = options?.batchSize ?? 20;
+
+  // 1. Recover expired PROCESSING leases safely with FOR UPDATE SKIP LOCKED
+  const { requeuedExpiredLeases, terminatedExhausted } = await recoverExpiredLeases(
+    db,
+    channel,
+    batchSize,
+  );
+
+  // 2. Republish orphaned QUEUED jobs and check whether any pending work remains
+  const { republishedOrphanedQueued, stillPending } = await republishOrphanedQueued(
+    db,
+    channel,
+    orphanThresholdMinutes,
+    batchSize,
+  );
+
+  const hasRemainingPendingWork =
+    requeuedExpiredLeases > 0 || republishedOrphanedQueued > 0 || stillPending;
+
   if (requeuedExpiredLeases > 0 || terminatedExhausted > 0 || republishedOrphanedQueued > 0) {
     logger.info("Stale/orphaned job recovery sweep completed", {
       requeuedExpiredLeases,
       terminatedExhausted,
       republishedOrphanedQueued,
+      hasRemainingPendingWork,
     });
   }
 
@@ -173,5 +218,6 @@ export async function recoverStaleAndOrphanedJobs(
     requeuedExpiredLeases,
     terminatedExhausted,
     republishedOrphanedQueued,
+    hasRemainingPendingWork,
   };
 }

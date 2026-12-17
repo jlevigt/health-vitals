@@ -1,7 +1,104 @@
 import { describe, expect, it, spyOn } from "bun:test";
-import { parseAppEnv, parseMigratorEnv } from "./env.ts";
+import { parseApiEnv, parseAppEnv, parseMigratorEnv, parseWorkerEnv } from "./env.ts";
 
 describe("Environment configuration parsing", () => {
+  describe("parseApiEnv", () => {
+    const baseApiRaw = {
+      DATABASE_URL: "postgres://user:pass@localhost:5432/dev",
+      RABBITMQ_URL: "amqp://localhost:5672",
+      SECRET_JWT_KEY: "super-secret-jwt-key",
+      STORAGE_ACCESS_KEY: "access",
+      STORAGE_ENDPOINT: "http://localhost:9000",
+      STORAGE_REGION: "us-east-1",
+      STORAGE_SECRET_KEY: "secret",
+    };
+
+    it("parses API-only environment and strips worker secrets", () => {
+      const parsed = parseApiEnv({
+        ...baseApiRaw,
+        GEMINI_API_KEY: "should-not-leak-into-api-env",
+      });
+
+      expect(parsed.SECRET_JWT_KEY).toBe("super-secret-jwt-key");
+      expect(parsed.PORT).toBe(3000);
+      expect(parsed.STORAGE_BUCKET).toBe("lab-reports");
+      expect("GEMINI_API_KEY" in parsed).toBe(false);
+    });
+
+    it("fails fast when SECRET_JWT_KEY is missing or RESEND_API_KEY is missing for resend", () => {
+      const spy = spyOn(process.stderr, "write").mockImplementation(() => true);
+      try {
+        expect(() =>
+          parseApiEnv({
+            DATABASE_URL: baseApiRaw.DATABASE_URL,
+            RABBITMQ_URL: baseApiRaw.RABBITMQ_URL,
+            STORAGE_ACCESS_KEY: baseApiRaw.STORAGE_ACCESS_KEY,
+            STORAGE_ENDPOINT: baseApiRaw.STORAGE_ENDPOINT,
+            STORAGE_REGION: baseApiRaw.STORAGE_REGION,
+            STORAGE_SECRET_KEY: baseApiRaw.STORAGE_SECRET_KEY,
+          }),
+        ).toThrow("Invalid API environment configuration");
+
+        expect(() =>
+          parseApiEnv({
+            ...baseApiRaw,
+            MAIL_PROVIDER: "resend",
+            NODE_ENV: "production",
+          }),
+        ).toThrow("Invalid API environment configuration");
+      } finally {
+        spy.mockRestore();
+      }
+    });
+  });
+
+  describe("parseWorkerEnv", () => {
+    const baseWorkerRaw = {
+      DATABASE_URL: "postgres://user:pass@localhost:5432/dev",
+      LLM_PROVIDER: "mock",
+      RABBITMQ_URL: "amqp://localhost:5672",
+      STORAGE_ACCESS_KEY: "access",
+      STORAGE_ENDPOINT: "http://localhost:9000",
+      STORAGE_REGION: "us-east-1",
+      STORAGE_SECRET_KEY: "secret",
+    };
+
+    it("parses Worker-only environment and strips API secrets", () => {
+      const parsed = parseWorkerEnv({
+        ...baseWorkerRaw,
+        RESEND_API_KEY: "re_should_not_leak",
+        SECRET_JWT_KEY: "jwt_should_not_leak",
+      });
+
+      expect(parsed.LLM_PROVIDER).toBe("mock");
+      expect(parsed.STORAGE_BUCKET).toBe("lab-reports");
+      expect("RESEND_API_KEY" in parsed).toBe(false);
+      expect("SECRET_JWT_KEY" in parsed).toBe(false);
+    });
+
+    it("requires GEMINI_API_KEY when LLM_PROVIDER is google outside test mode", () => {
+      const spy = spyOn(process.stderr, "write").mockImplementation(() => true);
+      try {
+        expect(() =>
+          parseWorkerEnv({
+            ...baseWorkerRaw,
+            LLM_PROVIDER: "google",
+            NODE_ENV: "production",
+          }),
+        ).toThrow("Invalid worker environment configuration");
+      } finally {
+        spy.mockRestore();
+      }
+
+      const validTest = parseWorkerEnv({
+        ...baseWorkerRaw,
+        LLM_PROVIDER: "google",
+        NODE_ENV: "test",
+      });
+      expect(validTest.LLM_PROVIDER).toBe("google");
+    });
+  });
+
   describe("parseAppEnv", () => {
     it("parses valid app environment with defaults for APP_VERSION and STORAGE_BUCKET", () => {
       const parsed = parseAppEnv({
