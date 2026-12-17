@@ -19,13 +19,36 @@ import {
   type StorageClient,
 } from "@health-vitals/platform";
 import { processFileJob } from "./consumers/ai-extraction/handler.ts";
-import { JobAbortedError, LeaseLostError } from "./consumers/ai-extraction/llm-processor.ts";
-import { recoverStaleAndOrphanedJobs } from "./recovery.ts";
+import {
+  JobAbortedError,
+  LeaseLostError,
+  RateLimitError,
+} from "./consumers/ai-extraction/llm-processor.ts";
+import { type RecoveryResult, recoverStaleAndOrphanedJobs } from "./recovery.ts";
 
 const PREFETCH_COUNT = 1; // Process one job at a time for rate limiting
 export const DEFAULT_DRAIN_TIMEOUT_MS = 45_000;
 export const DEFAULT_ABORT_GRACE_MS = 8_000;
 const RECOVERY_INTERVAL_MS = 120_000;
+const DEFAULT_MAX_RECOVERY_ERROR_RETRIES = 3;
+const RPD_ROLLOVER_BUFFER_MS = 5_000;
+
+export function getMsUntilNextUtcDay(
+  nowMs = Date.now(),
+  minDelayMs = RECOVERY_INTERVAL_MS,
+): number {
+  const now = new Date(nowMs);
+  const nextUtcMidnight = Date.UTC(
+    now.getUTCFullYear(),
+    now.getUTCMonth(),
+    now.getUTCDate() + 1,
+    0,
+    0,
+    0,
+    0,
+  );
+  return Math.max(minDelayMs, nextUtcMidnight - nowMs + RPD_ROLLOVER_BUFFER_MS);
+}
 
 export function getRssMb(): number {
   return Math.round((process.memoryUsage().rss / (1024 * 1024)) * 10) / 10;
@@ -47,14 +70,17 @@ export interface WorkerRuntimeDeps {
       llmProvider: LLMProvider;
       uploadsBucket: string;
       signal: AbortSignal;
+      onActiveLeaseSkipped?: () => void;
     },
   ) => Promise<void>;
-  runRecovery?: () => Promise<void>;
+  runRecovery?: () => Promise<RecoveryResult | undefined>;
   onShutdownResources: () => Promise<void>;
   onExit: (code: number) => void;
   drainTimeoutMs?: number;
   abortGraceMs?: number;
   recoveryIntervalMs?: number;
+  rpdRetryDelayMs?: number;
+  maxRecoveryErrorRetries?: number;
 }
 
 export interface WorkerRuntime {
@@ -101,30 +127,130 @@ export async function startWorkerRuntime(deps: WorkerRuntimeDeps): Promise<Worke
   const drainTimeoutMs = deps.drainTimeoutMs ?? DEFAULT_DRAIN_TIMEOUT_MS;
   const abortGraceMs = deps.abortGraceMs ?? DEFAULT_ABORT_GRACE_MS;
   const recoveryIntervalMs = deps.recoveryIntervalMs ?? RECOVERY_INTERVAL_MS;
+  const maxRecoveryErrorRetries =
+    deps.maxRecoveryErrorRetries ?? DEFAULT_MAX_RECOVERY_ERROR_RETRIES;
   const channel = queue.channel;
 
   let isShuttingDown = false;
   let activeJob: ActiveJob | null = null;
-  let recoveryTimer: ReturnType<typeof setInterval> | null = null;
+  let recoveryTimer: ReturnType<typeof setTimeout> | null = null;
+  let scheduledRecoveryAt = 0;
+  let recoveryErrorCount = 0;
+  let recoveryInFlight = false;
 
   await channel.assertQueue(Queues.FILE_PROCESSING, { durable: true });
   await channel.prefetch(PREFETCH_COUNT);
 
-  const runRecoverySweep = async () => {
-    if (isShuttingDown) {
+  const clearRecoveryTimer = () => {
+    if (recoveryTimer) {
+      clearTimeout(recoveryTimer);
+      recoveryTimer = null;
+      scheduledRecoveryAt = 0;
+    }
+  };
+
+  const scheduleRecoverySweep = (delayMs: number = recoveryIntervalMs) => {
+    if (isShuttingDown || delayMs <= 0) {
       return;
     }
+
+    const targetAt = Date.now() + delayMs;
+    if (recoveryTimer && scheduledRecoveryAt <= targetAt) {
+      return;
+    }
+
+    clearRecoveryTimer();
+    scheduledRecoveryAt = targetAt;
+    recoveryTimer = setTimeout(() => {
+      recoveryTimer = null;
+      scheduledRecoveryAt = 0;
+      void runRecoverySweep();
+    }, delayMs);
+    recoveryTimer.unref();
+  };
+
+  const handleSweepError = (error: unknown) => {
+    recoveryErrorCount++;
+    log.warn("Stale/orphaned job recovery sweep failed", {
+      attempt: recoveryErrorCount,
+      message: error instanceof Error ? error.message : String(error),
+    });
+
+    if (recoveryErrorCount <= maxRecoveryErrorRetries && recoveryIntervalMs > 0) {
+      scheduleRecoverySweep(recoveryIntervalMs * 2 ** (recoveryErrorCount - 1));
+    }
+  };
+
+  const runRecoverySweep = async () => {
+    if (isShuttingDown || recoveryInFlight) {
+      return;
+    }
+    recoveryInFlight = true;
     try {
-      if (deps.runRecovery) {
-        await deps.runRecovery();
-      } else {
-        await recoverStaleAndOrphanedJobs(database, channel, log);
+      const result = deps.runRecovery
+        ? await deps.runRecovery()
+        : await recoverStaleAndOrphanedJobs(database, channel, log);
+      recoveryErrorCount = 0;
+
+      if (result?.hasRemainingPendingWork) {
+        scheduleRecoverySweep(recoveryIntervalMs);
       }
     } catch (error: unknown) {
-      log.warn("Stale/orphaned job recovery sweep failed", {
-        message: error instanceof Error ? error.message : String(error),
-      });
+      handleSweepError(error);
+    } finally {
+      recoveryInFlight = false;
     }
+  };
+
+  const handleJobError = (
+    error: unknown,
+    fileId: string,
+    msg: ConsumeMessage,
+    durationMs: number,
+  ) => {
+    if (error instanceof JobAbortedError) {
+      // Leave unacked so RabbitMQ redelivers after shutdown; lease recovery
+      // guarantees safe resumption once this worker exits.
+      log.warn("Job aborted during graceful shutdown; leaving message unacked", {
+        fileId,
+        durationMs,
+      });
+      return;
+    }
+
+    if (error instanceof LeaseLostError) {
+      log.warn("Job lease lost to another attempt; acking superseded delivery", {
+        fileId,
+        durationMs,
+      });
+      channel.ack(msg);
+      return;
+    }
+
+    if (error instanceof RateLimitError) {
+      const retryDelayMs =
+        error.window === "rpd"
+          ? (deps.rpdRetryDelayMs ?? getMsUntilNextUtcDay(Date.now(), recoveryIntervalMs))
+          : recoveryIntervalMs;
+      log.warn("Job deferred due to rate limit; scheduling demand-driven recovery sweep", {
+        fileId,
+        window: error.window,
+        retryDelayMs,
+        durationMs,
+      });
+      channel.nack(msg, false, false);
+      scheduleRecoverySweep(retryDelayMs);
+      return;
+    }
+
+    log.error("Job failed", {
+      fileId,
+      error,
+      durationMs,
+      rssMb: getRssMb(),
+    });
+    channel.nack(msg, false, false);
+    scheduleRecoverySweep(recoveryIntervalMs);
   };
 
   const handleMessage = async (msg: ConsumeMessage | null): Promise<void> => {
@@ -168,6 +294,7 @@ export async function startWorkerRuntime(deps: WorkerRuntimeDeps): Promise<Worke
           llmProvider: llm,
           uploadsBucket: bucket,
           signal: abortController.signal,
+          onActiveLeaseSkipped: () => scheduleRecoverySweep(recoveryIntervalMs),
         });
 
         log.info("Job completed successfully", {
@@ -177,32 +304,7 @@ export async function startWorkerRuntime(deps: WorkerRuntimeDeps): Promise<Worke
         });
         channel.ack(msg);
       } catch (error: unknown) {
-        if (error instanceof JobAbortedError) {
-          // Leave unacked so RabbitMQ redelivers after shutdown; lease recovery
-          // guarantees safe resumption once this worker exits.
-          log.warn("Job aborted during graceful shutdown; leaving message unacked", {
-            fileId: payload.file_id,
-            durationMs: Date.now() - startTime,
-          });
-          return;
-        }
-
-        if (error instanceof LeaseLostError) {
-          log.warn("Job lease lost to another attempt; acking superseded delivery", {
-            fileId: payload.file_id,
-            durationMs: Date.now() - startTime,
-          });
-          channel.ack(msg);
-          return;
-        }
-
-        log.error("Job failed", {
-          fileId: payload.file_id,
-          error,
-          durationMs: Date.now() - startTime,
-          rssMb: getRssMb(),
-        });
-        channel.nack(msg, false, false);
+        handleJobError(error, payload.file_id, msg, Date.now() - startTime);
       } finally {
         activeJob = null;
       }
@@ -230,20 +332,12 @@ export async function startWorkerRuntime(deps: WorkerRuntimeDeps): Promise<Worke
     log.error("RabbitMQ connection closed unexpectedly; exiting so supervisor restarts worker", {
       reason: reason instanceof Error ? reason.message : String(reason ?? "unknown"),
     });
-    if (recoveryTimer) {
-      clearInterval(recoveryTimer);
-    }
+    clearRecoveryTimer();
     onExit(1);
   });
 
-  // Run initial recovery sweep on startup and schedule periodic sweeps
+  // Run initial recovery sweep on startup; follow-up sweeps are scheduled on demand only
   await runRecoverySweep();
-  if (recoveryIntervalMs > 0) {
-    recoveryTimer = setInterval(() => {
-      void runRecoverySweep();
-    }, recoveryIntervalMs);
-    recoveryTimer.unref();
-  }
 
   const drainActiveJob = async (): Promise<number> => {
     if (!activeJob) {
@@ -293,10 +387,7 @@ export async function startWorkerRuntime(deps: WorkerRuntimeDeps): Promise<Worke
       rssMb: getRssMb(),
     });
 
-    if (recoveryTimer) {
-      clearInterval(recoveryTimer);
-      recoveryTimer = null;
-    }
+    clearRecoveryTimer();
 
     try {
       await channel.cancel(consumerTag);
