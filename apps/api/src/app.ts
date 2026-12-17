@@ -1,4 +1,4 @@
-import { env } from "@health-vitals/platform/config/env";
+import { apiEnv as env } from "@health-vitals/platform/config/env";
 import cookieParser from "cookie-parser";
 import cors from "cors";
 import express from "express";

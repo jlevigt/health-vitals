@@ -17,7 +17,7 @@ import {
   type QueueConnection,
   type StorageClient,
 } from "@health-vitals/platform";
-import { env } from "@health-vitals/platform/config/env";
+import { workerEnv as env } from "@health-vitals/platform/config/env";
 
 // === Logger ===
 export const logger: Logger = createLogger({ name: "worker" });

@@ -1,5 +1,5 @@
 import type { Database, Logger, QueueConnection, StorageClient } from "@health-vitals/platform";
-import { env } from "@health-vitals/platform/config/env";
+import { apiEnv as env } from "@health-vitals/platform/config/env";
 import type { Request, Response } from "express";
 import { db, getQueue, logger, storage } from "@/container.ts";
 

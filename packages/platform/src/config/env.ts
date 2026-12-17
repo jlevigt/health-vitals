@@ -7,50 +7,94 @@ import {
 import { z } from "zod";
 
 /**
- * Unified Environment Schema
- *
- * This schema contains all environment variables used across the monorepo.
- * Apps fail fast if required core variables are missing.
- * App-specific variables are optional at the schema level to allow for lean deployments,
- * but individual apps should verify their specific needs at startup.
+ * Shared runtime environment variables required by both long-running services
+ * (`apps/api` and `apps/worker`). Keys are kept in alphabetical order.
  */
-const envSchema = z.object({
-  // --- Core / Common ---
-  NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
+const baseRuntimeEnvFields = {
   APP_VERSION: z.string().min(1).optional().default("dev"),
-  FLY_REGION: z.string().min(1).optional(),
   DATABASE_URL: z.string().min(1).describe("PostgreSQL connection string"),
-
-  // --- Storage ---
+  FLY_REGION: z.string().min(1).optional(),
+  NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
+  RABBITMQ_URL: z.string().min(1).describe("RabbitMQ connection string"),
+  STORAGE_ACCESS_KEY: z.string().min(1),
+  STORAGE_BUCKET: z.string().min(1).optional().default("lab-reports"),
   STORAGE_ENDPOINT: z.string().min(1),
   STORAGE_REGION: z.string().min(1),
-  STORAGE_ACCESS_KEY: z.string().min(1),
   STORAGE_SECRET_KEY: z.string().min(1),
-  STORAGE_BUCKET: z.string().min(1).optional().default("lab-reports"),
+} as const;
 
-  // --- Queue ---
-  RABBITMQ_URL: z.string().min(1).describe("RabbitMQ connection string"),
-
-  // --- API Specific ---
-  PORT: z.coerce.number().optional().default(3000),
-  WEB_URL: z.string().optional(),
-  SECRET_JWT_KEY: z.string().optional(),
-
-  // --- Mail ---
-  MAIL_HOST: z.string().optional(),
-  MAIL_PORT: z.coerce.number().optional(),
-  MAIL_USER: z.string().optional(),
-  MAIL_PASS: z.string().optional(),
-  MAIL_PROVIDER: z.string().optional(),
+/**
+ * API-only environment variables (`apps/api`).
+ * Deliberately excludes LLM provider keys (`GEMINI_API_KEY`, `OLLAMA_*`).
+ */
+const apiOnlyEnvFields = {
   MAIL_FROM: z.string().optional().default("HealthVitals <noreply@binderlex.com>"),
+  MAIL_HOST: z.string().optional(),
+  MAIL_PASS: z.string().optional(),
+  MAIL_PORT: z.coerce.number().optional(),
+  MAIL_PROVIDER: z.string().optional(),
+  MAIL_USER: z.string().optional(),
+  PORT: z.coerce.number().optional().default(3000),
   RESEND_API_KEY: z.string().optional(),
+  SECRET_JWT_KEY: z.string().min(1),
+  WEB_URL: z.string().optional(),
+} as const;
 
-  // --- Worker / AI Specific ---
-  LLM_PROVIDER: LLMProviderTypeSchema.optional().default(LLMProviderType.GOOGLE),
+/**
+ * Worker-only environment variables (`apps/worker`).
+ * Deliberately excludes auth and mail secrets (`SECRET_JWT_KEY`, `RESEND_API_KEY`, `MAIL_*`).
+ */
+const workerOnlyEnvFields = {
   GEMINI_API_KEY: z.string().optional(),
   GEMINI_MODEL: ExamExtractionModelSchema.optional().default(DEFAULT_EXAM_EXTRACTION_MODEL),
+  LLM_PROVIDER: LLMProviderTypeSchema.optional().default(LLMProviderType.GOOGLE),
   OLLAMA_BASE_URL: z.string().url().optional().default("http://127.0.0.1:11434"),
   OLLAMA_MODEL: z.string().optional().default("llama3.2"),
+} as const;
+
+const apiEnvSchema = z
+  .object({
+    ...baseRuntimeEnvFields,
+    ...apiOnlyEnvFields,
+  })
+  .superRefine((data, ctx) => {
+    if (data.NODE_ENV !== "test" && data.MAIL_PROVIDER === "resend" && !data.RESEND_API_KEY) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["RESEND_API_KEY"],
+        message: "Required when MAIL_PROVIDER is 'resend'",
+      });
+    }
+  });
+
+const workerEnvSchema = z
+  .object({
+    ...baseRuntimeEnvFields,
+    ...workerOnlyEnvFields,
+  })
+  .superRefine((data, ctx) => {
+    if (
+      data.NODE_ENV !== "test" &&
+      data.LLM_PROVIDER === LLMProviderType.GOOGLE &&
+      !data.GEMINI_API_KEY
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["GEMINI_API_KEY"],
+        message: "Required when LLM_PROVIDER is 'google'",
+      });
+    }
+  });
+
+/**
+ * Unified Environment Schema (legacy superset kept for backwards compatibility).
+ * Prefer `parseApiEnv` / `apiEnv`, `parseWorkerEnv` / `workerEnv`, or `parseMigratorEnv`.
+ */
+const envSchema = z.object({
+  ...baseRuntimeEnvFields,
+  ...apiOnlyEnvFields,
+  ...workerOnlyEnvFields,
+  SECRET_JWT_KEY: z.string().optional(),
 });
 
 /**
@@ -61,15 +105,15 @@ const envSchema = z.object({
  * (or NODE_ENV=development for local Docker Compose MinIO bootstrapping).
  */
 const migratorBaseEnvSchema = z.object({
-  NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
   DATABASE_URL: z.string().min(1).describe("Direct PostgreSQL connection string"),
   MIGRATIONS_DIR: z.string().min(1).optional(),
   MIGRATOR_INIT_STORAGE: z.enum(["true", "false"]).optional(),
+  NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
+  STORAGE_ACCESS_KEY: z.string().min(1).optional(),
+  STORAGE_BUCKET: z.string().min(1).optional().default("lab-reports"),
   STORAGE_ENDPOINT: z.string().min(1).optional(),
   STORAGE_REGION: z.string().min(1).optional(),
-  STORAGE_ACCESS_KEY: z.string().min(1).optional(),
   STORAGE_SECRET_KEY: z.string().min(1).optional(),
-  STORAGE_BUCKET: z.string().min(1).optional().default("lab-reports"),
 });
 
 const migratorEnvSchema = migratorBaseEnvSchema
@@ -90,9 +134,9 @@ const migratorEnvSchema = migratorBaseEnvSchema
     }
 
     const storageKeys = [
+      "STORAGE_ACCESS_KEY",
       "STORAGE_ENDPOINT",
       "STORAGE_REGION",
-      "STORAGE_ACCESS_KEY",
       "STORAGE_SECRET_KEY",
     ] as const;
 
@@ -101,14 +145,16 @@ const migratorEnvSchema = migratorBaseEnvSchema
         ctx.addIssue({
           code: "custom",
           path: [key],
-          message: `Required when MIGRATOR_INIT_STORAGE is enabled`,
+          message: "Required when MIGRATOR_INIT_STORAGE is enabled",
         });
       }
     }
   });
 
-export type Env = z.infer<typeof envSchema>;
+export type ApiEnv = z.infer<typeof apiEnvSchema>;
+export type WorkerEnv = z.infer<typeof workerEnvSchema>;
 export type MigratorEnv = z.infer<typeof migratorEnvSchema>;
+export type Env = z.infer<typeof envSchema>;
 
 function formatZodIssues(error: z.ZodError): string {
   return error.issues
@@ -119,67 +165,96 @@ function formatZodIssues(error: z.ZodError): string {
     .join("\n");
 }
 
-/**
- * Parse and validate full application environment variables.
- * Never logs raw secret values on failure.
- */
-export function parseAppEnv(rawEnv: Record<string, string | undefined> = process.env): Env {
-  const parsed = envSchema.safeParse(rawEnv);
+function parseWithSchema<T>(
+  schema: z.ZodType<T>,
+  label: string,
+  rawEnv: Record<string, string | undefined>,
+): T {
+  const parsed = schema.safeParse(rawEnv);
 
   if (!parsed.success) {
-    process.stderr.write(`Invalid environment configuration:\n${formatZodIssues(parsed.error)}\n`);
-    throw new Error("Invalid environment configuration");
+    process.stderr.write(`Invalid ${label}:\n${formatZodIssues(parsed.error)}\n`);
+    throw new Error(`Invalid ${label}`);
   }
 
   return parsed.data;
 }
 
 /**
- * Parse and validate migrator-scoped environment variables.
+ * Parse and validate API-scoped environment variables (`apps/api`).
+ * Never logs raw secret values on failure.
+ */
+export function parseApiEnv(rawEnv: Record<string, string | undefined> = process.env): ApiEnv {
+  return parseWithSchema(apiEnvSchema, "API environment configuration", rawEnv);
+}
+
+/**
+ * Parse and validate Worker-scoped environment variables (`apps/worker`).
+ * Never logs raw secret values on failure.
+ */
+export function parseWorkerEnv(
+  rawEnv: Record<string, string | undefined> = process.env,
+): WorkerEnv {
+  return parseWithSchema(workerEnvSchema, "worker environment configuration", rawEnv);
+}
+
+/**
+ * Parse and validate migrator-scoped environment variables (`apps/jobs/migrator`).
  * Never logs raw secret values on failure.
  */
 export function parseMigratorEnv(
   rawEnv: Record<string, string | undefined> = process.env,
 ): MigratorEnv {
-  const parsed = migratorEnvSchema.safeParse(rawEnv);
-
-  if (!parsed.success) {
-    process.stderr.write(
-      `Invalid migrator environment configuration:\n${formatZodIssues(parsed.error)}\n`,
-    );
-    throw new Error("Invalid migrator environment configuration");
-  }
-
-  return parsed.data;
-}
-
-let cachedEnv: Env | null = null;
-
-function getEnv(): Env {
-  if (!cachedEnv) {
-    try {
-      cachedEnv = parseAppEnv(process.env);
-    } catch {
-      process.exit(1);
-    }
-  }
-  return cachedEnv;
+  return parseWithSchema(migratorEnvSchema, "migrator environment configuration", rawEnv);
 }
 
 /**
- * Lazily validated singleton environment for long-running apps (API & Worker).
- * Laziness allows single-purpose tools like the migrator to import `parseMigratorEnv`
- * from this module without triggering full app env validation.
+ * Parse and validate full application environment variables (legacy superset).
+ * Never logs raw secret values on failure.
  */
-export const env: Env = new Proxy({} as Env, {
-  get(_target, prop: string | symbol) {
-    const resolved = getEnv();
-    return Reflect.get(resolved, prop);
-  },
-  ownKeys() {
-    return Reflect.ownKeys(getEnv());
-  },
-  getOwnPropertyDescriptor(_target, prop: string | symbol) {
-    return Reflect.getOwnPropertyDescriptor(getEnv(), prop);
-  },
-});
+export function parseAppEnv(rawEnv: Record<string, string | undefined> = process.env): Env {
+  return parseWithSchema(envSchema, "environment configuration", rawEnv);
+}
+
+function createLazyEnvProxy<T extends object>(parse: () => T): T {
+  let cached: T | null = null;
+
+  const resolve = (): T => {
+    if (!cached) {
+      try {
+        cached = parse();
+      } catch {
+        process.exit(1);
+      }
+    }
+    return cached;
+  };
+
+  return new Proxy({} as T, {
+    get(_target, prop: string | symbol) {
+      return Reflect.get(resolve(), prop);
+    },
+    ownKeys() {
+      return Reflect.ownKeys(resolve());
+    },
+    getOwnPropertyDescriptor(_target, prop: string | symbol) {
+      return Reflect.getOwnPropertyDescriptor(resolve(), prop);
+    },
+  });
+}
+
+/**
+ * Lazily validated API-scoped environment singleton (`apps/api`).
+ */
+export const apiEnv: ApiEnv = createLazyEnvProxy(() => parseApiEnv(process.env));
+
+/**
+ * Lazily validated Worker-scoped environment singleton (`apps/worker`).
+ */
+export const workerEnv: WorkerEnv = createLazyEnvProxy(() => parseWorkerEnv(process.env));
+
+/**
+ * Lazily validated legacy superset environment singleton.
+ * Prefer `apiEnv` in `apps/api`, `workerEnv` in `apps/worker`, and `parseMigratorEnv` in `apps/jobs/migrator`.
+ */
+export const env: Env = createLazyEnvProxy(() => parseAppEnv(process.env));

@@ -22,16 +22,29 @@ function readRepoFile(relPath: string): string {
 }
 
 function extractEnvKeys(content: string): Set<string> {
-  const keys = new Set<string>();
+  return new Set(extractEnvKeyList(content));
+}
+
+function extractEnvKeyList(content: string): string[] {
+  const keys: string[] = [];
   for (const rawLine of content.split("\n")) {
     const line = rawLine.trim();
     if (!line || line.startsWith("#")) continue;
     const eqIndex = line.indexOf("=");
     if (eqIndex > 0) {
-      keys.add(line.slice(0, eqIndex).trim());
+      keys.push(line.slice(0, eqIndex).trim());
     }
   }
   return keys;
+}
+
+function isAlphabeticallySorted(keys: string[]): boolean {
+  for (let i = 1; i < keys.length; i++) {
+    if (keys[i - 1].localeCompare(keys[i]) > 0) {
+      return false;
+    }
+  }
+  return true;
 }
 
 // 1. Verify required repo-tracked infrastructure files exist
@@ -140,6 +153,7 @@ for (const key of requiredProdKeys) {
 }
 
 // 6. Verify env.ts schema still defines the backend keys referenced in production.env.example
+//    and enforces segregated API / Worker / Migrator schemas + alphabetical env templates
 const envTs = readRepoFile("packages/platform/src/config/env.ts");
 for (const key of requiredProdKeys.filter((k) => k !== "VITE_API_URL")) {
   check(
@@ -147,6 +161,46 @@ for (const key of requiredProdKeys.filter((k) => k !== "VITE_API_URL")) {
     `packages/platform/src/config/env.ts does not define key "${key}"`,
   );
 }
+check(
+  envTs.includes("export function parseApiEnv") &&
+    envTs.includes("export function parseWorkerEnv") &&
+    envTs.includes("export function parseMigratorEnv"),
+  "packages/platform/src/config/env.ts must export segregated parseApiEnv, parseWorkerEnv, and parseMigratorEnv",
+);
+check(
+  !apiToml.includes("LLM_PROVIDER") && !apiToml.includes("GEMINI_MODEL"),
+  "infra/fly/api.toml must not declare worker-only LLM env vars (LLM_PROVIDER, GEMINI_MODEL)",
+);
+
+const deploySh = contents.get("infra/fly/deploy.sh") ?? "";
+const apiSecretsBlock =
+  deploySh
+    .split("fly secrets set --app health-vitals-api")[1]
+    ?.split("fly secrets set --app health-vitals-worker")[0] ?? "";
+const workerSecretsBlock =
+  deploySh.split("fly secrets set --app health-vitals-worker")[1]?.split("fi")[0] ?? "";
+check(
+  apiSecretsBlock.includes("RESEND_API_KEY") &&
+    apiSecretsBlock.includes("SECRET_JWT_KEY") &&
+    !apiSecretsBlock.includes("GEMINI_API_KEY"),
+  "infra/fly/deploy.sh must sync RESEND_API_KEY and SECRET_JWT_KEY (and not GEMINI_API_KEY) to health-vitals-api",
+);
+check(
+  workerSecretsBlock.includes("GEMINI_API_KEY") &&
+    !workerSecretsBlock.includes("RESEND_API_KEY") &&
+    !workerSecretsBlock.includes("SECRET_JWT_KEY"),
+  "infra/fly/deploy.sh must sync GEMINI_API_KEY (and not RESEND_API_KEY or SECRET_JWT_KEY) to health-vitals-worker",
+);
+
+const devEnvExample = readRepoFile(".env.example");
+check(
+  isAlphabeticallySorted(extractEnvKeyList(prodEnvContent)),
+  "infra/production.env.example keys must be sorted alphabetically",
+);
+check(
+  isAlphabeticallySorted(extractEnvKeyList(devEnvExample)),
+  ".env.example keys must be sorted alphabetically",
+);
 
 // 7. Verify .dockerignore excludes .env.* secrets
 const dockerignore = contents.get(".dockerignore") ?? "";
