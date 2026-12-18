@@ -1,0 +1,502 @@
+{
+  "app": "breakscale",
+  "version": 1,
+  "savedAt": "2026-12-18T00:20:56.396Z",
+  "name": "Health Vitals — Split Managed Stack (Baseline)",
+  "topology": {
+    "nodes": [
+      {
+        "id": "auth_clients",
+        "kind": "client",
+        "label": "Auth Traffic (Login/Refresh)",
+        "x": 40,
+        "y": 40,
+        "config": {
+          "instances": 1,
+          "replicaCount": 3,
+          "replicationLagMs": 50,
+          "readFraction": 0.9,
+          "shardCount": 4,
+          "shardCapacity": 4,
+          "hotKeyFraction": 0,
+          "capacity": 1,
+          "serviceMs": 0,
+          "serviceCv": 0,
+          "queueLimit": 0,
+          "hitRate": 0,
+          "errorRate": 0,
+          "timeoutMs": 1000,
+          "retries": 0,
+          "rps": 2
+        }
+      },
+      {
+        "id": "read_clients",
+        "kind": "client",
+        "label": "Read Traffic (Dashboard/Reports/Files)",
+        "x": 40,
+        "y": 176,
+        "config": {
+          "instances": 1,
+          "replicaCount": 3,
+          "replicationLagMs": 50,
+          "readFraction": 0.9,
+          "shardCount": 4,
+          "shardCapacity": 4,
+          "hotKeyFraction": 0,
+          "capacity": 1,
+          "serviceMs": 0,
+          "serviceCv": 0,
+          "queueLimit": 0,
+          "hitRate": 0,
+          "errorRate": 0,
+          "timeoutMs": 1000,
+          "retries": 0,
+          "rps": 20
+        }
+      },
+      {
+        "id": "upload_clients",
+        "kind": "client",
+        "label": "Upload Traffic (Presign+PUT+Confirm)",
+        "x": 40,
+        "y": 312,
+        "config": {
+          "instances": 1,
+          "replicaCount": 3,
+          "replicationLagMs": 50,
+          "readFraction": 0.9,
+          "shardCount": 4,
+          "shardCapacity": 4,
+          "hotKeyFraction": 0,
+          "capacity": 1,
+          "serviceMs": 0,
+          "serviceCv": 0,
+          "queueLimit": 0,
+          "hitRate": 0,
+          "errorRate": 0,
+          "timeoutMs": 1000,
+          "retries": 0,
+          "rps": 0.2
+        }
+      },
+      {
+        "id": "fly_api_auth",
+        "kind": "service",
+        "label": "Fly API: Auth (Argon2id x2, 256MB)",
+        "x": 304,
+        "y": 40,
+        "config": {
+          "instances": 1,
+          "replicaCount": 3,
+          "replicationLagMs": 50,
+          "readFraction": 0.9,
+          "shardCount": 4,
+          "shardCapacity": 4,
+          "hotKeyFraction": 0,
+          "capacity": 3,
+          "serviceMs": 180,
+          "serviceCv": 0.2,
+          "queueLimit": 16,
+          "hitRate": 0,
+          "errorRate": 0,
+          "timeoutMs": 15000,
+          "retries": 0,
+          "rps": 0
+        }
+      },
+      {
+        "id": "fly_api_reads",
+        "kind": "service",
+        "label": "Fly API: Reads (Express, 256MB)",
+        "x": 304,
+        "y": 176,
+        "config": {
+          "instances": 1,
+          "replicaCount": 3,
+          "replicationLagMs": 50,
+          "readFraction": 0.9,
+          "shardCount": 4,
+          "shardCapacity": 4,
+          "hotKeyFraction": 0,
+          "capacity": 16,
+          "serviceMs": 8,
+          "serviceCv": 0.3,
+          "queueLimit": 64,
+          "hitRate": 0,
+          "errorRate": 0,
+          "timeoutMs": 15000,
+          "retries": 0,
+          "rps": 0
+        }
+      },
+      {
+        "id": "fly_api_uploads",
+        "kind": "service",
+        "label": "Fly API: Presign & Confirm",
+        "x": 304,
+        "y": 312,
+        "config": {
+          "instances": 1,
+          "replicaCount": 3,
+          "replicationLagMs": 50,
+          "readFraction": 0.9,
+          "shardCount": 4,
+          "shardCapacity": 4,
+          "hotKeyFraction": 0,
+          "capacity": 10,
+          "serviceMs": 20,
+          "serviceCv": 0.25,
+          "queueLimit": 32,
+          "hitRate": 0,
+          "errorRate": 0,
+          "timeoutMs": 15000,
+          "retries": 0,
+          "rps": 0
+        }
+      },
+      {
+        "id": "api_pg_pool",
+        "kind": "bulkhead",
+        "label": "API pg.Pool (max=10)",
+        "x": 568,
+        "y": 112,
+        "config": {
+          "instances": 1,
+          "replicaCount": 3,
+          "replicationLagMs": 50,
+          "readFraction": 0.9,
+          "shardCount": 4,
+          "shardCapacity": 4,
+          "hotKeyFraction": 0,
+          "capacity": 1,
+          "serviceMs": 0,
+          "serviceCv": 0,
+          "queueLimit": 0,
+          "hitRate": 0,
+          "errorRate": 0,
+          "timeoutMs": 0,
+          "retries": 0,
+          "rps": 0,
+          "bulkheadMax": 10,
+          "bulkheadMode": "wait",
+          "acquireQueueMax": 50,
+          "acquireTimeoutMs": 10000
+        }
+      },
+      {
+        "id": "worker_pg_pool",
+        "kind": "bulkhead",
+        "label": "Worker pg.Pool (max=5)",
+        "x": 1096,
+        "y": 40,
+        "config": {
+          "instances": 1,
+          "replicaCount": 3,
+          "replicationLagMs": 50,
+          "readFraction": 0.9,
+          "shardCount": 4,
+          "shardCapacity": 4,
+          "hotKeyFraction": 0,
+          "capacity": 1,
+          "serviceMs": 0,
+          "serviceCv": 0,
+          "queueLimit": 0,
+          "hitRate": 0,
+          "errorRate": 0,
+          "timeoutMs": 0,
+          "retries": 0,
+          "rps": 0,
+          "bulkheadMax": 5,
+          "bulkheadMode": "wait",
+          "acquireQueueMax": 20,
+          "acquireTimeoutMs": 10000
+        }
+      },
+      {
+        "id": "neon_pg",
+        "kind": "db",
+        "label": "Neon Postgres + PgBouncer (0.25-2 CU)",
+        "x": 1360,
+        "y": 40,
+        "config": {
+          "instances": 1,
+          "replicaCount": 3,
+          "replicationLagMs": 50,
+          "readFraction": 0.8,
+          "shardCount": 4,
+          "shardCapacity": 4,
+          "hotKeyFraction": 0,
+          "capacity": 4,
+          "serviceMs": 25,
+          "serviceCv": 0.4,
+          "queueLimit": 64,
+          "hitRate": 0,
+          "errorRate": 0,
+          "timeoutMs": 0,
+          "retries": 0,
+          "rps": 0,
+          "lockMs": 15
+        }
+      },
+      {
+        "id": "neon_autoscaler",
+        "kind": "autoscaler",
+        "label": "Neon Autoscale (0.25-2 CU)",
+        "x": 1360,
+        "y": 312,
+        "config": {
+          "instances": 1,
+          "replicaCount": 3,
+          "replicationLagMs": 50,
+          "readFraction": 0.9,
+          "shardCount": 4,
+          "shardCapacity": 4,
+          "hotKeyFraction": 0,
+          "capacity": 1,
+          "serviceMs": 0,
+          "serviceCv": 0,
+          "queueLimit": 0,
+          "hitRate": 0,
+          "errorRate": 0,
+          "timeoutMs": 0,
+          "retries": 0,
+          "rps": 0,
+          "targetUtil": 0.7,
+          "minCapacity": 1,
+          "maxCapacity": 8,
+          "cooldownMs": 5000,
+          "scaleStepPct": 0.5,
+          "warmupMs": 2000
+        }
+      },
+      {
+        "id": "neon_storage",
+        "kind": "objectstore",
+        "label": "Neon Storage (lab-reports 5GB)",
+        "x": 1096,
+        "y": 312,
+        "config": {
+          "instances": 1,
+          "replicaCount": 3,
+          "replicationLagMs": 50,
+          "readFraction": 0.9,
+          "shardCount": 4,
+          "shardCapacity": 4,
+          "hotKeyFraction": 0,
+          "capacity": 64,
+          "serviceMs": 90,
+          "serviceCv": 0.25,
+          "queueLimit": 1024,
+          "hitRate": 0,
+          "errorRate": 0,
+          "timeoutMs": 0,
+          "retries": 0,
+          "rps": 0,
+          "prefixRps": 150
+        }
+      },
+      {
+        "id": "cloudamqp",
+        "kind": "queue",
+        "label": "CloudAMQP Little Lemur (file_processing)",
+        "x": 568,
+        "y": 248,
+        "config": {
+          "instances": 1,
+          "replicaCount": 3,
+          "replicationLagMs": 50,
+          "readFraction": 0.9,
+          "shardCount": 4,
+          "shardCapacity": 4,
+          "hotKeyFraction": 0,
+          "capacity": 1,
+          "serviceMs": 5,
+          "serviceCv": 0.2,
+          "queueLimit": 10000,
+          "hitRate": 0,
+          "errorRate": 0,
+          "timeoutMs": 0,
+          "retries": 0,
+          "rps": 0
+        }
+      },
+      {
+        "id": "fly_worker",
+        "kind": "worker",
+        "label": "Fly Worker (PREFETCH=1, 256MB)",
+        "x": 832,
+        "y": 176,
+        "config": {
+          "instances": 1,
+          "replicaCount": 3,
+          "replicationLagMs": 50,
+          "readFraction": 0.9,
+          "shardCount": 4,
+          "shardCapacity": 4,
+          "hotKeyFraction": 0,
+          "capacity": 1,
+          "serviceMs": 350,
+          "serviceCv": 0.35,
+          "queueLimit": 0,
+          "hitRate": 0,
+          "errorRate": 0,
+          "timeoutMs": 0,
+          "retries": 0,
+          "rps": 0
+        }
+      },
+      {
+        "id": "gemini_quota",
+        "kind": "ratelimiter",
+        "label": "Gemini Quota (15 RPM / 500 RPD)",
+        "x": 1096,
+        "y": 176,
+        "config": {
+          "instances": 1,
+          "replicaCount": 3,
+          "replicationLagMs": 50,
+          "readFraction": 0.9,
+          "shardCount": 4,
+          "shardCapacity": 4,
+          "hotKeyFraction": 0,
+          "capacity": 1,
+          "serviceMs": 0,
+          "serviceCv": 0,
+          "queueLimit": 0,
+          "hitRate": 0,
+          "errorRate": 0,
+          "timeoutMs": 0,
+          "retries": 0,
+          "rps": 0,
+          "rateLimitRps": 0.25,
+          "burst": 15
+        }
+      },
+      {
+        "id": "gemini_api",
+        "kind": "service",
+        "label": "Gemini gemini-3.5-flash-lite",
+        "x": 1360,
+        "y": 176,
+        "config": {
+          "instances": 1,
+          "replicaCount": 3,
+          "replicationLagMs": 50,
+          "readFraction": 0.9,
+          "shardCount": 4,
+          "shardCapacity": 4,
+          "hotKeyFraction": 0,
+          "capacity": 15,
+          "serviceMs": 2500,
+          "serviceCv": 0.4,
+          "queueLimit": 32,
+          "hitRate": 0,
+          "errorRate": 0,
+          "timeoutMs": 30000,
+          "retries": 0,
+          "rps": 0
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "auth_clients->fly_api_auth",
+        "from": "auth_clients",
+        "to": "fly_api_auth",
+        "weight": 1
+      },
+      {
+        "id": "fly_api_auth->api_pg_pool",
+        "from": "fly_api_auth",
+        "to": "api_pg_pool",
+        "weight": 1
+      },
+      {
+        "id": "read_clients->fly_api_reads",
+        "from": "read_clients",
+        "to": "fly_api_reads",
+        "weight": 1
+      },
+      {
+        "id": "fly_api_reads->api_pg_pool",
+        "from": "fly_api_reads",
+        "to": "api_pg_pool",
+        "weight": 1
+      },
+      {
+        "id": "upload_clients->fly_api_uploads",
+        "from": "upload_clients",
+        "to": "fly_api_uploads",
+        "weight": 1
+      },
+      {
+        "id": "fly_api_uploads->api_pg_pool",
+        "from": "fly_api_uploads",
+        "to": "api_pg_pool",
+        "weight": 1
+      },
+      {
+        "id": "fly_api_uploads->neon_storage",
+        "from": "fly_api_uploads",
+        "to": "neon_storage",
+        "weight": 1
+      },
+      {
+        "id": "fly_api_uploads->cloudamqp",
+        "from": "fly_api_uploads",
+        "to": "cloudamqp",
+        "weight": 1
+      },
+      {
+        "id": "api_pg_pool->neon_pg",
+        "from": "api_pg_pool",
+        "to": "neon_pg",
+        "weight": 1
+      },
+      {
+        "id": "neon_autoscaler->neon_pg",
+        "from": "neon_autoscaler",
+        "to": "neon_pg",
+        "weight": 1,
+        "control": true
+      },
+      {
+        "id": "cloudamqp->fly_worker",
+        "from": "cloudamqp",
+        "to": "fly_worker",
+        "weight": 1
+      },
+      {
+        "id": "fly_worker->neon_storage",
+        "from": "fly_worker",
+        "to": "neon_storage",
+        "weight": 1
+      },
+      {
+        "id": "fly_worker->worker_pg_pool",
+        "from": "fly_worker",
+        "to": "worker_pg_pool",
+        "weight": 1
+      },
+      {
+        "id": "worker_pg_pool->neon_pg",
+        "from": "worker_pg_pool",
+        "to": "neon_pg",
+        "weight": 1
+      },
+      {
+        "id": "fly_worker->gemini_quota",
+        "from": "fly_worker",
+        "to": "gemini_quota",
+        "weight": 1
+      },
+      {
+        "id": "gemini_quota->gemini_api",
+        "from": "gemini_quota",
+        "to": "gemini_api",
+        "weight": 1
+      }
+    ]
+  }
+}
