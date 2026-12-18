@@ -74,6 +74,68 @@ describe("Environment configuration parsing", () => {
       expect(devParsed.MAIL_PROVIDER).toBe("mock");
       expect(testParsed.MAIL_PROVIDER).toBe("mock");
     });
+
+    it("provides defaults for auth rate limiting and per-user storage quota", () => {
+      const parsed = parseApiEnv(baseApiRaw);
+
+      expect(parsed.AUTH_RATE_LIMIT_ENABLED).toBeUndefined();
+      expect(parsed.AUTH_RATE_LIMIT_MAX_REQUESTS).toBe(20);
+      expect(parsed.AUTH_RATE_LIMIT_SESSION_MAX_REQUESTS).toBe(60);
+      expect(parsed.AUTH_RATE_LIMIT_WINDOW_MS).toBe(60_000);
+      expect(parsed.MAX_USER_STORAGE_BYTES).toBe(100 * 1024 * 1024);
+    });
+
+    it("accepts valid overrides for auth rate limiting and per-user storage quota", () => {
+      const parsed = parseApiEnv({
+        ...baseApiRaw,
+        AUTH_RATE_LIMIT_ENABLED: "true",
+        AUTH_RATE_LIMIT_MAX_REQUESTS: "10",
+        AUTH_RATE_LIMIT_SESSION_MAX_REQUESTS: "30",
+        AUTH_RATE_LIMIT_WINDOW_MS: "120000",
+        MAX_USER_STORAGE_BYTES: "52428800",
+      });
+
+      expect(parsed.AUTH_RATE_LIMIT_ENABLED).toBe("true");
+      expect(parsed.AUTH_RATE_LIMIT_MAX_REQUESTS).toBe(10);
+      expect(parsed.AUTH_RATE_LIMIT_SESSION_MAX_REQUESTS).toBe(30);
+      expect(parsed.AUTH_RATE_LIMIT_WINDOW_MS).toBe(120_000);
+      expect(parsed.MAX_USER_STORAGE_BYTES).toBe(52_428_800);
+    });
+
+    it("rejects non-positive or invalid values for rate limiting and storage quota fields", () => {
+      const spy = spyOn(process.stderr, "write").mockImplementation(() => true);
+      try {
+        expect(() => parseApiEnv({ ...baseApiRaw, AUTH_RATE_LIMIT_MAX_REQUESTS: "0" })).toThrow(
+          "Invalid API environment configuration",
+        );
+
+        expect(() => parseApiEnv({ ...baseApiRaw, AUTH_RATE_LIMIT_MAX_REQUESTS: "-5" })).toThrow(
+          "Invalid API environment configuration",
+        );
+
+        expect(() =>
+          parseApiEnv({ ...baseApiRaw, AUTH_RATE_LIMIT_SESSION_MAX_REQUESTS: "0" }),
+        ).toThrow("Invalid API environment configuration");
+
+        expect(() => parseApiEnv({ ...baseApiRaw, AUTH_RATE_LIMIT_WINDOW_MS: "-1000" })).toThrow(
+          "Invalid API environment configuration",
+        );
+
+        expect(() => parseApiEnv({ ...baseApiRaw, MAX_USER_STORAGE_BYTES: "0" })).toThrow(
+          "Invalid API environment configuration",
+        );
+
+        expect(() => parseApiEnv({ ...baseApiRaw, MAX_USER_STORAGE_BYTES: "1.5" })).toThrow(
+          "Invalid API environment configuration",
+        );
+
+        expect(() => parseApiEnv({ ...baseApiRaw, AUTH_RATE_LIMIT_ENABLED: "yes" })).toThrow(
+          "Invalid API environment configuration",
+        );
+      } finally {
+        spy.mockRestore();
+      }
+    });
   });
 
   describe("parseWorkerEnv", () => {

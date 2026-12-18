@@ -4,10 +4,11 @@ import type {
   RequestUploadResponse,
 } from "@health-vitals/contracts";
 import type { Database, Logger, StorageClient } from "@health-vitals/platform";
-import { Buckets } from "@health-vitals/platform";
+import { AppError, Buckets } from "@health-vitals/platform";
 import { v4 as uuidv4 } from "uuid";
 
 const SIGNED_URL_EXPIRES_IN = 3600; // 1 hour
+export const DEFAULT_MAX_USER_STORAGE_BYTES = 100 * 1024 * 1024; // 100 MB
 
 export class RequestUploadService {
   constructor(
@@ -15,6 +16,7 @@ export class RequestUploadService {
     private storage: StorageClient,
     private logger: Logger,
     private uploadsBucket: string = Buckets.UPLOADS,
+    private maxUserStorageBytes: number = DEFAULT_MAX_USER_STORAGE_BYTES,
   ) {}
 
   async execute(userId: string, files: FileUploadItem[]): Promise<RequestUploadResponse> {
@@ -27,6 +29,20 @@ export class RequestUploadService {
 
     try {
       await client.query("BEGIN");
+
+      const incomingBytes = files.reduce((sum, file) => sum + file.size_bytes, 0);
+      const usageResult = await client.query<{ used_bytes: string | number | null }>(
+        "SELECT COALESCE(SUM(size_bytes), 0) AS used_bytes FROM files WHERE user_id = $1",
+        [userId],
+      );
+      const usedBytes = Number(usageResult.rows[0]?.used_bytes ?? 0);
+
+      if (usedBytes + incomingBytes > this.maxUserStorageBytes) {
+        throw new AppError(
+          "Storage quota exceeded. Please delete existing files before uploading more.",
+          413,
+        );
+      }
 
       for (const file of files) {
         const fileId = uuidv4();

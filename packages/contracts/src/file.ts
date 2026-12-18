@@ -20,14 +20,16 @@ export type FileStatus = (typeof FileStatus)[keyof typeof FileStatus];
 export const FileStatusSchema = z.nativeEnum(FileStatus);
 
 /**
+ * Maximum allowed file size for a single PDF upload (15 MB)
+ */
+export const MAX_FILE_SIZE_BYTES = 15 * 1024 * 1024;
+
+/**
  * Zod schema for a single file upload request item
  */
 export const FileUploadItemSchema = z.object({
   original_filename: z.string().min(1).max(255),
-  size_bytes: z
-    .number()
-    .positive()
-    .max(50 * 1024 * 1024), // Max 50MB
+  size_bytes: z.number().positive().max(MAX_FILE_SIZE_BYTES),
   content_type: z.string().default("application/pdf"),
 });
 
