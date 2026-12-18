@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import type { PasswordRecoveryRequestDTO } from "@health-vitals/contracts";
 import { renderPasswordResetEmail } from "@health-vitals/emails";
 import type { Database, Logger, MailProvider } from "@health-vitals/platform";
-import argon2 from "argon2";
+import { hashOpaqueToken } from "../../token-hash.ts";
 
 export class RequestRecoveryService {
   constructor(
@@ -26,7 +26,7 @@ export class RequestRecoveryService {
     }
 
     const token = crypto.randomBytes(32).toString("hex");
-    const tokenHash = await argon2.hash(token);
+    const tokenHash = hashOpaqueToken(token);
     const expiresAt = new Date(Date.now() + 1 * 60 * 60 * 1000); // 1 hour
 
     await this.db.query(
