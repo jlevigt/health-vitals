@@ -63,8 +63,10 @@ describe("ResetPasswordService", () => {
       }),
     };
 
+    let lookupSql = "";
     const db = {
-      query: mock(async () => {
+      query: mock(async (sql: string) => {
+        lookupSql = sql;
         events.push("SELECT_RESET");
         return {
           rows: [
@@ -83,10 +85,11 @@ describe("ResetPasswordService", () => {
 
     const service = new ResetPasswordService(db, createLoggerMock());
     await service.execute({
-      email: "user@example.com",
+      email: "User@Example.COM",
       token,
       newPassword: "new-strong-password-123",
     });
+    expect(lookupSql).toContain("WHERE LOWER(u.email) = LOWER($1)");
 
     expect(events).toEqual([
       "SELECT_RESET",

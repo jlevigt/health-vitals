@@ -19,9 +19,12 @@ describe("RequestRecoveryService", () => {
   it("stores password reset token as SHA-256 hex digest and sends recovery email", async () => {
     let insertedTokenHash = "";
 
+    let lookupSql = "";
+
     const db = {
       query: mock(async (sql: string, values?: unknown[]) => {
-        if (sql.includes("FROM users")) {
+        if (sql.includes("FROM users WHERE LOWER(email) = LOWER($1)")) {
+          lookupSql = sql;
           return { rows: [{ id: "user-1" }], rowCount: 1 };
         }
         if (sql.includes("INSERT INTO password_resets")) {
@@ -35,8 +38,9 @@ describe("RequestRecoveryService", () => {
     const mailProvider = new MockMailProvider();
     const service = new RequestRecoveryService(db, createLoggerMock(), mailProvider);
 
-    await service.execute({ email: "user@example.com" });
+    await service.execute({ email: "User@Example.COM" });
 
+    expect(lookupSql).toContain("WHERE LOWER(email) = LOWER($1)");
     expect(mailProvider.sentEmails).toHaveLength(1);
     const sent = mailProvider.sentEmails[0];
     const tokenMatch = sent?.body.match(/token=([0-9a-f]+)/);

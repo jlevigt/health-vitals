@@ -101,4 +101,48 @@ describe("Auth Integration Tests", () => {
     // Should be 401 because refreshToken cookie is missing or invalid
     expect(res.status).toBe(401);
   });
+
+  describe("Case-insensitive email lookups (users_email_lower_idx)", () => {
+    const mixedCaseEmail = `CaseTest_${Date.now()}@Example.COM`;
+    const lowerEmail = mixedCaseEmail.toLowerCase();
+    const upperEmail = mixedCaseEmail.toUpperCase();
+    const caseAgent = request.agent(app);
+
+    afterAll(async () => {
+      await db.query("DELETE FROM users WHERE LOWER(email) = LOWER($1)", [lowerEmail]);
+    });
+
+    it("registers with mixed-case email, rejects duplicate with different casing, verifies lowercase, and logs in uppercase", async () => {
+      verificationToken = undefined;
+
+      const regRes = await caseAgent.post("/auth/register").send({
+        email: mixedCaseEmail,
+        password: testPassword,
+      });
+      expect(regRes.status).toBe(201);
+      expect(verificationToken).toBeDefined();
+
+      // Duplicate registration with lowercase email must be rejected
+      const dupRes = await caseAgent.post("/auth/register").send({
+        email: lowerEmail,
+        password: testPassword,
+      });
+      expect(dupRes.status).toBe(400);
+
+      // Verify email using lowercase variant
+      const verifyRes = await caseAgent.get("/auth/verify-email").query({
+        token: verificationToken,
+        email: lowerEmail,
+      });
+      expect(verifyRes.status).toBe(200);
+
+      // Login using uppercase variant
+      const loginRes = await caseAgent.post("/auth/login").send({
+        email: upperEmail,
+        password: testPassword,
+      });
+      expect(loginRes.status).toBe(200);
+      expect(loginRes.body).toHaveProperty("accessToken");
+    });
+  });
 });
