@@ -29,6 +29,7 @@ import { type RecoveryResult, recoverStaleAndOrphanedJobs } from "./recovery.ts"
 const PREFETCH_COUNT = 1; // Process one job at a time for rate limiting
 export const DEFAULT_DRAIN_TIMEOUT_MS = 45_000;
 export const DEFAULT_ABORT_GRACE_MS = 8_000;
+export const DEFAULT_RPM_BACKOFF_FALLBACK_MS = 60_000;
 const RECOVERY_INTERVAL_MS = 120_000;
 const DEFAULT_MAX_RECOVERY_ERROR_RETRIES = 3;
 const RPD_ROLLOVER_BUFFER_MS = 5_000;
@@ -80,6 +81,7 @@ export interface WorkerRuntimeDeps {
   abortGraceMs?: number;
   recoveryIntervalMs?: number;
   rpdRetryDelayMs?: number;
+  rpmBackoffFallbackMs?: number;
   maxRecoveryErrorRetries?: number;
 }
 
@@ -92,6 +94,31 @@ interface ActiveJob {
   fileId: string;
   abortController: AbortController;
   promise: Promise<void>;
+  isBackingOff: boolean;
+}
+
+async function sleepWithAbort(ms: number, signal: AbortSignal): Promise<"completed" | "aborted"> {
+  if (signal.aborted) {
+    return "aborted";
+  }
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let onAbort: (() => void) | undefined;
+
+  try {
+    return await new Promise<"completed" | "aborted">((resolve) => {
+      onAbort = () => resolve("aborted");
+      signal.addEventListener("abort", onAbort, { once: true });
+      timer = setTimeout(() => resolve("completed"), Math.max(0, ms));
+    });
+  } finally {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+    }
+    if (onAbort) {
+      signal.removeEventListener("abort", onAbort);
+    }
+  }
 }
 
 async function waitWithTimeout(promise: Promise<void>, timeoutMs: number): Promise<boolean> {
@@ -127,6 +154,7 @@ export async function startWorkerRuntime(deps: WorkerRuntimeDeps): Promise<Worke
   const drainTimeoutMs = deps.drainTimeoutMs ?? DEFAULT_DRAIN_TIMEOUT_MS;
   const abortGraceMs = deps.abortGraceMs ?? DEFAULT_ABORT_GRACE_MS;
   const recoveryIntervalMs = deps.recoveryIntervalMs ?? RECOVERY_INTERVAL_MS;
+  const rpmBackoffFallbackMs = deps.rpmBackoffFallbackMs ?? DEFAULT_RPM_BACKOFF_FALLBACK_MS;
   const maxRecoveryErrorRetries =
     deps.maxRecoveryErrorRetries ?? DEFAULT_MAX_RECOVERY_ERROR_RETRIES;
   const channel = queue.channel;
@@ -202,12 +230,67 @@ export async function startWorkerRuntime(deps: WorkerRuntimeDeps): Promise<Worke
     }
   };
 
-  const handleJobError = (
+  const handleRateLimitError = async (
+    error: RateLimitError,
+    fileId: string,
+    msg: ConsumeMessage,
+    durationMs: number,
+    currentJob: ActiveJob,
+  ): Promise<void> => {
+    if (error.window === "rpd") {
+      const retryDelayMs =
+        deps.rpdRetryDelayMs ?? getMsUntilNextUtcDay(Date.now(), recoveryIntervalMs);
+      log.warn("Job deferred due to rate limit; scheduling demand-driven recovery sweep", {
+        fileId,
+        window: error.window,
+        retryDelayMs,
+        durationMs,
+      });
+      channel.nack(msg, false, false);
+      scheduleRecoverySweep(retryDelayMs);
+      return;
+    }
+
+    const delayMs = error.retryAfterMs ?? rpmBackoffFallbackMs;
+    if (isShuttingDown || currentJob.abortController.signal.aborted) {
+      log.warn("Rate limit backoff skipped during graceful shutdown; leaving message unacked", {
+        fileId,
+        window: error.window,
+        retryAfterMs: delayMs,
+        durationMs,
+      });
+      return;
+    }
+
+    log.warn("Rate limit window reached; pausing consumption cooperatively before requeuing", {
+      fileId,
+      window: error.window,
+      retryAfterMs: delayMs,
+      durationMs,
+    });
+
+    currentJob.isBackingOff = true;
+    const sleepOutcome = await sleepWithAbort(delayMs, currentJob.abortController.signal);
+    if (sleepOutcome === "aborted" || isShuttingDown) {
+      log.warn("Rate limit backoff aborted during graceful shutdown; leaving message unacked", {
+        fileId,
+        window: error.window,
+        retryAfterMs: delayMs,
+        durationMs,
+      });
+      return;
+    }
+
+    channel.nack(msg, false, true);
+  };
+
+  const handleJobError = async (
     error: unknown,
     fileId: string,
     msg: ConsumeMessage,
     durationMs: number,
-  ) => {
+    currentJob: ActiveJob,
+  ): Promise<void> => {
     if (error instanceof JobAbortedError) {
       // Leave unacked so RabbitMQ redelivers after shutdown; lease recovery
       // guarantees safe resumption once this worker exits.
@@ -228,18 +311,7 @@ export async function startWorkerRuntime(deps: WorkerRuntimeDeps): Promise<Worke
     }
 
     if (error instanceof RateLimitError) {
-      const retryDelayMs =
-        error.window === "rpd"
-          ? (deps.rpdRetryDelayMs ?? getMsUntilNextUtcDay(Date.now(), recoveryIntervalMs))
-          : recoveryIntervalMs;
-      log.warn("Job deferred due to rate limit; scheduling demand-driven recovery sweep", {
-        fileId,
-        window: error.window,
-        retryDelayMs,
-        durationMs,
-      });
-      channel.nack(msg, false, false);
-      scheduleRecoverySweep(retryDelayMs);
+      await handleRateLimitError(error, fileId, msg, durationMs, currentJob);
       return;
     }
 
@@ -285,6 +357,14 @@ export async function startWorkerRuntime(deps: WorkerRuntimeDeps): Promise<Worke
 
     log.info("Processing job", { fileId: payload.file_id, rssMb: getRssMb() });
 
+    const currentJob: ActiveJob = {
+      fileId: payload.file_id,
+      abortController,
+      promise: Promise.resolve(),
+      isBackingOff: false,
+    };
+    activeJob = currentJob;
+
     const jobPromise = (async () => {
       try {
         await jobProcessor(payload, {
@@ -304,17 +384,15 @@ export async function startWorkerRuntime(deps: WorkerRuntimeDeps): Promise<Worke
         });
         channel.ack(msg);
       } catch (error: unknown) {
-        handleJobError(error, payload.file_id, msg, Date.now() - startTime);
+        await handleJobError(error, payload.file_id, msg, Date.now() - startTime, currentJob);
       } finally {
-        activeJob = null;
+        if (activeJob === currentJob) {
+          activeJob = null;
+        }
       }
     })();
 
-    activeJob = {
-      fileId: payload.file_id,
-      abortController,
-      promise: jobPromise,
-    };
+    currentJob.promise = jobPromise;
 
     await jobPromise;
   };
@@ -342,6 +420,12 @@ export async function startWorkerRuntime(deps: WorkerRuntimeDeps): Promise<Worke
   const drainActiveJob = async (): Promise<number> => {
     if (!activeJob) {
       return 0;
+    }
+
+    if (activeJob.isBackingOff) {
+      activeJob.abortController.abort();
+      const abortedCleanly = await waitWithTimeout(activeJob.promise, abortGraceMs);
+      return abortedCleanly ? 0 : 1;
     }
 
     const drained = await waitWithTimeout(activeJob.promise, drainTimeoutMs);
@@ -388,6 +472,10 @@ export async function startWorkerRuntime(deps: WorkerRuntimeDeps): Promise<Worke
     });
 
     clearRecoveryTimer();
+
+    if (activeJob?.isBackingOff) {
+      activeJob.abortController.abort();
+    }
 
     try {
       await channel.cancel(consumerTag);

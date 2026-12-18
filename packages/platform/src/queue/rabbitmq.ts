@@ -3,6 +3,47 @@ import type { QueueChannel, QueueConnection } from "./interface.ts";
 
 const DEFAULT_HEARTBEAT_SECONDS = 30;
 
+const assertedQueuesByChannel = new WeakMap<QueueChannel, Map<string, Promise<void>>>();
+
+function clearChannelAssertCache(channel: QueueChannel): void {
+  assertedQueuesByChannel.delete(channel);
+}
+
+function ensureQueueAsserted(
+  channel: QueueChannel,
+  queue: string,
+  options?: { durable?: boolean },
+): Promise<void> {
+  const durable = options?.durable ?? true;
+  const cacheKey = `${queue}:${durable}`;
+
+  let channelCache = assertedQueuesByChannel.get(channel);
+  if (!channelCache) {
+    channelCache = new Map<string, Promise<void>>();
+    assertedQueuesByChannel.set(channel, channelCache);
+  }
+
+  const cached = channelCache.get(cacheKey);
+  if (cached) {
+    return cached;
+  }
+
+  let assertionPromise: Promise<void>;
+  try {
+    assertionPromise = channel.assertQueue(queue, { durable }).catch((error: unknown) => {
+      if (channelCache.get(cacheKey) === assertionPromise) {
+        channelCache.delete(cacheKey);
+      }
+      throw error;
+    });
+  } catch (error: unknown) {
+    return Promise.reject(error);
+  }
+
+  channelCache.set(cacheKey, assertionPromise);
+  return assertionPromise;
+}
+
 /**
  * Append a default AMQP heartbeat query param when not already configured so
  * managed brokers (e.g., CloudAMQP) detect dead TCP peers and keep idle
@@ -55,8 +96,10 @@ export async function createQueueConnection(url: string): Promise<QueueConnectio
     notifyClose(lastError);
   });
 
+  const wrappedChannel = wrapChannel(channel);
+
   return {
-    channel: wrapChannel(channel),
+    channel: wrappedChannel,
     onClose(callback: (reason?: unknown) => void) {
       if (notifiedClose) {
         callback(lastError);
@@ -66,6 +109,7 @@ export async function createQueueConnection(url: string): Promise<QueueConnectio
     },
     async close() {
       notifiedClose = true;
+      clearChannelAssertCache(wrappedChannel);
       try {
         await channel.close();
       } catch {
@@ -83,8 +127,8 @@ export async function createQueueConnection(url: string): Promise<QueueConnectio
 /**
  * Wrap amqplib channel to match QueueChannel interface
  */
-function wrapChannel(channel: Channel): QueueChannel {
-  return {
+export function wrapChannel(channel: Channel): QueueChannel {
+  const wrapped: QueueChannel = {
     async assertQueue(queue: string, options?: { durable?: boolean }) {
       await channel.assertQueue(queue, options);
     },
@@ -122,9 +166,16 @@ function wrapChannel(channel: Channel): QueueChannel {
       }
     },
     async close() {
+      clearChannelAssertCache(wrapped);
       await channel.close();
     },
   };
+
+  channel.on("close", () => {
+    clearChannelAssertCache(wrapped);
+  });
+
+  return wrapped;
 }
 
 /**
@@ -136,7 +187,7 @@ export async function publishJob<T extends object>(
   job: T,
   options?: { persistent?: boolean },
 ): Promise<boolean> {
-  await channel.assertQueue(queue, { durable: true });
+  await ensureQueueAsserted(channel, queue, { durable: true });
 
   return channel.sendToQueue(queue, Buffer.from(JSON.stringify(job)), {
     persistent: options?.persistent ?? true,

@@ -30,11 +30,13 @@ export type RateLimitWindow = "rpm" | "tpm" | "rpd";
 
 export class RateLimitError extends Error {
   readonly window: RateLimitWindow;
+  readonly retryAfterMs?: number;
 
-  constructor(window: RateLimitWindow) {
+  constructor(window: RateLimitWindow, retryAfterMs?: number) {
     super("Rate limit exceeded, job requeued");
     this.name = "RateLimitError";
     this.window = window;
+    this.retryAfterMs = retryAfterMs;
   }
 }
 
@@ -75,19 +77,20 @@ export async function processWithLlm(
 
   // Check rate limits if provider/model enforces a quota (bypassed for mock and local Ollama)
   if (quota !== null) {
-    const exceededWindow = await checkRateLimits(db, provider, model, quota, logger);
-    if (exceededWindow !== null) {
-      // Release lease and set file back to QUEUED so recovery sweep retries cleanly
+    const exceeded = await checkRateLimits(db, provider, model, quota, logger);
+    if (exceeded !== null) {
+      // Release lease and set file back to QUEUED without burning a processing attempt
       await db.query(
         `UPDATE files
          SET status = $1,
              processing_attempt_id = NULL,
              processing_lease_expires_at = NULL,
+             processing_attempts = GREATEST(0, COALESCE(processing_attempts, 1) - 1),
              enqueued_at = COALESCE(enqueued_at, now())
          WHERE id = $2`,
         [FileStatus.QUEUED, fileId],
       );
-      throw new RateLimitError(exceededWindow);
+      throw new RateLimitError(exceeded.window, exceeded.retryAfterMs);
     }
   }
 
@@ -321,16 +324,53 @@ async function persistReportAndObservations(
   }
 }
 
+const MINUTE_WINDOW_MS = 60_000;
+const MINUTE_WINDOW_MIN_RETRY_MS = 1_000;
+const MINUTE_WINDOW_MAX_RETRY_MS = 65_000;
+const MINUTE_WINDOW_SAFETY_BUFFER_MS = 1_000;
+
+interface RateLimitCheckResult {
+  window: RateLimitWindow;
+  retryAfterMs?: number;
+}
+
+function computeMinuteWindowRetryAfterMs(oldestStartedAt: unknown): number {
+  if (oldestStartedAt === null || oldestStartedAt === undefined) {
+    return MINUTE_WINDOW_MS;
+  }
+
+  let oldestMs: number;
+  if (oldestStartedAt instanceof Date) {
+    oldestMs = oldestStartedAt.getTime();
+  } else if (typeof oldestStartedAt === "string" || typeof oldestStartedAt === "number") {
+    oldestMs = new Date(oldestStartedAt).getTime();
+  } else {
+    oldestMs = Number.NaN;
+  }
+
+  if (!Number.isFinite(oldestMs)) {
+    return MINUTE_WINDOW_MS;
+  }
+
+  return Math.min(
+    MINUTE_WINDOW_MAX_RETRY_MS,
+    Math.max(
+      MINUTE_WINDOW_MIN_RETRY_MS,
+      oldestMs + MINUTE_WINDOW_MS - Date.now() + MINUTE_WINDOW_SAFETY_BUFFER_MS,
+    ),
+  );
+}
+
 async function checkRateLimits(
   db: Database,
   provider: LLMProviderType,
   model: string,
   quota: ModelQuota,
   logger: Logger,
-): Promise<RateLimitWindow | null> {
+): Promise<RateLimitCheckResult | null> {
   // Check requests per minute (RPM)
   const rpmResult = await db.query(
-    `SELECT COUNT(*) as count
+    `SELECT COUNT(*) as count, MIN(started_at) as oldest_started_at
      FROM llm_requests
      WHERE provider = $1 AND model = $2
        AND started_at > now() - interval '1 minute'`,
@@ -339,13 +379,15 @@ async function checkRateLimits(
   const rpm = parseInt(rpmResult.rows[0].count, 10);
 
   if (rpm >= quota.rpm) {
+    const retryAfterMs = computeMinuteWindowRetryAfterMs(rpmResult.rows[0].oldest_started_at);
     logger.warn("Rate limit exceeded (RPM)", {
       provider,
       model,
       current: rpm,
       limit: quota.rpm,
+      retryAfterMs,
     });
-    return "rpm";
+    return { window: "rpm", retryAfterMs };
   }
 
   // Check requests per day (RPD)
@@ -365,12 +407,12 @@ async function checkRateLimits(
       current: rpd,
       limit: quota.rpd,
     });
-    return "rpd";
+    return { window: "rpd" };
   }
 
   // Check tokens per minute (TPM)
   const tpmResult = await db.query(
-    `SELECT COALESCE(SUM(total_tokens), 0) as tokens
+    `SELECT COALESCE(SUM(total_tokens), 0) as tokens, MIN(started_at) as oldest_started_at
      FROM llm_requests
      WHERE provider = $1 AND model = $2
        AND started_at > now() - interval '1 minute'`,
@@ -379,13 +421,15 @@ async function checkRateLimits(
   const tpm = parseInt(tpmResult.rows[0].tokens, 10);
 
   if (tpm >= quota.tpm) {
+    const retryAfterMs = computeMinuteWindowRetryAfterMs(tpmResult.rows[0].oldest_started_at);
     logger.warn("Rate limit exceeded (TPM)", {
       provider,
       model,
       current: tpm,
       limit: quota.tpm,
+      retryAfterMs,
     });
-    return "tpm";
+    return { window: "tpm", retryAfterMs };
   }
 
   return null;
