@@ -76,7 +76,7 @@ describe("OpenAPI & Swagger UI Docs", () => {
     // Verify FileStatus enum values match @health-vitals/contracts exactly
     expect(doc.components.schemas.FileStatus?.enum).toEqual(Object.values(FileStatus));
 
-    // Verify Zod min/max constraints propagate to RequestUploadBody
+    // Verify Zod min/max constraints propagate to RequestUploadBody and FileUploadItem
     const uploadFilesProp = (
       doc.components.schemas.RequestUploadBody?.properties as Record<
         string,
@@ -85,6 +85,11 @@ describe("OpenAPI & Swagger UI Docs", () => {
     )?.files;
     expect(uploadFilesProp?.minItems).toBe(1);
     expect(uploadFilesProp?.maxItems).toBe(10);
+
+    const fileUploadSizeProp = (
+      doc.components.schemas.FileUploadItem?.properties as Record<string, Record<string, unknown>>
+    )?.size_bytes;
+    expect(fileUploadSizeProp?.maximum).toBe(15 * 1024 * 1024);
 
     // Verify DashboardCategory enum matches controller allow-list
     expect(doc.components.schemas.DashboardCategory?.enum).toEqual([
@@ -97,6 +102,42 @@ describe("OpenAPI & Swagger UI Docs", () => {
     for (const schema of Object.values(doc.components.schemas)) {
       expect(schema.$schema).toBeUndefined();
     }
+  });
+
+  it("documents 429 rate-limit responses on all /auth/* endpoints and 413 quota response on POST /files/uploads", () => {
+    const doc = buildOpenApiDocument() as {
+      paths: Record<
+        string,
+        Record<
+          string,
+          {
+            responses: Record<string, { description?: string; headers?: Record<string, unknown> }>;
+          }
+        >
+      >;
+    };
+
+    const authOperations: Array<[string, string]> = [
+      ["/auth/register", "post"],
+      ["/auth/login", "post"],
+      ["/auth/verify-email", "get"],
+      ["/auth/verify-email", "post"],
+      ["/auth/refresh", "post"],
+      ["/auth/logout", "post"],
+      ["/auth/password/recovery/request", "post"],
+      ["/auth/password/reset", "post"],
+      ["/auth/password/change", "post"],
+    ];
+
+    for (const [pathKey, method] of authOperations) {
+      const rateLimitResp = doc.paths[pathKey]?.[method]?.responses["429"];
+      expect(rateLimitResp).toBeDefined();
+      expect(rateLimitResp?.headers?.["Retry-After"]).toBeDefined();
+    }
+
+    const quotaResp = doc.paths["/files/uploads"]?.post?.responses["413"];
+    expect(quotaResp).toBeDefined();
+    expect(quotaResp?.description).toContain("Storage quota exceeded");
   });
 
   it("does not leak environment secrets or internal credentials in /openapi.json", async () => {

@@ -1,5 +1,34 @@
 import { describe, expect, it } from "bun:test";
-import { FileProcessJobPayloadSchema } from "../file.ts";
+import { FileProcessJobPayloadSchema, FileUploadItemSchema, MAX_FILE_SIZE_BYTES } from "../file.ts";
+
+describe("File Contracts — Upload Size Guardrails", () => {
+  it("exports MAX_FILE_SIZE_BYTES as 15 MB", () => {
+    expect(MAX_FILE_SIZE_BYTES).toBe(15 * 1024 * 1024);
+  });
+
+  it("accepts a file exactly at the 15 MB limit", () => {
+    const parsed = FileUploadItemSchema.safeParse({
+      original_filename: "lab-report.pdf",
+      size_bytes: MAX_FILE_SIZE_BYTES,
+      content_type: "application/pdf",
+    });
+
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data.size_bytes).toBe(15 * 1024 * 1024);
+    }
+  });
+
+  it("rejects a file exceeding the 15 MB limit by 1 byte", () => {
+    const parsed = FileUploadItemSchema.safeParse({
+      original_filename: "oversized-report.pdf",
+      size_bytes: MAX_FILE_SIZE_BYTES + 1,
+      content_type: "application/pdf",
+    });
+
+    expect(parsed.success).toBe(false);
+  });
+});
 
 describe("File Contracts — Mixed-Version RabbitMQ Compatibility", () => {
   const baseV1Payload = {

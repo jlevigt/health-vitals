@@ -99,6 +99,19 @@ function errorResponse(description: string, schemaName = "ErrorResponse"): JsonO
   };
 }
 
+function rateLimitErrorResponse(): JsonObject {
+  return {
+    description: "Too Many Requests — rate limit exceeded; retry after the Retry-After interval",
+    headers: {
+      "Retry-After": {
+        description: "Seconds to wait before retrying the request",
+        schema: { type: "integer", minimum: 1 },
+      },
+    },
+    content: jsonContent(schemaRef("ErrorResponse")),
+  };
+}
+
 export function buildOpenApiDocument(): JsonObject {
   return {
     openapi: "3.0.3",
@@ -263,6 +276,7 @@ export function buildOpenApiDocument(): JsonObject {
               }),
             },
             "400": errorResponse("Validation error or duplicate email", "ValidationErrorResponse"),
+            "429": rateLimitErrorResponse(),
             "500": errorResponse("Internal server error"),
           },
         },
@@ -296,6 +310,7 @@ export function buildOpenApiDocument(): JsonObject {
             "400": errorResponse("Validation error", "ValidationErrorResponse"),
             "401": errorResponse("Invalid credentials"),
             "403": errorResponse("User email has not been verified"),
+            "429": rateLimitErrorResponse(),
           },
         },
       },
@@ -329,6 +344,7 @@ export function buildOpenApiDocument(): JsonObject {
               }),
             },
             "400": errorResponse("Invalid, missing, or expired verification token"),
+            "429": rateLimitErrorResponse(),
           },
         },
         post: {
@@ -350,6 +366,7 @@ export function buildOpenApiDocument(): JsonObject {
               }),
             },
             "400": errorResponse("Invalid, missing, or expired verification token"),
+            "429": rateLimitErrorResponse(),
           },
         },
       },
@@ -367,6 +384,7 @@ export function buildOpenApiDocument(): JsonObject {
               content: jsonContent(schemaRef("RefreshResponse")),
             },
             "401": errorResponse("Refresh token missing, invalid, or expired"),
+            "429": rateLimitErrorResponse(),
           },
         },
       },
@@ -383,6 +401,7 @@ export function buildOpenApiDocument(): JsonObject {
                 message: "Logged out successfully",
               }),
             },
+            "429": rateLimitErrorResponse(),
           },
         },
       },
@@ -407,6 +426,7 @@ export function buildOpenApiDocument(): JsonObject {
               }),
             },
             "400": errorResponse("Validation error", "ValidationErrorResponse"),
+            "429": rateLimitErrorResponse(),
           },
         },
       },
@@ -429,6 +449,7 @@ export function buildOpenApiDocument(): JsonObject {
               }),
             },
             "400": errorResponse("Invalid or expired recovery token"),
+            "429": rateLimitErrorResponse(),
           },
         },
       },
@@ -451,6 +472,7 @@ export function buildOpenApiDocument(): JsonObject {
             },
             "400": errorResponse("Validation error", "ValidationErrorResponse"),
             "401": errorResponse("Authentication required or current password incorrect"),
+            "429": rateLimitErrorResponse(),
           },
         },
       },
@@ -481,6 +503,7 @@ export function buildOpenApiDocument(): JsonObject {
             },
             "400": errorResponse("Invalid request body"),
             "401": errorResponse("Unauthorized"),
+            "413": errorResponse("Storage quota exceeded"),
           },
         },
       },

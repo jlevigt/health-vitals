@@ -116,7 +116,7 @@ describe("File Upload Integration Tests", () => {
       expect(res.status).toBe(401);
     });
 
-    it("should reject files exceeding size limit", async () => {
+    it("should reject files exceeding the 15 MB size limit", async () => {
       const res = await agent
         .post("/files/uploads")
         .set("Authorization", `Bearer ${accessToken}`)
@@ -124,13 +124,65 @@ describe("File Upload Integration Tests", () => {
           files: [
             {
               original_filename: "huge_file.pdf",
-              size_bytes: 100 * 1024 * 1024, // 100MB - exceeds 50MB limit
+              size_bytes: 16 * 1024 * 1024, // 16MB - exceeds 15MB limit
               content_type: "application/pdf",
             },
           ],
         });
 
       expect(res.status).toBe(400);
+    });
+
+    it("should reject uploads with 413 when per-user storage quota is exceeded", async () => {
+      const userRes = await db.query<{ id: string }>("SELECT id FROM users WHERE email = $1", [
+        testEmail,
+      ]);
+      const userId = userRes.rows[0]?.id;
+      expect(userId).toBeDefined();
+
+      const fillerFileId = crypto.randomUUID();
+      await db.query(
+        `INSERT INTO files (id, user_id, original_filename, object_key, size_bytes, status)
+         VALUES ($1, $2, $3, $4, $5, 'CREATED')`,
+        [
+          fillerFileId,
+          userId,
+          "quota_filler.pdf",
+          `${userId}/${fillerFileId}.pdf`,
+          95 * 1024 * 1024,
+        ],
+      );
+
+      try {
+        const beforeCountRes = await db.query<{ count: string }>(
+          "SELECT COUNT(*) AS count FROM files WHERE user_id = $1",
+          [userId],
+        );
+
+        const res = await agent
+          .post("/files/uploads")
+          .set("Authorization", `Bearer ${accessToken}`)
+          .send({
+            files: [
+              {
+                original_filename: "over_quota.pdf",
+                size_bytes: 10 * 1024 * 1024, // 10MB (under 15MB file cap, exceeds 100MB user quota)
+                content_type: "application/pdf",
+              },
+            ],
+          });
+
+        expect(res.status).toBe(413);
+        expect(res.body.message).toContain("Storage quota exceeded");
+
+        const afterCountRes = await db.query<{ count: string }>(
+          "SELECT COUNT(*) AS count FROM files WHERE user_id = $1",
+          [userId],
+        );
+        expect(afterCountRes.rows[0]?.count).toBe(beforeCountRes.rows[0]?.count);
+      } finally {
+        await db.query("DELETE FROM files WHERE id = $1", [fillerFileId]);
+      }
     });
   });
 

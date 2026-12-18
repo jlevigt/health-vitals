@@ -28,12 +28,22 @@ const baseRuntimeEnvFields = {
  * Deliberately excludes LLM provider keys (`GEMINI_API_KEY`, `OLLAMA_*`).
  */
 const apiOnlyEnvFields = {
+  AUTH_RATE_LIMIT_ENABLED: z.enum(["true", "false"]).optional(),
+  AUTH_RATE_LIMIT_MAX_REQUESTS: z.coerce.number().int().positive().optional().default(20),
+  AUTH_RATE_LIMIT_SESSION_MAX_REQUESTS: z.coerce.number().int().positive().optional().default(60),
+  AUTH_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().optional().default(60_000),
   MAIL_FROM: z.string().optional().default("HealthVitals <noreply@binderlex.com>"),
   MAIL_HOST: z.string().optional(),
   MAIL_PASS: z.string().optional(),
   MAIL_PORT: z.coerce.number().optional(),
   MAIL_PROVIDER: z.enum(["resend", "nodemailer", "mock"]).optional(),
   MAIL_USER: z.string().optional(),
+  MAX_USER_STORAGE_BYTES: z.coerce
+    .number()
+    .int()
+    .positive()
+    .optional()
+    .default(100 * 1024 * 1024),
   PORT: z.coerce.number().optional().default(3000),
   RESEND_API_KEY: z.string().optional(),
   SECRET_JWT_KEY: z.string().min(1),
