@@ -312,7 +312,7 @@ describe("WorkerRuntime lifecycle & resilience", () => {
     await runtime.shutdown("SIGTERM");
   });
 
-  it("schedules follow-up sweep on RPM RateLimitError and uses rpdRetryDelayMs for RPD RateLimitError", async () => {
+  it("cooperatively backs off and requeues on RPM and TPM RateLimitError without scheduling recovery sweeps", async () => {
     const queue = createMockQueue();
     const runRecovery = mock(async () => ({
       requeuedExpiredLeases: 0,
@@ -321,9 +321,111 @@ describe("WorkerRuntime lifecycle & resilience", () => {
       hasRemainingPendingWork: false,
     }));
 
-    let failWindow: "rpm" | "rpd" = "rpm";
+    let nextError: RateLimitError = new RateLimitError("rpm", 25);
     const processJob = mock(async () => {
-      throw new RateLimitError(failWindow);
+      throw nextError;
+    });
+
+    const runtime = await startWorkerRuntime({
+      db: {} as Database,
+      queue: queue.connection,
+      storage: {} as StorageClient,
+      logger: createLoggerMock(),
+      llmProvider: {} as LLMProvider,
+      uploadsBucket: "lab-reports",
+      processJob,
+      runRecovery,
+      onShutdownResources: async () => {},
+      onExit: mock(() => {}),
+      recoveryIntervalMs: 15,
+      rpmBackoffFallbackMs: 25,
+    });
+
+    // Startup sweep (1)
+    expect(runRecovery).toHaveBeenCalledTimes(1);
+
+    // RPM error with explicit retryAfterMs sleeps cooperatively then requeues
+    const rpmMsg = createFakeMessage(validPayload);
+    queue.deliver(rpmMsg);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(queue.channel.nack).not.toHaveBeenCalled();
+
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    expect(queue.channel.nack).toHaveBeenCalledWith(rpmMsg, false, true);
+    expect(runRecovery).toHaveBeenCalledTimes(1);
+
+    // TPM error with explicit retryAfterMs sleeps cooperatively then requeues
+    nextError = new RateLimitError("tpm", 25);
+    const tpmMsg = createFakeMessage(validPayload);
+    queue.deliver(tpmMsg);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(queue.channel.nack).toHaveBeenCalledTimes(1);
+
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    expect(queue.channel.nack).toHaveBeenCalledWith(tpmMsg, false, true);
+    expect(runRecovery).toHaveBeenCalledTimes(1);
+
+    // RPM error without retryAfterMs uses rpmBackoffFallbackMs
+    nextError = new RateLimitError("rpm");
+    const fallbackMsg = createFakeMessage(validPayload);
+    queue.deliver(fallbackMsg);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(queue.channel.nack).toHaveBeenCalledWith(fallbackMsg, false, true);
+    expect(runRecovery).toHaveBeenCalledTimes(1);
+
+    await runtime.shutdown("SIGTERM");
+  });
+
+  it("aborts RPM backoff immediately on SIGTERM, leaves message unacked, and exits 0 promptly", async () => {
+    const queue = createMockQueue();
+    const onExit = mock(() => {});
+
+    const processJob = mock(async () => {
+      throw new RateLimitError("rpm", 5_000);
+    });
+
+    const runtime = await startWorkerRuntime({
+      db: {} as Database,
+      queue: queue.connection,
+      storage: {} as StorageClient,
+      logger: createLoggerMock(),
+      llmProvider: {} as LLMProvider,
+      uploadsBucket: "lab-reports",
+      processJob,
+      runRecovery: async () => {},
+      onShutdownResources: async () => {},
+      onExit,
+      drainTimeoutMs: 5_000,
+      abortGraceMs: 500,
+      recoveryIntervalMs: 0,
+    });
+
+    const msg = createFakeMessage(validPayload);
+    queue.deliver(msg);
+    await new Promise((resolve) => setTimeout(resolve, 15));
+
+    const shutdownStart = Date.now();
+    const exitCode = await runtime.shutdown("SIGTERM");
+    const shutdownElapsedMs = Date.now() - shutdownStart;
+
+    expect(exitCode).toBe(0);
+    expect(shutdownElapsedMs).toBeLessThan(500);
+    expect(queue.channel.ack).not.toHaveBeenCalled();
+    expect(queue.channel.nack).not.toHaveBeenCalled();
+    expect(onExit).toHaveBeenCalledWith(0);
+  });
+
+  it("drops message and schedules rpdRetryDelayMs recovery sweep on RPD RateLimitError", async () => {
+    const queue = createMockQueue();
+    const runRecovery = mock(async () => ({
+      requeuedExpiredLeases: 0,
+      terminatedExhausted: 0,
+      republishedOrphanedQueued: 0,
+      hasRemainingPendingWork: false,
+    }));
+
+    const processJob = mock(async () => {
+      throw new RateLimitError("rpd");
     });
 
     const runtime = await startWorkerRuntime({
@@ -344,22 +446,15 @@ describe("WorkerRuntime lifecycle & resilience", () => {
     // Startup sweep (1)
     expect(runRecovery).toHaveBeenCalledTimes(1);
 
-    // RPM error schedules sweep at recoveryIntervalMs (15ms)
-    const rpmMsg = createFakeMessage(validPayload);
-    queue.deliver(rpmMsg);
-    await new Promise((resolve) => setTimeout(resolve, 40));
-    expect(queue.channel.nack).toHaveBeenCalledWith(rpmMsg, false, false);
-    expect(runRecovery).toHaveBeenCalledTimes(2);
-
-    // RPD error schedules sweep at rpdRetryDelayMs (60ms), not 15ms
-    failWindow = "rpd";
+    // RPD error drops message (nack false, false) and schedules sweep at rpdRetryDelayMs (60ms)
     const rpdMsg = createFakeMessage(validPayload);
     queue.deliver(rpdMsg);
     await new Promise((resolve) => setTimeout(resolve, 30));
-    expect(runRecovery).toHaveBeenCalledTimes(2);
+    expect(queue.channel.nack).toHaveBeenCalledWith(rpdMsg, false, false);
+    expect(runRecovery).toHaveBeenCalledTimes(1);
 
     await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(runRecovery).toHaveBeenCalledTimes(3);
+    expect(runRecovery).toHaveBeenCalledTimes(2);
 
     await runtime.shutdown("SIGTERM");
   });
