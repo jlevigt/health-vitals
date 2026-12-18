@@ -4,6 +4,7 @@ import type { Database, Logger } from "@health-vitals/platform";
 import { AppError } from "@health-vitals/platform";
 import argon2 from "argon2";
 import jwt from "jsonwebtoken";
+import { hashOpaqueToken } from "../token-hash.ts";
 
 export class AuthenticateUserService {
   constructor(
@@ -51,7 +52,7 @@ export class AuthenticateUserService {
 
     // 5. Generate Refresh Token (Opaque) & Session
     const refreshTokenSecret = crypto.randomBytes(32).toString("hex");
-    const refreshTokenHash = await argon2.hash(refreshTokenSecret);
+    const refreshTokenHash = hashOpaqueToken(refreshTokenSecret);
     const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000); // 7 days
 
     const sessionResult = await this.db.query(

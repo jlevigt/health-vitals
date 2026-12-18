@@ -4,6 +4,21 @@ import { renderVerifyEmail } from "@health-vitals/emails";
 import type { Database, Logger, MailProvider } from "@health-vitals/platform";
 import { AppError } from "@health-vitals/platform";
 import argon2 from "argon2";
+import { hashOpaqueToken } from "../token-hash.ts";
+
+interface CreatedUserRow {
+  id: string;
+  email: string;
+}
+
+function isPgUniqueViolation(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    (error as { code?: unknown }).code === "23505"
+  );
+}
 
 export class CreateUserService {
   constructor(
@@ -13,38 +28,49 @@ export class CreateUserService {
   ) {}
 
   async execute(data: CreateUserDTO) {
+    // 1. Pre-check duplicate email before running expensive Argon2id hashing
+    const exists = await this.db.query<{ id: string }>("SELECT id FROM users WHERE email = $1", [
+      data.email,
+    ]);
+
+    if (exists.rows.length > 0) {
+      this.logger.error(`Duplicate registration attempt: ${data.email}`);
+      throw new AppError("User already exists");
+    }
+
+    // 2. Hash password, generate verification token, and render email outside DB transaction
+    const passwordHash = await argon2.hash(data.password);
+    const token = crypto.randomBytes(32).toString("hex");
+    const tokenHash = hashOpaqueToken(token);
+    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000); // Expires in 24h
+
+    const webUrl = process.env.WEB_URL || "http://localhost:5173";
+    const verificationLink = `${webUrl}/verify-email?token=${encodeURIComponent(token)}&email=${encodeURIComponent(data.email)}`;
+    const renderedEmail = await renderVerifyEmail({
+      verificationUrl: verificationLink,
+      locale: "pt-BR",
+      expiresInHours: 24,
+    });
+
+    // 3. Persist user and verification token in a short atomic transaction
     const client = await this.db.connect();
+    let user: CreatedUserRow;
 
     try {
       await client.query("BEGIN");
 
-      // 1. Check if exists
-      const exists = await client.query("SELECT id FROM users WHERE email = $1", [data.email]);
-
-      if (exists.rows.length > 0) {
-        this.logger.error(`Duplicate registration attempt: ${data.email}`);
-        throw new AppError("User already exists");
-      }
-
-      // 2. Hash password
-      const passwordHash = await argon2.hash(data.password);
-
-      // 3. Create user
       const userQuery = `
-        INSERT INTO users (email, password_hash) 
-        VALUES ($1, $2) 
+        INSERT INTO users (email, password_hash)
+        VALUES ($1, $2)
         RETURNING id, email
       `;
 
-      const userResult = await client.query(userQuery, [data.email, passwordHash]);
-      const user = userResult.rows[0];
-
-      // 4. Create verification token
-      const token = crypto.randomBytes(32).toString("hex");
-      const tokenHash = await argon2.hash(token);
-
-      // Expires in 24h
-      const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+      const userResult = await client.query<CreatedUserRow>(userQuery, [data.email, passwordHash]);
+      const createdUser = userResult.rows[0];
+      if (!createdUser) {
+        throw new AppError("Failed to create user", 500);
+      }
+      user = createdUser;
 
       const verificationQuery = `
         INSERT INTO email_verifications (user_id, token_hash, expires_at)
@@ -53,31 +79,38 @@ export class CreateUserService {
 
       await client.query(verificationQuery, [user.id, tokenHash, expiresAt]);
 
-      // 5. Send branded verification email (HTML + plain text)
-      const webUrl = process.env.WEB_URL || "http://localhost:5173";
-      const verificationLink = `${webUrl}/verify-email?token=${encodeURIComponent(token)}&email=${encodeURIComponent(data.email)}`;
-      const renderedEmail = await renderVerifyEmail({
-        verificationUrl: verificationLink,
-        locale: "pt-BR",
-        expiresInHours: 24,
-      });
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK");
+      if (isPgUniqueViolation(error)) {
+        this.logger.error(`Duplicate registration attempt: ${data.email}`);
+        throw new AppError("User already exists");
+      }
+      throw error;
+    } finally {
+      client.release();
+    }
 
+    // 4. Send verification email after COMMIT and client.release()
+    try {
       await this.mailProvider.sendMail(
         data.email,
         renderedEmail.subject,
         renderedEmail.html,
         renderedEmail.text,
       );
-
-      await client.query("COMMIT");
-
-      this.logger.info(`User created and email sent: ${user.id}`);
-      return user;
-    } catch (error) {
-      await client.query("ROLLBACK");
-      throw error;
-    } finally {
-      client.release();
+    } catch (mailError) {
+      try {
+        await this.db.query("DELETE FROM users WHERE id = $1 AND is_active = false", [user.id]);
+      } catch (cleanupError) {
+        this.logger.warn(
+          `Failed to clean up inactive user ${user.id} after mail failure: ${cleanupError instanceof Error ? cleanupError.message : String(cleanupError)}`,
+        );
+      }
+      throw mailError;
     }
+
+    this.logger.info(`User created and email sent: ${user.id}`);
+    return user;
   }
 }
