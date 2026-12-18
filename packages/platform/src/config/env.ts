@@ -32,7 +32,7 @@ const apiOnlyEnvFields = {
   MAIL_HOST: z.string().optional(),
   MAIL_PASS: z.string().optional(),
   MAIL_PORT: z.coerce.number().optional(),
-  MAIL_PROVIDER: z.string().optional(),
+  MAIL_PROVIDER: z.enum(["resend", "nodemailer", "mock"]).optional(),
   MAIL_USER: z.string().optional(),
   PORT: z.coerce.number().optional().default(3000),
   RESEND_API_KEY: z.string().optional(),
@@ -63,6 +63,13 @@ const apiEnvSchema = z
         code: "custom",
         path: ["RESEND_API_KEY"],
         message: "Required when MAIL_PROVIDER is 'resend'",
+      });
+    }
+    if (data.NODE_ENV === "production" && data.MAIL_PROVIDER === "mock") {
+      ctx.addIssue({
+        code: "custom",
+        path: ["MAIL_PROVIDER"],
+        message: "MAIL_PROVIDER='mock' is not allowed when NODE_ENV is 'production'",
       });
     }
   });

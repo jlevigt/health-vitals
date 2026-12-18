@@ -46,9 +46,33 @@ describe("Environment configuration parsing", () => {
             NODE_ENV: "production",
           }),
         ).toThrow("Invalid API environment configuration");
+
+        expect(() =>
+          parseApiEnv({
+            ...baseApiRaw,
+            MAIL_PROVIDER: "mock",
+            NODE_ENV: "production",
+          }),
+        ).toThrow("Invalid API environment configuration");
       } finally {
         spy.mockRestore();
       }
+    });
+
+    it("accepts MAIL_PROVIDER='mock' in development and test environments", () => {
+      const devParsed = parseApiEnv({
+        ...baseApiRaw,
+        MAIL_PROVIDER: "mock",
+        NODE_ENV: "development",
+      });
+      const testParsed = parseApiEnv({
+        ...baseApiRaw,
+        MAIL_PROVIDER: "mock",
+        NODE_ENV: "test",
+      });
+
+      expect(devParsed.MAIL_PROVIDER).toBe("mock");
+      expect(testParsed.MAIL_PROVIDER).toBe("mock");
     });
   });
 

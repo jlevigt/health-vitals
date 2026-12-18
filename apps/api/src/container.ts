@@ -95,13 +95,18 @@ const resendApiKey = env.RESEND_API_KEY;
 
 let mailer: MailProvider;
 
-if (env.NODE_ENV === "test") {
+if (env.NODE_ENV === "test" || mailProviderType === "mock") {
   mailer = new MockMailProvider();
 } else if (mailProviderType === "resend" && resendApiKey) {
   mailer = new ResendProvider(logger, resendApiKey, env.MAIL_FROM);
 } else {
-  // Fallback to nodemailer (or mock if no config, but NodeMailerProvider handles its own config)
-  mailer = new NodeMailerProvider(logger, env.MAIL_FROM);
+  // Local/custom SMTP when MAIL_HOST is set; otherwise Ethereal test fallback
+  mailer = new NodeMailerProvider(logger, env.MAIL_FROM, {
+    host: env.MAIL_HOST,
+    port: env.MAIL_PORT,
+    user: env.MAIL_USER,
+    pass: env.MAIL_PASS,
+  });
 }
 
 export const mailProvider = mailer;
