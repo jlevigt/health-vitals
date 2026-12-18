@@ -254,6 +254,74 @@ describe("Platform Mail Providers", () => {
         previewUrlSpy.mockRestore();
       }
     });
+
+    it("should use configured local/custom SMTP host without calling Ethereal createTestAccount", async () => {
+      const sendMailMock = mock(async (_options: Record<string, unknown>) => ({
+        messageId: "<msg-local@127.0.0.1>",
+      }));
+
+      const createAccountSpy = spyOn(nodemailer, "createTestAccount");
+      const createTransportSpy = spyOn(nodemailer, "createTransport").mockReturnValue({
+        sendMail: sendMailMock,
+      } as unknown as nodemailer.Transporter);
+      const previewUrlSpy = spyOn(nodemailer, "getTestMessageUrl");
+
+      try {
+        const { logger } = createTestLogger();
+        const localProvider = new NodeMailerProvider(
+          logger,
+          "HealthVitals <noreply@binderlex.com>",
+          {
+            host: "127.0.0.1",
+            port: 1025,
+          },
+        );
+
+        await localProvider.sendMail(
+          "user@example.com",
+          "Verify Local",
+          "<p>Local SMTP</p>",
+          "Local SMTP",
+        );
+
+        expect(createAccountSpy).not.toHaveBeenCalled();
+        expect(previewUrlSpy).not.toHaveBeenCalled();
+        expect(createTransportSpy).toHaveBeenCalledWith({
+          host: "127.0.0.1",
+          port: 1025,
+          secure: false,
+        });
+        expect(sendMailMock).toHaveBeenCalledWith({
+          from: "HealthVitals <noreply@binderlex.com>",
+          to: "user@example.com",
+          subject: "Verify Local",
+          html: "<p>Local SMTP</p>",
+          text: "Local SMTP",
+        });
+
+        const authProvider = new NodeMailerProvider(
+          logger,
+          "HealthVitals <noreply@binderlex.com>",
+          {
+            host: "smtp.internal.local",
+            port: 465,
+            user: "smtp-user",
+            pass: "smtp-pass",
+          },
+        );
+        await authProvider.sendMail("user@example.com", "Auth SMTP", "<p>Body</p>");
+        expect(createTransportSpy).toHaveBeenLastCalledWith({
+          host: "smtp.internal.local",
+          port: 465,
+          secure: true,
+          auth: { user: "smtp-user", pass: "smtp-pass" },
+        });
+      } finally {
+        createAccountSpy.mockRestore();
+        createTransportSpy.mockRestore();
+        previewUrlSpy.mockRestore();
+      }
+    });
   });
 
   describe("MockMailProvider", () => {

@@ -116,6 +116,42 @@ Ordered by highest impact-to-effort ratio before adding paid infrastructure:
 
 ---
 
-## 5. Load Testing Tool Selection & Local Suite (Tracked in Issue #34)
+## 5. Load Testing Tool Selection & Local Suite (Issue #34)
 
-Tool selection ADR (Grafana k6 vs. Artillery vs. Autocannon) and empirical local load-test benchmarks covering Auth Argon2id saturation, Read-heavy endpoints, and Upload + Confirm-Upload burst & queue backpressure will be added in Issue #34.
+### 5.1 Tool Comparison & Architecture Decision Record (ADR)
+
+Evaluated three candidate load-testing tools for Health Vitals' Bun/TypeScript monorepo:
+
+| Criterion | **Grafana k6 (Selected)** | **Artillery** | **Autocannon** |
+| :--- | :--- | :--- | :--- |
+| **Multi-step Stateful Flows** | **Best:** Native JS scripts supporting per-VU cookies, JWT auth, and cross-host binary presigned S3 `PUT` (`POST /files/uploads` → `PUT MinIO` → `POST /files/:id/upload-complete`). | Good via YAML + JS hooks, but awkward for dynamic cross-host binary presigned `PUT` uploads. | Weak: single-origin HTTP focus makes cross-origin presigned S3 uploads mid-flow cumbersome. |
+| **Workload Models** | **Best:** Open-model (`ramping-arrival-rate`, `constant-arrival-rate`) + closed-model (`ramping-vus`) executors in one script, preventing coordinated omission during Argon2id stalls and bursts. | Good arrival-rate phases, higher Node.js generator overhead. | Closed-loop concurrency; susceptible to coordinated omission under tail-latency spikes. |
+| **Bun / Repo Fit** | **Zero `node_modules` bloat:** Runs via native `k6` binary if installed, or automatically via `grafana/k6:latest` Docker image (`--network host`)—Docker is already required for local Postgres/RabbitMQ/MinIO. | Heavy Node.js dependency tree (~200+ packages); poor native Bun compatibility. | Tiny npm package; best suited only for single-endpoint micro-benchmarks. |
+| **Thresholds & Reporting** | Built-in declarative SLO `thresholds` + `--summary-export` JSON output. | Built-in `ensure` thresholds + JSON output. | Manual programmatic threshold checks. |
+
+**Decision:** Use **Grafana k6** (`loadtests/k6/*.js`) orchestrated by a **Bun/TypeScript harness** (`loadtests/run.ts`) that handles migrations, realistic clinical fixture seeding, sidecar telemetry (`/health`, `/proc/<pid>` / `docker stats`, RabbitMQ Management API, `pg_stat_activity`), post-burst queue drain verification, and automatic Postgres + MinIO cleanup.
+
+### 5.2 Quota-Safe Local Execution
+
+To guarantee local load tests **never** touch production Gemini, Resend, or external `smtp.ethereal.email` relays:
+- **Worker LLM:** Defaults to `LLM_PROVIDER=mock` (`500 ms` deterministic extraction latency); optional `--llm=local` targets local Ollama (`llama3.2`).
+- **API Mail:** Supports explicit `MAIL_PROVIDER=mock` in non-production environments (rejected by `parseApiEnv` when `NODE_ENV=production`) and configurable local SMTP (`MAIL_HOST`/`MAIL_PORT`) in `NodeMailerProvider`. Passing `--mail=smtp` or `--fly-limits` starts an ephemeral local `axllent/mailpit` container on `127.0.0.1:1025`.
+
+See [`loadtests/README.md`](../../loadtests/README.md) for all CLI commands (`bun run loadtest`, `loadtest:auth`, `loadtest:reads`, `loadtest:uploads`, `--fly-limits`, `--llm=local`, `--mail=smtp`).
+
+### 5.3 Empirical Local Benchmark Results
+
+Executed locally against Docker Compose `postgres:17-alpine`, `rabbitmq:3-management-alpine`, and `minio/minio` with realistic seeded data (`18` Argon2id auth users + active sessions, `5` read users with `50` reports / `600` observations across `lipid_panel`, `glucose_metabolism`, and `renal_function`, `4` upload users, and a valid `1,436 B` synthetic lab PDF yielding `710` extracted characters via `pdf-parse`):
+
+| Scenario & Mode | Requests / Throughput | Error Rate | Latency (`p50` / `p95` / `max`) | Resource & Backpressure Telemetry |
+| :--- | :--- | :--- | :--- | :--- |
+| **Auth — Native Bun** (`MAIL_PROVIDER=mock`, `2→12` login VUs + `6` refresh VUs + `4` register VUs) | `545` reqs (`7.14 req/s`) | **`0.00%`** | `605 ms` / `1,179 ms` / `1,910 ms` *(login `p95=1,303 ms`, refresh `p95=865 ms`, register `p95=661 ms`)* | API **`peakRSS=684.9 MB`** (JS heap only `52.4 MB` → **`~630 MB` off-heap Argon2id!**), **`peakCPU=738.5%`**, PG `peakActiveConns=5` |
+| **Auth — Fly-Capped Docker (`--fly-limits`)** (`256 MB` RAM + `256 MB` swap, `1` vCPU, `NODE_ENV=production`, local Mailpit SMTP) | `148` reqs (**`1.92 req/s`**) | **`0.00%`** | **`2,600 ms` / `5,612 ms` / `7,766 ms`** *(login `p95=5,805 ms`, refresh `p95=4,763 ms`, register `p95=3,648 ms`)* | API **`peakRSS=255.9 MB / 256 MB`** (pinned at physical RAM wall, spilling into swap), **`peakCPU=106.1%`**, `OOMKilled=false`, `18` emails delivered to local Mailpit (`0` Ethereal/Resend) |
+| **Read-Heavy — Native Bun** (`10→200 req/s` open arrival ramp: 40% dashboard, 25% reports, 20% observations, 15% files) | `5,100` reqs (`96.2 req/s` avg, `200 req/s` peak) | **`0.00%`** | **`2.25 ms` / `4.12 ms` / `24.45 ms`** *(dashboard `4.37 ms`, reports `3.82 ms`, observations `4.28 ms`, files `3.18 ms`)* | API `peakRSS=288.1 MB`, `peakCPU=66.1%`, PG `peakActiveConns=2` |
+| **Upload + Confirm Burst — Native Bun** (`3 uploads/s × 12s`, `LLM_PROVIDER=mock` 500 ms) | `37` PDFs (`111` HTTP reqs: presign + MinIO PUT + confirm) | **`0.00%`** | Sync `8.72 ms` / `12.15 ms` / `23.40 ms` *(presign `10.5 ms`, MinIO PUT `12.4 ms`, confirm `11.0 ms`)* | Worker `peakRSS=220.5 MB`, `peakCPU=61.9%`, **`peakQueueReady=12`**, `peakUnacked=1` (`PREFETCH=1`). Drained **`37/37` `SUCCEEDED`** (`0` failed) in `7.53 s` post-burst. |
+
+### 5.4 Breakscale Model vs. Empirical Validation Takeaways
+
+1. **Off-heap Argon2id RAM & 1-vCPU Collapse Confirmed (Worse Than Optimistic Model):** Uncapped native Bun hit **`684.9 MB` RSS** with only `52.4 MB` V8/JSC heap—confirming `node-argon2`'s `64 MiB` native buffers dominate API memory. Under Fly's exact `256 MB + 256 MB swap / 1 vCPU` cap, `swap_size_mb = 256` prevented an immediate OOM kill at 12 concurrent VUs, but swap/CPU thrashing collapsed sustained auth throughput to **`~1.9 req/s` (~115 logins/min)** with **`5.81 s` p95 / `7.77 s` max login latency**—reinforcing Remediation #1 (SHA-256 for opaque refresh/verification tokens + Argon2id tuning) as the single highest-ROI optimization.
+2. **Read-Heavy Endpoints Are Fast at Small Scale, Pool-Bound at Prod Scale:** On local Postgres with `600` observations (`<1 ms` loopback RTT), Express + `pg.Pool(max=10)` sustained `200 req/s` at **`p95 = 4.12 ms`**. As Breakscale showed, once production network RTT (`~5–15 ms` Fly↔Neon) and larger unindexed tables raise query duration to `25 ms+`, `pg.Pool(max=10)` hits saturation around `~150–269 RPS`.
+3. **Async Upload Decoupling & Backpressure Verified End-to-End:** Direct presigned `PUT` kept API memory flat (`271.7 MB` RSS, `p95 = 11.0 ms` on confirm-upload) while RabbitMQ absorbed the burst (`peakQueueReady = 12`) and the single `PREFETCH_COUNT = 1` worker (`peakUnacked = 1`, `peakRSS = 220.5 MB`) drained `100%` (`37/37`) to `SUCCEEDED`. Note that `Worker peakRSS = 220.5 MB` even on tiny `1.4 KB` PDFs leaves only **`~35 MB` of physical RAM headroom** on Fly's `256 MB` worker VM—confirming that large `15–50 MB` PDFs will immediately spill into the worker's `512 MB` swap.
