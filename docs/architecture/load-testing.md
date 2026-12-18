@@ -155,3 +155,19 @@ Executed locally against Docker Compose `postgres:17-alpine`, `rabbitmq:3-manage
 1. **Off-heap Argon2id RAM & 1-vCPU Collapse Confirmed (Worse Than Optimistic Model):** Uncapped native Bun hit **`684.9 MB` RSS** with only `52.4 MB` V8/JSC heap—confirming `node-argon2`'s `64 MiB` native buffers dominate API memory. Under Fly's exact `256 MB + 256 MB swap / 1 vCPU` cap, `swap_size_mb = 256` prevented an immediate OOM kill at 12 concurrent VUs, but swap/CPU thrashing collapsed sustained auth throughput to **`~1.9 req/s` (~115 logins/min)** with **`5.81 s` p95 / `7.77 s` max login latency**—reinforcing Remediation #1 (SHA-256 for opaque refresh/verification tokens + Argon2id tuning) as the single highest-ROI optimization.
 2. **Read-Heavy Endpoints Are Fast at Small Scale, Pool-Bound at Prod Scale:** On local Postgres with `600` observations (`<1 ms` loopback RTT), Express + `pg.Pool(max=10)` sustained `200 req/s` at **`p95 = 4.12 ms`**. As Breakscale showed, once production network RTT (`~5–15 ms` Fly↔Neon) and larger unindexed tables raise query duration to `25 ms+`, `pg.Pool(max=10)` hits saturation around `~150–269 RPS`.
 3. **Async Upload Decoupling & Backpressure Verified End-to-End:** Direct presigned `PUT` kept API memory flat (`271.7 MB` RSS, `p95 = 11.0 ms` on confirm-upload) while RabbitMQ absorbed the burst (`peakQueueReady = 12`) and the single `PREFETCH_COUNT = 1` worker (`peakUnacked = 1`, `peakRSS = 220.5 MB`) drained `100%` (`37/37`) to `SUCCEEDED`. Note that `Worker peakRSS = 220.5 MB` even on tiny `1.4 KB` PDFs leaves only **`~35 MB` of physical RAM headroom** on Fly's `256 MB` worker VM—confirming that large `15–50 MB` PDFs will immediately spill into the worker's `512 MB` swap.
+
+### 5.5 Post-Remediation Auth Benchmark Delta (Issue #37)
+
+Re-ran the exact same Fly-capped Docker benchmark (`bun loadtests/run.ts --scenario=auth --fly-limits`: `256 MB` RAM + `256 MB` swap, `1` vCPU, `NODE_ENV=production`, local Mailpit SMTP) after replacing Argon2id with SHA-256 (+ `$argon2id$` legacy fallback) for opaque tokens and moving password hashing and email dispatch outside PostgreSQL transactions:
+
+| Metric (`--fly-limits` Auth Suite) | Before (#34 Baseline) | After (#37) | Delta |
+| :--- | :--- | :--- | :--- |
+| **Requests / Throughput** | `148` reqs (`1.92 req/s`) | **`1,593` reqs (`20.75 req/s`)** | **`+976%` (`10.8×` throughput)** |
+| **Error Rate (`http_req_failed`)** | `0.00%` | **`0.00%`** (`1,810/1,810` checks) | Unchanged |
+| **Overall Latency (`p50` / `p95` / `max`)** | `2,600 ms` / `5,612 ms` / `7,766 ms` | **`6.4 ms` / `1,359.5 ms` / `5,161.8 ms`** | **`-99.8%` p50 / `-75.8%` p95** |
+| **`POST /auth/refresh` `p95` (`p50`)** | `4,763 ms` | **`10.3 ms`** (`p50 = 6.2 ms`) | **`-99.8%` (`465×` faster)** |
+| **`POST /auth/login` `p95` (`p50`)** | `5,805 ms` | **`3,248.2 ms`** (`p50 = 745.7 ms`) | **`-44.0%` (`1.79×` faster)** |
+| **`POST /auth/register` `p95` (12s burst)** | `3,648 ms` (`18` emails) | **`2,248.2 ms`** (`29` emails) | **`-38.4%` p95 / `+61%` signups** |
+| **API `peakRSS` / `peakCPU` / `OOMKilled`** | `255.9 MB` / `106.1%` / `false` | `255.9 MB` / `105.2%` / `false` | Bounded (`0` OOM kills, `0` health fails) |
+
+Key takeaway: Removing Argon2id from opaque refresh/verification/reset tokens eliminated the second `64 MiB` native buffer per login and made session refresh effectively instant (`10.3 ms` p95 under 6 concurrent VUs on 1 vCPU), while moving Argon2id and SMTP/Resend outside `BEGIN...COMMIT` freed `pg.Pool(max=10)` from external mail latency. Remaining login/register tail latency (`~2.2–3.2 s` p95 under 12 concurrent VUs) is now strictly the intentional single-Argon2id password KDF on `1` shared vCPU—protected from DoS by HTTP rate limiting (#39).
