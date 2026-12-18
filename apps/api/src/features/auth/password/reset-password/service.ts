@@ -23,7 +23,7 @@ export class ResetPasswordService {
       SELECT pr.id, pr.token_hash, pr.expires_at, u.id as user_id
       FROM password_resets pr
       JOIN users u ON u.id = pr.user_id
-      WHERE u.email = $1 AND pr.used_at IS NULL
+      WHERE LOWER(u.email) = LOWER($1) AND pr.used_at IS NULL
       ORDER BY pr.created_at DESC
       LIMIT 1
     `;

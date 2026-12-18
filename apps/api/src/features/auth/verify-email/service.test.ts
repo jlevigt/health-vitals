@@ -36,8 +36,10 @@ describe("VerifyEmailService", () => {
       }),
     };
 
+    let lookupSql = "";
     const db = {
-      query: mock(async () => {
+      query: mock(async (sql: string) => {
+        lookupSql = sql;
         events.push("SELECT_VERIFICATION");
         return {
           rows: [
@@ -56,8 +58,9 @@ describe("VerifyEmailService", () => {
     } as unknown as Database;
 
     const service = new VerifyEmailService(db, createLoggerMock());
-    const res = await service.execute({ email: "user@example.com", token });
+    const res = await service.execute({ email: "User@Example.COM", token });
 
+    expect(lookupSql).toContain("WHERE LOWER(u.email) = LOWER($1)");
     expect(res).toEqual({ message: "Email verified successfully" });
     expect(events).toEqual([
       "SELECT_VERIFICATION",

@@ -28,10 +28,11 @@ export class CreateUserService {
   ) {}
 
   async execute(data: CreateUserDTO) {
-    // 1. Pre-check duplicate email before running expensive Argon2id hashing
-    const exists = await this.db.query<{ id: string }>("SELECT id FROM users WHERE email = $1", [
-      data.email,
-    ]);
+    // 1. Pre-check duplicate email before running expensive Argon2id hashing (aligned with users_email_lower_idx)
+    const exists = await this.db.query<{ id: string }>(
+      "SELECT id FROM users WHERE LOWER(email) = LOWER($1)",
+      [data.email],
+    );
 
     if (exists.rows.length > 0) {
       this.logger.error(`Duplicate registration attempt: ${data.email}`);

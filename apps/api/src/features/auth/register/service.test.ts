@@ -54,7 +54,7 @@ describe("CreateUserService", () => {
 
     const db = {
       query: mock(async (sql: string) => {
-        if (sql.includes("SELECT id FROM users")) {
+        if (sql.includes("SELECT id FROM users WHERE LOWER(email) = LOWER($1)")) {
           events.push("PRECHECK_SELECT");
           return { rows: [], rowCount: 0 };
         }

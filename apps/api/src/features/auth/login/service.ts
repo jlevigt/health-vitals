@@ -13,9 +13,9 @@ export class AuthenticateUserService {
   ) {}
 
   async execute({ email, password }: AuthenticateUserDTO) {
-    // 1. Find user by email
+    // 1. Find user by email (aligned with users_email_lower_idx)
     const result = await this.db.query(
-      "SELECT id, email, password_hash, is_active FROM users WHERE email = $1",
+      "SELECT id, email, password_hash, is_active FROM users WHERE LOWER(email) = LOWER($1)",
       [email],
     );
     const user = result.rows[0];

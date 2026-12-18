@@ -23,7 +23,7 @@ export class VerifyEmailService {
       SELECT ev.id, ev.token_hash, ev.expires_at, u.id as user_id, u.is_active
       FROM email_verifications ev
       JOIN users u ON u.id = ev.user_id
-      WHERE u.email = $1
+      WHERE LOWER(u.email) = LOWER($1)
       ORDER BY ev.created_at DESC
       LIMIT 1
     `;

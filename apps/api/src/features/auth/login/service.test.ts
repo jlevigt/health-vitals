@@ -34,9 +34,12 @@ describe("AuthenticateUserService", () => {
     const passwordHash = await argon2.hash("correct-password");
     let insertedTokenHash = "";
 
+    let lookupSql = "";
+
     const db = {
       query: mock(async (sql: string, values?: unknown[]) => {
-        if (sql.includes("FROM users WHERE email")) {
+        if (sql.includes("FROM users WHERE LOWER(email) = LOWER($1)")) {
+          lookupSql = sql;
           return {
             rows: [
               {
@@ -59,10 +62,11 @@ describe("AuthenticateUserService", () => {
 
     const service = new AuthenticateUserService(db, createLoggerMock());
     const result = await service.execute({
-      email: "user@example.com",
+      email: "User@Example.COM",
       password: "correct-password",
     });
 
+    expect(lookupSql).toContain("WHERE LOWER(email) = LOWER($1)");
     expect(result.user).toEqual({ id: "user-1", email: "user@example.com" });
     expect(result.accessToken).toBeTruthy();
 

@@ -13,7 +13,7 @@ export class RequestRecoveryService {
 
   async execute({ email }: PasswordRecoveryRequestDTO): Promise<void> {
     const result = await this.db.query(
-      "SELECT id FROM users WHERE email = $1 AND is_active = true",
+      "SELECT id FROM users WHERE LOWER(email) = LOWER($1) AND is_active = true",
       [email],
     );
 
