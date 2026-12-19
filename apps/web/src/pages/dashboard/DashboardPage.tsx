@@ -1,5 +1,4 @@
 import type { DashboardResponse, TrendSeries } from "@health-vitals/contracts";
-import { type ClassValue, clsx } from "clsx";
 import {
   Activity,
   AlertTriangle,
@@ -12,14 +11,11 @@ import type React from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
-import { twMerge } from "tailwind-merge";
 import { api } from "@/api/client";
 import { ChartFocusModal } from "@/components/ChartFocusModal";
 import { evaluatePointStatus, TrendChart } from "@/components/TrendChart";
-
-function cn(...inputs: ClassValue[]) {
-  return twMerge(clsx(inputs));
-}
+import { Button, buttonVariants } from "@/components/ui";
+import { cn } from "@/utils/cn";
 
 type DashboardCategory = "lipid_panel" | "glucose_metabolism" | "renal_function";
 
@@ -115,9 +111,9 @@ export const DashboardPage: React.FC = () => {
                 aria-selected={isActive}
                 onClick={() => setCategory(catId)}
                 className={cn(
-                  "px-3.5 py-2 rounded-lg text-xs sm:text-sm transition-all cursor-pointer",
+                  "px-3.5 py-2 rounded-lg text-xs sm:text-sm transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30",
                   isActive
-                    ? "bg-white text-primary font-semibold shadow-xs"
+                    ? "bg-surface-elevated text-primary font-semibold shadow-xs"
                     : "text-on-surface-variant font-medium hover:text-on-surface",
                 )}
               >
@@ -131,7 +127,7 @@ export const DashboardPage: React.FC = () => {
       {/* Compact Panel Summary Strip */}
       {!loading && !hasError && data.length > 0 && (
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div className="bg-white rounded-xl border border-outline-variant px-4 py-3 flex items-center justify-between">
+          <div className="bg-surface-elevated rounded-xl border border-outline-variant px-4 py-3 flex items-center justify-between">
             <div className="flex items-center gap-2.5">
               <div className="w-8 h-8 rounded-lg bg-primary-soft border border-primary-container flex items-center justify-center text-primary">
                 <TrendingUp className="w-4 h-4" />
@@ -145,7 +141,7 @@ export const DashboardPage: React.FC = () => {
             </span>
           </div>
 
-          <div className="bg-white rounded-xl border border-outline-variant px-4 py-3 flex items-center justify-between">
+          <div className="bg-surface-elevated rounded-xl border border-outline-variant px-4 py-3 flex items-center justify-between">
             <div className="flex items-center gap-2.5">
               <div className="w-8 h-8 rounded-lg bg-success-container border border-success-border flex items-center justify-center text-success">
                 <CheckCircle2 className="w-4 h-4" />
@@ -159,7 +155,7 @@ export const DashboardPage: React.FC = () => {
             </span>
           </div>
 
-          <div className="bg-white rounded-xl border border-outline-variant px-4 py-3 flex items-center justify-between">
+          <div className="bg-surface-elevated rounded-xl border border-outline-variant px-4 py-3 flex items-center justify-between">
             <div className="flex items-center gap-2.5">
               <div
                 className={cn(
@@ -197,7 +193,7 @@ export const DashboardPage: React.FC = () => {
           {SKELETON_KEYS.map((key) => (
             <div
               key={key}
-              className="h-[270px] bg-white p-5 rounded-2xl border border-outline-variant flex flex-col justify-between"
+              className="h-[270px] bg-surface-elevated p-5 rounded-2xl border border-outline-variant flex flex-col justify-between"
             >
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-3">
@@ -214,7 +210,7 @@ export const DashboardPage: React.FC = () => {
           ))}
         </div>
       ) : hasError ? (
-        <div className="bg-white rounded-2xl border border-outline-variant p-10 text-center flex flex-col items-center justify-center space-y-4">
+        <div className="bg-surface-elevated rounded-2xl border border-outline-variant p-10 text-center flex flex-col items-center justify-center space-y-4">
           <div className="w-12 h-12 rounded-2xl bg-error-container border border-error-border text-error flex items-center justify-center">
             <Activity className="w-6 h-6" />
           </div>
@@ -222,15 +218,10 @@ export const DashboardPage: React.FC = () => {
             <h2 className="font-display text-lg font-bold text-on-surface">{t("error.title")}</h2>
             <p className="text-sm text-on-surface-variant max-w-md">{t("error.message")}</p>
           </div>
-          <button
-            type="button"
-            onClick={() => fetchData(category)}
-            disabled={loading}
-            className="inline-flex items-center gap-2 px-4 py-2.5 bg-primary hover:bg-primary-hover text-on-primary rounded-xl text-sm font-semibold shadow-xs transition-colors disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
-          >
+          <Button onClick={() => fetchData(category)} disabled={loading}>
             <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
             {loading ? t("loading") : t("error.retryCta")}
-          </button>
+          </Button>
         </div>
       ) : data.length > 0 ? (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
@@ -241,7 +232,7 @@ export const DashboardPage: React.FC = () => {
           ))}
         </div>
       ) : (
-        <div className="bg-white rounded-2xl border border-outline-variant p-12 text-center flex flex-col items-center justify-center space-y-4">
+        <div className="bg-surface-elevated rounded-2xl border border-outline-variant p-12 text-center flex flex-col items-center justify-center space-y-4">
           <div className="w-12 h-12 rounded-2xl bg-primary-soft border border-primary-container text-primary flex items-center justify-center">
             <Activity className="w-6 h-6" />
           </div>
@@ -249,10 +240,7 @@ export const DashboardPage: React.FC = () => {
             <h2 className="font-display text-lg font-bold text-on-surface">{t("empty.title")}</h2>
             <p className="text-sm text-on-surface-variant max-w-md">{t("empty.subtitle")}</p>
           </div>
-          <Link
-            to="/files"
-            className="inline-flex items-center gap-2 px-4 py-2.5 bg-primary hover:bg-primary-hover text-on-primary rounded-xl text-sm font-semibold shadow-xs transition-colors"
-          >
+          <Link to="/files" className={buttonVariants()}>
             <FolderUp className="w-4 h-4" />
             {t("empty.uploadCta")}
           </Link>

@@ -1,11 +1,13 @@
-import { AlertCircle, CheckCircle2, Eye, EyeOff, Loader2 } from "lucide-react";
+import { AlertCircle, CheckCircle2, Eye, EyeOff } from "lucide-react";
 import type React from "react";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { api } from "@/api/client";
 import { AuthLayout } from "@/components/brand/AuthLayout";
+import { Button, Input } from "@/components/ui";
 import { useAuth } from "@/context/AuthContext";
+import { extractErrorMessage } from "@/utils/errors";
 
 interface LoginResponse {
   accessToken: string;
@@ -24,24 +26,6 @@ function getLocationMessage(state: unknown): string | null {
     }
   }
   return null;
-}
-
-function extractErrorMessage(err: unknown, fallback: string): string {
-  if (typeof err === "object" && err !== null) {
-    if ("response" in err) {
-      const response = (err as { response?: { data?: { message?: unknown } } }).response;
-      if (typeof response?.data?.message === "string" && response.data.message.trim().length > 0) {
-        return response.data.message;
-      }
-    }
-    if ("message" in err && typeof (err as { message?: unknown }).message === "string") {
-      const message = (err as { message: string }).message;
-      if (message.trim().length > 0) {
-        return message;
-      }
-    }
-  }
-  return fallback;
 }
 
 export const LoginPage: React.FC = () => {
@@ -112,12 +96,12 @@ export const LoginPage: React.FC = () => {
             <label htmlFor={emailId} className="block text-sm font-medium text-on-surface">
               {t("login.emailLabel")}
             </label>
-            <input
+            <Input
               id={emailId}
               type="email"
               required
               autoComplete="email"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-outline bg-white text-sm text-on-surface placeholder:text-on-surface-variant/60 focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none transition-all"
+              error={Boolean(error)}
               placeholder={t("login.emailPlaceholder")}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -128,42 +112,36 @@ export const LoginPage: React.FC = () => {
             <label htmlFor={passwordId} className="block text-sm font-medium text-on-surface">
               {t("login.passwordLabel")}
             </label>
-            <div className="relative">
-              <input
-                id={passwordId}
-                type={showPassword ? "text" : "password"}
-                required
-                autoComplete="current-password"
-                className="w-full pl-3.5 pr-11 py-2.5 rounded-xl border border-outline bg-white text-sm text-on-surface placeholder:text-on-surface-variant/60 focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none transition-all"
-                placeholder={t("login.passwordPlaceholder")}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword((prev) => !prev)}
-                aria-label={showPassword ? t("login.hidePassword") : t("login.showPassword")}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-variant transition-colors cursor-pointer"
-              >
-                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-              </button>
-            </div>
+            <Input
+              id={passwordId}
+              type={showPassword ? "text" : "password"}
+              required
+              autoComplete="current-password"
+              error={Boolean(error)}
+              placeholder={t("login.passwordPlaceholder")}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              endAdornment={
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? t("login.hidePassword") : t("login.showPassword")}
+                  className="p-1.5"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </Button>
+              }
+            />
           </div>
 
-          <button
+          <Button
             type="submit"
-            disabled={loading}
-            className="w-full inline-flex items-center justify-center gap-2 bg-primary hover:bg-primary-hover text-on-primary py-2.5 px-4 rounded-xl text-sm font-semibold shadow-xs transition-all active:scale-[0.99] disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
+            loading={loading}
+            className="w-full active:scale-[0.99] transition-all"
           >
-            {loading ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin" />
-                {t("login.loading")}
-              </>
-            ) : (
-              t("login.submit")
-            )}
-          </button>
+            {loading ? t("login.loading") : t("login.submit")}
+          </Button>
         </form>
 
         <div className="pt-2 border-t border-outline-variant text-center">
@@ -171,7 +149,7 @@ export const LoginPage: React.FC = () => {
             {t("login.noAccount")}{" "}
             <Link
               to="/register"
-              className="text-primary font-semibold hover:text-primary-hover hover:underline transition-colors"
+              className="text-primary font-semibold hover:text-primary-hover hover:underline transition-colors rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
             >
               {t("login.registerLink")}
             </Link>

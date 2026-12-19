@@ -13,6 +13,12 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { Badge, type BadgeTone } from "@/components/ui";
+import { CHART_COLORS, getStatusChartColor } from "@/theme/chartColors";
+import {
+  formatNumericValue,
+  formatReferenceRange as formatSharedReferenceRange,
+} from "@/utils/formatters";
 
 export type BiomarkerStatus = "normal" | "high" | "low" | "neutral";
 
@@ -65,9 +71,7 @@ export function formatFallbackBiomarkerName(canonicalName: string): string {
     .join(" ");
 }
 
-export function formatNumericValue(value: number): string {
-  return Number.isInteger(value) ? String(value) : Number(value.toFixed(2)).toString();
-}
+export { formatNumericValue };
 
 function parseUtcDate(dateStr: string): Date | null {
   const parts = dateStr.split("-");
@@ -113,17 +117,11 @@ export function formatReferenceRange(
   refHigh: number | null,
   unit: string,
 ): string | null {
-  const suffix = unit ? ` ${unit}` : "";
-  if (refLow !== null && refHigh !== null) {
-    return `Ref: ${formatNumericValue(refLow)} – ${formatNumericValue(refHigh)}${suffix}`;
-  }
-  if (refLow !== null) {
-    return `Ref: ≥ ${formatNumericValue(refLow)}${suffix}`;
-  }
-  if (refHigh !== null) {
-    return `Ref: ≤ ${formatNumericValue(refHigh)}${suffix}`;
-  }
-  return null;
+  return formatSharedReferenceRange(refLow, refHigh, {
+    prefix: "Ref: ",
+    unit,
+    emptyFallback: null,
+  });
 }
 
 export function computeYDomain(
@@ -158,32 +156,13 @@ export function computeYDomain(
   ];
 }
 
-function getStatusColor(status: BiomarkerStatus): string {
-  if (status === "normal") {
-    return "#059669";
-  }
-  if (status === "high" || status === "low") {
-    return "#E11D48";
-  }
-  return "#64748B";
-}
-
-export function getStatusStyle(status: BiomarkerStatus): {
-  badgeClass: string;
-  dotClass: string;
-} | null {
+export function getStatusTone(status: BiomarkerStatus): BadgeTone | null {
   switch (status) {
     case "normal":
-      return {
-        badgeClass: "bg-success-container text-on-success-container border-success-border",
-        dotClass: "bg-success",
-      };
+      return "success";
     case "high":
     case "low":
-      return {
-        badgeClass: "bg-error-container text-on-error-container border-error-border",
-        dotClass: "bg-error",
-      };
+      return "error";
     default:
       return null;
   }
@@ -201,9 +180,18 @@ export const CustomDot: React.FC<DotProps> = ({ cx, cy, payload, radius = 4 }) =
     return null;
   }
   const status = evaluatePointStatus(payload.value, payload.reference_low, payload.reference_high);
-  const color = getStatusColor(status);
+  const color = getStatusChartColor(status);
 
-  return <circle cx={cx} cy={cy} r={radius} fill={color} stroke="#FFFFFF" strokeWidth={1.5} />;
+  return (
+    <circle
+      cx={cx}
+      cy={cy}
+      r={radius}
+      fill={color}
+      stroke={CHART_COLORS.dotStroke}
+      strokeWidth={1.5}
+    />
+  );
 };
 
 export const ActiveDot: React.FC<DotProps> = ({ cx, cy, payload, radius = 6 }) => {
@@ -211,9 +199,18 @@ export const ActiveDot: React.FC<DotProps> = ({ cx, cy, payload, radius = 6 }) =
     return null;
   }
   const status = evaluatePointStatus(payload.value, payload.reference_low, payload.reference_high);
-  const color = getStatusColor(status);
+  const color = getStatusChartColor(status);
 
-  return <circle cx={cx} cy={cy} r={radius} fill={color} stroke="#FFFFFF" strokeWidth={2} />;
+  return (
+    <circle
+      cx={cx}
+      cy={cy}
+      r={radius}
+      fill={color}
+      stroke={CHART_COLORS.dotStroke}
+      strokeWidth={2}
+    />
+  );
 };
 
 interface CustomTooltipProps {
@@ -237,22 +234,19 @@ export const CustomTooltip: React.FC<CustomTooltipProps> = ({
   }
 
   const status = evaluatePointStatus(point.value, point.reference_low, point.reference_high);
-  const statusStyle = getStatusStyle(status);
+  const statusTone = getStatusTone(status);
   const refText = formatReferenceRange(point.reference_low, point.reference_high, unit);
 
   return (
-    <div className="rounded-xl bg-white border border-outline-variant shadow-lg shadow-slate-900/10 px-3 py-2.5 text-xs min-w-[160px]">
+    <div className="rounded-xl bg-surface-elevated border border-outline-variant shadow-lg shadow-on-surface/10 px-3 py-2.5 text-xs min-w-[160px]">
       <div className="flex items-center justify-between gap-2 mb-1.5">
         <span className="font-medium text-on-surface-variant tabular-nums">
           {formatFullDate(point.date, locale)}
         </span>
-        {statusStyle && (
-          <span
-            className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold border ${statusStyle.badgeClass}`}
-          >
-            <span className={`w-1.5 h-1.5 rounded-full ${statusStyle.dotClass}`} />
+        {statusTone && (
+          <Badge tone={statusTone} dot className="px-1.5 text-2xs gap-1">
             {statusLabels[status]}
-          </span>
+          </Badge>
         )}
       </div>
 
@@ -260,11 +254,11 @@ export const CustomTooltip: React.FC<CustomTooltipProps> = ({
         <span className="text-base font-bold text-on-surface tabular-nums">
           {formatNumericValue(point.value)}
         </span>
-        {unit && <span className="text-[11px] font-medium text-on-surface-variant">{unit}</span>}
+        {unit && <span className="text-caption font-medium text-on-surface-variant">{unit}</span>}
       </div>
 
       {refText && (
-        <p className="mt-1 pt-1 border-t border-outline-variant/70 text-[11px] text-on-surface-variant tabular-nums">
+        <p className="mt-1 pt-1 border-t border-outline-variant/70 text-caption text-on-surface-variant tabular-nums">
           {refText}
         </p>
       )}
@@ -294,7 +288,7 @@ export const TrendChart: React.FC<TrendChartProps> = ({ series, onExpand }) => {
   const latestStatus = latestPoint
     ? evaluatePointStatus(latestPoint.value, refLow, refHigh)
     : "neutral";
-  const statusStyle = getStatusStyle(latestStatus);
+  const statusTone = getStatusTone(latestStatus);
   const statusLabels: Record<BiomarkerStatus, string> = {
     normal: t("chart.status.normal"),
     high: t("chart.status.high"),
@@ -305,7 +299,7 @@ export const TrendChart: React.FC<TrendChartProps> = ({ series, onExpand }) => {
   const yDomain = computeYDomain(points, refLow, refHigh);
 
   return (
-    <div className="group bg-white p-4 sm:p-5 rounded-2xl border border-outline-variant shadow-[0_1px_3px_rgba(15,23,42,0.04)] hover:border-primary/40 hover:shadow-[0_4px_12px_rgba(15,23,42,0.06)] transition-all flex flex-col h-full overflow-hidden">
+    <div className="group bg-surface-elevated p-4 sm:p-5 rounded-2xl border border-outline-variant shadow-card hover:border-primary/40 hover:shadow-card-hover transition-all flex flex-col h-full overflow-hidden">
       {/* Header: Name + Status Pill + Expand Button */}
       <div className="flex items-start justify-between gap-2">
         {onExpand ? (
@@ -313,7 +307,7 @@ export const TrendChart: React.FC<TrendChartProps> = ({ series, onExpand }) => {
             type="button"
             onClick={onExpand}
             title={t("chart.expand")}
-            className="font-display text-sm font-semibold text-on-surface hover:text-primary truncate text-left transition-colors cursor-pointer"
+            className="font-display text-sm font-semibold text-on-surface hover:text-primary truncate text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 rounded-sm"
           >
             {displayName}
           </button>
@@ -326,13 +320,10 @@ export const TrendChart: React.FC<TrendChartProps> = ({ series, onExpand }) => {
           </h3>
         )}
         <div className="flex items-center gap-1.5 shrink-0">
-          {statusStyle && (
-            <span
-              className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${statusStyle.badgeClass}`}
-            >
-              <span className={`w-1.5 h-1.5 rounded-full ${statusStyle.dotClass}`} />
+          {statusTone && (
+            <Badge tone={statusTone} dot>
               {statusLabels[latestStatus]}
-            </span>
+            </Badge>
           )}
           {onExpand && (
             <button
@@ -340,7 +331,7 @@ export const TrendChart: React.FC<TrendChartProps> = ({ series, onExpand }) => {
               onClick={onExpand}
               aria-label={`${t("chart.expand")}: ${displayName}`}
               title={t("chart.expand")}
-              className="p-1 rounded-lg text-on-surface-variant hover:text-primary hover:bg-primary-soft transition-colors cursor-pointer"
+              className="p-1 rounded-lg text-on-surface-variant hover:text-primary hover:bg-primary-soft transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
             >
               <Maximize2 className="w-3.5 h-3.5" />
             </button>
@@ -358,11 +349,11 @@ export const TrendChart: React.FC<TrendChartProps> = ({ series, onExpand }) => {
         </div>
 
         {refRangeText ? (
-          <span className="text-[11px] font-medium text-on-surface-variant tabular-nums">
+          <span className="text-caption font-medium text-on-surface-variant tabular-nums">
             {refRangeText}
           </span>
         ) : (
-          <span className="text-[11px] font-medium text-on-surface-variant/75">
+          <span className="text-caption font-medium text-on-surface-variant/75">
             {t("chart.noReference")}
           </span>
         )}
@@ -372,12 +363,12 @@ export const TrendChart: React.FC<TrendChartProps> = ({ series, onExpand }) => {
       <div className="flex-1 w-full min-h-[140px]">
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={points} margin={{ top: 8, right: 12, left: 0, bottom: 2 }}>
-            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
+            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={CHART_COLORS.grid} />
             <XAxis
               dataKey="date"
               axisLine={false}
               tickLine={false}
-              tick={{ fill: "#64748B", fontSize: 10 }}
+              tick={{ fill: CHART_COLORS.tick, fontSize: 10 }}
               tickFormatter={(value: string) => formatAxisDate(value, locale)}
               dy={6}
               minTickGap={16}
@@ -386,19 +377,19 @@ export const TrendChart: React.FC<TrendChartProps> = ({ series, onExpand }) => {
               axisLine={false}
               tickLine={false}
               width={40}
-              tick={{ fill: "#64748B", fontSize: 10 }}
+              tick={{ fill: CHART_COLORS.tick, fontSize: 10 }}
               domain={yDomain}
               tickCount={4}
             />
             <Tooltip
               content={<CustomTooltip unit={unit} locale={locale} statusLabels={statusLabels} />}
-              cursor={{ stroke: "#CBD5E1", strokeWidth: 1, strokeDasharray: "3 3" }}
+              cursor={{ stroke: CHART_COLORS.axis, strokeWidth: 1, strokeDasharray: "3 3" }}
             />
             {refLow !== null && refHigh !== null && (
               <ReferenceArea
                 y1={refLow}
                 y2={refHigh}
-                fill="#059669"
+                fill={CHART_COLORS.referenceFill}
                 fillOpacity={0.07}
                 stroke="none"
               />
@@ -406,7 +397,7 @@ export const TrendChart: React.FC<TrendChartProps> = ({ series, onExpand }) => {
             {refLow !== null && (
               <ReferenceLine
                 y={refLow}
-                stroke="#059669"
+                stroke={CHART_COLORS.referenceStroke}
                 strokeOpacity={0.35}
                 strokeDasharray="3 3"
               />
@@ -414,7 +405,7 @@ export const TrendChart: React.FC<TrendChartProps> = ({ series, onExpand }) => {
             {refHigh !== null && (
               <ReferenceLine
                 y={refHigh}
-                stroke="#059669"
+                stroke={CHART_COLORS.referenceStroke}
                 strokeOpacity={0.35}
                 strokeDasharray="3 3"
               />
@@ -422,7 +413,7 @@ export const TrendChart: React.FC<TrendChartProps> = ({ series, onExpand }) => {
             <Line
               type="monotone"
               dataKey="value"
-              stroke="#0F766E"
+              stroke={CHART_COLORS.line}
               strokeWidth={2}
               dot={<CustomDot />}
               activeDot={<ActiveDot />}

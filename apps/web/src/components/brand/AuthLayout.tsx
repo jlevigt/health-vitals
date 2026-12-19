@@ -3,6 +3,7 @@ import type React from "react";
 import { useTranslation } from "react-i18next";
 import { BrandLogo } from "@/components/brand/BrandLogo";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { SHOWCASE_COLORS } from "@/theme/chartColors";
 
 export interface AuthLayoutProps {
   children: React.ReactNode;
@@ -21,20 +22,20 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({ children, headerSlot }) 
   return (
     <div className="min-h-dvh lg:h-dvh lg:overflow-hidden bg-surface lg:grid lg:grid-cols-12">
       {/* Analytical Brand Showcase Panel (Desktop) */}
-      <aside className="hidden lg:flex lg:col-span-5 relative flex-col justify-between bg-[#0F172A] text-white px-8 py-7 xl:px-10 xl:py-8 overflow-hidden">
+      <aside className="hidden lg:flex lg:col-span-5 relative flex-col justify-between bg-surface-showcase text-on-primary px-8 py-7 xl:px-10 xl:py-8 overflow-hidden">
         {/* Ambient Clinical Teal Radial Glow */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute -top-24 -left-24 w-[400px] h-[400px] rounded-full opacity-35 blur-3xl"
           style={{
-            background: "radial-gradient(circle, #0F766E 0%, rgba(15, 118, 110, 0) 70%)",
+            background: `radial-gradient(circle, ${SHOWCASE_COLORS.glowPrimary} 0%, transparent 70%)`,
           }}
         />
         <div
           aria-hidden="true"
           className="pointer-events-none absolute -bottom-32 -right-24 w-[380px] h-[380px] rounded-full opacity-25 blur-3xl"
           style={{
-            background: "radial-gradient(circle, #14B8A6 0%, rgba(15, 23, 42, 0) 70%)",
+            background: `radial-gradient(circle, ${SHOWCASE_COLORS.glowAccent} 0%, transparent 70%)`,
           }}
         />
         {/* Subtle Architectural Grid */}
@@ -42,8 +43,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({ children, headerSlot }) 
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 opacity-[0.07]"
           style={{
-            backgroundImage:
-              "linear-gradient(to right, #94A3B8 1px, transparent 1px), linear-gradient(to bottom, #94A3B8 1px, transparent 1px)",
+            backgroundImage: `linear-gradient(to right, ${SHOWCASE_COLORS.grid} 1px, transparent 1px), linear-gradient(to bottom, ${SHOWCASE_COLORS.grid} 1px, transparent 1px)`,
             backgroundSize: "36px 36px",
           }}
         />
@@ -56,7 +56,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({ children, headerSlot }) 
         {/* Center Narrative & Mini Biomarker Card */}
         <div className="relative z-10 space-y-5 xl:space-y-6 my-4">
           <div className="space-y-2">
-            <h2 className="font-display text-2xl xl:text-[28px] font-bold leading-snug tracking-tight text-white">
+            <h2 className="font-display text-2xl xl:text-showcase font-bold leading-snug tracking-tight text-on-primary">
               {t("auth:showcase.headline")}
             </h2>
             <p className="text-xs xl:text-sm text-slate-300 leading-relaxed max-w-md">
@@ -86,19 +86,19 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({ children, headerSlot }) 
           <div className="rounded-2xl bg-white/[0.04] backdrop-blur-md border border-white/10 p-4 shadow-xl shadow-slate-950/30">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <p className="text-[10px] font-medium uppercase tracking-wider text-slate-400">
+                <p className="text-2xs font-medium uppercase tracking-wider text-slate-400">
                   {t("auth:showcase.preview.title")}
                 </p>
                 <div className="flex items-baseline gap-2 mt-0.5">
-                  <span className="font-display text-xs xl:text-sm font-semibold text-white">
+                  <span className="font-display text-xs xl:text-sm font-semibold text-on-primary">
                     {t("auth:showcase.preview.biomarkerSample")}
                   </span>
-                  <span className="text-xl font-bold text-white tabular-nums">
+                  <span className="text-xl font-bold text-on-primary tabular-nums">
                     {t("auth:showcase.preview.valueSample")}
                   </span>
                 </div>
               </div>
-              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-400/30">
+              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-2xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-400/30">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
                 {t("auth:showcase.preview.statusInRange")}
               </span>
@@ -118,7 +118,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({ children, headerSlot }) 
                   width="280"
                   height="30"
                   rx="4"
-                  fill="#10B981"
+                  fill={SHOWCASE_COLORS.inRange}
                   fillOpacity="0.1"
                 />
                 <line
@@ -126,7 +126,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({ children, headerSlot }) 
                   y1="12"
                   x2="280"
                   y2="12"
-                  stroke="#34D399"
+                  stroke={SHOWCASE_COLORS.inRangeLine}
                   strokeOpacity="0.35"
                   strokeDasharray="3 3"
                 />
@@ -135,26 +135,61 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({ children, headerSlot }) 
                   y1="42"
                   x2="280"
                   y2="42"
-                  stroke="#34D399"
+                  stroke={SHOWCASE_COLORS.inRangeLine}
                   strokeOpacity="0.35"
                   strokeDasharray="3 3"
                 />
                 <path
                   d="M12 18 L76 9 L140 22 L204 27 L268 30"
-                  stroke="#2DD4BF"
+                  stroke={SHOWCASE_COLORS.line}
                   strokeWidth="2.2"
                   strokeLinecap="round"
                   strokeLinejoin="round"
                 />
-                <circle cx="12" cy="18" r="3" fill="#10B981" stroke="#0F172A" strokeWidth="1.5" />
-                <circle cx="76" cy="9" r="3" fill="#FB7185" stroke="#0F172A" strokeWidth="1.5" />
-                <circle cx="140" cy="22" r="3" fill="#10B981" stroke="#0F172A" strokeWidth="1.5" />
-                <circle cx="204" cy="27" r="3" fill="#10B981" stroke="#0F172A" strokeWidth="1.5" />
-                <circle cx="268" cy="30" r="4" fill="#10B981" stroke="#FFFFFF" strokeWidth="1.5" />
+                <circle
+                  cx="12"
+                  cy="18"
+                  r="3"
+                  fill={SHOWCASE_COLORS.inRange}
+                  stroke={SHOWCASE_COLORS.surface}
+                  strokeWidth="1.5"
+                />
+                <circle
+                  cx="76"
+                  cy="9"
+                  r="3"
+                  fill={SHOWCASE_COLORS.outOfRange}
+                  stroke={SHOWCASE_COLORS.surface}
+                  strokeWidth="1.5"
+                />
+                <circle
+                  cx="140"
+                  cy="22"
+                  r="3"
+                  fill={SHOWCASE_COLORS.inRange}
+                  stroke={SHOWCASE_COLORS.surface}
+                  strokeWidth="1.5"
+                />
+                <circle
+                  cx="204"
+                  cy="27"
+                  r="3"
+                  fill={SHOWCASE_COLORS.inRange}
+                  stroke={SHOWCASE_COLORS.surface}
+                  strokeWidth="1.5"
+                />
+                <circle
+                  cx="268"
+                  cy="30"
+                  r="4"
+                  fill={SHOWCASE_COLORS.inRange}
+                  stroke={SHOWCASE_COLORS.dotStrokeLight}
+                  strokeWidth="1.5"
+                />
               </svg>
             </div>
 
-            <div className="mt-1.5 flex items-center justify-between text-[10px] text-slate-400 tabular-nums">
+            <div className="mt-1.5 flex items-center justify-between text-2xs text-slate-400 tabular-nums">
               <span>{t("auth:showcase.preview.referenceLabel")}</span>
               <span>{t("auth:showcase.preview.updatedLabel")}</span>
             </div>
@@ -180,7 +215,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({ children, headerSlot }) 
 
         {/* Centered Form Card */}
         <div className="flex-1 flex items-center justify-center px-4 py-4 sm:px-8">
-          <div className="w-full max-w-[430px] bg-white rounded-2xl border border-outline-variant shadow-[0_10px_35px_-12px_rgba(15,23,42,0.08)] p-6 sm:p-8">
+          <div className="w-full max-w-[430px] bg-surface-elevated rounded-2xl border border-outline-variant shadow-auth-card p-6 sm:p-8">
             {children}
           </div>
         </div>

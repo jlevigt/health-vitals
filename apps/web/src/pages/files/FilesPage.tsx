@@ -3,7 +3,6 @@ import {
   CheckCircle2,
   Clock,
   FileText,
-  Loader2,
   RefreshCw,
   Trash2,
   Upload,
@@ -15,6 +14,8 @@ import { api } from "@/api/client";
 import { filesApi } from "@/api/files";
 import { SortButton } from "@/components/SortButton";
 import { UploadModal } from "@/components/UploadModal";
+import { Badge, Button, Modal } from "@/components/ui";
+import { getErrorStatus } from "@/utils/errors";
 import { type FileSortField, type SortDirection, sortFiles } from "@/utils/tableSort";
 
 interface FileItem {
@@ -31,16 +32,6 @@ interface FileItem {
 }
 
 const SKELETON_ROWS = ["file-sk-1", "file-sk-2", "file-sk-3", "file-sk-4", "file-sk-5"] as const;
-
-function getErrorStatus(err: unknown): number | null {
-  if (typeof err === "object" && err !== null && "response" in err) {
-    const status = (err as { response?: { status?: unknown } }).response?.status;
-    if (typeof status === "number") {
-      return status;
-    }
-  }
-  return null;
-}
 
 function formatUploadedAt(isoDate: string, locale: string): string {
   const date = new Date(isoDate);
@@ -63,33 +54,41 @@ const StatusBadge: React.FC<{ status: FileItem["status"] }> = ({ status }) => {
   switch (status) {
     case "SUCCEEDED":
       return (
-        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-success-container text-on-success-container border border-success-border text-xs font-semibold w-fit">
-          <CheckCircle2 className="w-3.5 h-3.5 text-success shrink-0" />
+        <Badge
+          tone="success"
+          size="md"
+          icon={<CheckCircle2 className="w-3.5 h-3.5 text-success shrink-0" />}
+        >
           {t("status.completed")}
-        </span>
+        </Badge>
       );
     case "PROCESSING":
     case "QUEUED":
       return (
-        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-warning-container text-on-warning-container border border-warning-border text-xs font-semibold w-fit">
-          <Clock className="w-3.5 h-3.5 text-warning animate-pulse shrink-0" />
+        <Badge
+          tone="warning"
+          size="md"
+          icon={<Clock className="w-3.5 h-3.5 text-warning animate-pulse shrink-0" />}
+        >
           {t("status.processing")}
-        </span>
+        </Badge>
       );
     case "FAILED_RETRYABLE":
     case "FAILED_TERMINAL":
       return (
-        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-error-container text-on-error-container border border-error-border text-xs font-semibold w-fit">
-          <AlertCircle className="w-3.5 h-3.5 text-error shrink-0" />
+        <Badge
+          tone="error"
+          size="md"
+          icon={<AlertCircle className="w-3.5 h-3.5 text-error shrink-0" />}
+        >
           {t("status.failed")}
-        </span>
+        </Badge>
       );
     default:
       return (
-        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-variant text-on-surface-variant border border-outline-variant text-xs font-semibold w-fit">
-          <Clock className="w-3.5 h-3.5 shrink-0" />
+        <Badge tone="neutral" size="md" icon={<Clock className="w-3.5 h-3.5 shrink-0" />}>
           {t("status.pending")}
-        </span>
+        </Badge>
       );
   }
 };
@@ -111,97 +110,60 @@ const DeleteFileModal: React.FC<DeleteFileModalProps> = ({
 }) => {
   const { t } = useTranslation(["files", "common"]);
 
-  useEffect(() => {
-    if (!file || deleting) {
-      return;
-    }
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        onCancel();
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [file, deleting, onCancel]);
-
   if (!file) {
     return null;
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="delete-file-title"
+    <Modal
+      isOpen
+      onClose={onCancel}
+      titleId="delete-file-title"
+      closeLabel={t("common:actions.cancel")}
+      size="md"
+      closeDisabled={deleting}
+      className="p-6 space-y-4"
     >
-      <button
-        type="button"
-        aria-label={t("common:actions.cancel")}
-        onClick={() => {
-          if (!deleting) {
-            onCancel();
-          }
-        }}
-        className="fixed inset-0 w-full h-full cursor-default"
-        tabIndex={-1}
-      />
-
-      <div className="relative z-10 w-full max-w-md bg-white rounded-2xl border border-outline-variant shadow-2xl p-6 space-y-4">
-        <div className="flex items-start gap-3.5">
-          <div className="w-10 h-10 rounded-xl bg-error-container border border-error-border text-error flex items-center justify-center shrink-0">
-            <Trash2 className="w-5 h-5" />
-          </div>
-          <div className="space-y-1 min-w-0">
-            <h2 id="delete-file-title" className="font-display text-base font-bold text-on-surface">
-              {t("files:delete.confirmTitle")}
-            </h2>
-            <p className="text-sm text-on-surface-variant break-words">
-              {t("files:delete.confirmDescription", { filename: file.filename })}
-            </p>
-          </div>
+      <div className="flex items-start gap-3.5">
+        <div className="w-10 h-10 rounded-xl bg-error-container border border-error-border text-error flex items-center justify-center shrink-0">
+          <Trash2 className="w-5 h-5" />
         </div>
-
-        {error && (
-          <div
-            role="alert"
-            className="flex items-center gap-2 rounded-xl bg-error-container border border-error-border px-3.5 py-2.5 text-xs font-medium text-on-error-container"
-          >
-            <AlertCircle className="w-4 h-4 text-error shrink-0" />
-            <span>{error}</span>
-          </div>
-        )}
-
-        <div className="flex items-center justify-end gap-2.5 pt-2">
-          <button
-            type="button"
-            onClick={onCancel}
-            disabled={deleting}
-            className="px-4 py-2 rounded-xl text-sm font-medium text-on-surface bg-white border border-outline-variant hover:bg-surface-variant transition-colors disabled:opacity-50 cursor-pointer"
-          >
-            {t("common:actions.cancel")}
-          </button>
-          <button
-            type="button"
-            onClick={onConfirm}
-            disabled={deleting}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold bg-error hover:bg-rose-700 text-white shadow-xs transition-colors disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
-          >
-            {deleting ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin" />
-                {t("files:delete.deleting")}
-              </>
-            ) : (
-              <>
-                <Trash2 className="w-4 h-4" />
-                {t("files:delete.confirmAction")}
-              </>
-            )}
-          </button>
+        <div className="space-y-1 min-w-0">
+          <h2 id="delete-file-title" className="font-display text-base font-bold text-on-surface">
+            {t("files:delete.confirmTitle")}
+          </h2>
+          <p className="text-sm text-on-surface-variant break-words">
+            {t("files:delete.confirmDescription", { filename: file.filename })}
+          </p>
         </div>
       </div>
-    </div>
+
+      {error && (
+        <div
+          role="alert"
+          className="flex items-center gap-2 rounded-xl bg-error-container border border-error-border px-3.5 py-2.5 text-xs font-medium text-on-error-container"
+        >
+          <AlertCircle className="w-4 h-4 text-error shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      <div className="flex items-center justify-end gap-2.5 pt-2">
+        <Button variant="secondary" onClick={onCancel} disabled={deleting} className="py-2">
+          {t("common:actions.cancel")}
+        </Button>
+        <Button variant="danger" onClick={onConfirm} loading={deleting} className="py-2">
+          {deleting ? (
+            t("files:delete.deleting")
+          ) : (
+            <>
+              <Trash2 className="w-4 h-4" />
+              {t("files:delete.confirmAction")}
+            </>
+          )}
+        </Button>
+      </div>
+    </Modal>
   );
 };
 
@@ -293,31 +255,27 @@ export const FilesPage: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2.5 self-start sm:self-auto">
-          <button
-            type="button"
+          <Button
+            variant="secondary"
             onClick={() => fetchFiles(true)}
             disabled={loading || refreshing}
-            className="inline-flex items-center gap-2 px-3.5 py-2.5 bg-white hover:bg-surface-variant text-on-surface border border-outline-variant rounded-xl text-sm font-medium transition-colors disabled:opacity-50 cursor-pointer"
+            className="px-3.5"
           >
             <RefreshCw className={`w-4 h-4 ${refreshing ? "animate-spin text-primary" : ""}`} />
             {t("files:refreshButton")}
-          </button>
+          </Button>
 
-          <button
-            type="button"
-            onClick={() => setIsUploadModalOpen(true)}
-            className="inline-flex items-center gap-2 px-4 py-2.5 bg-primary hover:bg-primary-hover text-on-primary rounded-xl text-sm font-semibold shadow-xs transition-colors cursor-pointer"
-          >
+          <Button onClick={() => setIsUploadModalOpen(true)}>
             <Upload className="w-4 h-4" />
             {t("files:uploadButton")}
-          </button>
+          </Button>
         </div>
       </div>
 
       {/* Mobile Sort Controls */}
       {!loading && !hasError && files.length > 1 && (
         <div className="flex sm:hidden items-center gap-2">
-          <div className="inline-flex items-center gap-1 p-1 bg-white border border-outline-variant rounded-xl">
+          <div className="inline-flex items-center gap-1 p-1 bg-surface-elevated border border-outline-variant rounded-xl">
             <SortButton
               label={t("files:table.filename")}
               active={sortField === "filename"}
@@ -337,9 +295,9 @@ export const FilesPage: React.FC = () => {
       )}
 
       {/* Files Table Card */}
-      <div className="bg-white rounded-2xl border border-outline-variant shadow-[0_1px_3px_rgba(15,23,42,0.04)] overflow-hidden">
+      <div className="bg-surface-elevated rounded-2xl border border-outline-variant shadow-card overflow-hidden">
         {/* Desktop Column Headers */}
-        <div className="hidden sm:grid sm:grid-cols-[minmax(0,1fr)_200px_132px_52px] gap-4 px-6 py-3 border-b border-outline-variant bg-surface text-[11px] font-semibold text-on-surface-variant uppercase tracking-wider items-center">
+        <div className="hidden sm:grid sm:grid-cols-[minmax(0,1fr)_200px_132px_52px] gap-4 px-6 py-3 border-b border-outline-variant bg-surface text-caption font-semibold text-on-surface-variant uppercase tracking-wider items-center">
           <div>
             <SortButton
               label={t("files:table.filename")}
@@ -397,15 +355,10 @@ export const FilesPage: React.FC = () => {
               </h2>
               <p className="text-sm text-on-surface-variant">{t("files:error.message")}</p>
             </div>
-            <button
-              type="button"
-              onClick={() => fetchFiles(true)}
-              disabled={refreshing}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-primary hover:bg-primary-hover text-on-primary rounded-xl text-sm font-semibold transition-colors disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
-            >
+            <Button onClick={() => fetchFiles(true)} disabled={refreshing} className="py-2">
               <RefreshCw className={`w-4 h-4 ${refreshing ? "animate-spin" : ""}`} />
               {refreshing ? t("common:status.loading") : t("files:error.retryCta")}
-            </button>
+            </Button>
           </div>
         ) : files.length === 0 ? (
           <div className="p-12 text-center flex flex-col items-center space-y-4">
@@ -420,14 +373,10 @@ export const FilesPage: React.FC = () => {
                 {t("files:empty.subtitle")}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => setIsUploadModalOpen(true)}
-              className="inline-flex items-center gap-2 px-4 py-2.5 bg-primary hover:bg-primary-hover text-on-primary rounded-xl text-sm font-semibold shadow-xs transition-colors cursor-pointer"
-            >
+            <Button onClick={() => setIsUploadModalOpen(true)}>
               <Upload className="w-4 h-4" />
               {t("files:empty.uploadCta")}
-            </button>
+            </Button>
           </div>
         ) : (
           <div
@@ -461,18 +410,19 @@ export const FilesPage: React.FC = () => {
                       <StatusBadge status={file.status} />
                     </div>
                     <div className="sm:flex sm:justify-end">
-                      <button
-                        type="button"
+                      <Button
+                        variant="ghost"
+                        size="icon"
                         onClick={() => {
                           setDeleteError(null);
                           setFileToDelete(file);
                         }}
                         aria-label={`${t("files:delete.button")}: ${file.filename}`}
                         title={t("files:delete.button")}
-                        className="p-2 rounded-lg text-on-surface-variant hover:text-error hover:bg-error-container/70 transition-colors cursor-pointer"
+                        className="hover:text-error hover:bg-error-container/70"
                       >
                         <Trash2 className="w-4 h-4" />
-                      </button>
+                      </Button>
                     </div>
                   </div>
                 </div>

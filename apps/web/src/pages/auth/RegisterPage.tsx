@@ -5,7 +5,6 @@ import {
   Circle,
   Eye,
   EyeOff,
-  Loader2,
   MailCheck,
 } from "lucide-react";
 import type React from "react";
@@ -14,24 +13,8 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { api } from "@/api/client";
 import { AuthLayout } from "@/components/brand/AuthLayout";
-
-function extractErrorMessage(err: unknown, fallback: string): string {
-  if (typeof err === "object" && err !== null) {
-    if ("response" in err) {
-      const response = (err as { response?: { data?: { message?: unknown } } }).response;
-      if (typeof response?.data?.message === "string" && response.data.message.trim().length > 0) {
-        return response.data.message;
-      }
-    }
-    if ("message" in err && typeof (err as { message?: unknown }).message === "string") {
-      const message = (err as { message: string }).message;
-      if (message.trim().length > 0) {
-        return message;
-      }
-    }
-  }
-  return fallback;
-}
+import { Button, buttonVariants, Input } from "@/components/ui";
+import { extractErrorMessage } from "@/utils/errors";
 
 export const RegisterPage: React.FC = () => {
   const { t } = useTranslation("auth");
@@ -85,25 +68,23 @@ export const RegisterPage: React.FC = () => {
           </div>
 
           <div className="space-y-3 pt-1">
-            <Link
-              to="/login"
-              className="w-full inline-flex items-center justify-center gap-2 bg-primary hover:bg-primary-hover text-on-primary py-2.5 px-4 rounded-xl text-sm font-semibold shadow-xs transition-all"
-            >
+            <Link to="/login" className={buttonVariants({ className: "w-full" })}>
               {t("register.checkInbox.backToSignIn")}
               <ArrowRight className="w-4 h-4" />
             </Link>
 
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="sm"
               onClick={() => {
                 setRegisteredEmail(null);
                 setPassword("");
                 setError("");
               }}
-              className="w-full py-2 text-xs font-medium text-on-surface-variant hover:text-primary transition-colors cursor-pointer"
+              className="w-full py-2 hover:text-primary"
             >
               {t("register.checkInbox.useDifferentEmail")}
-            </button>
+            </Button>
           </div>
         </div>
       </AuthLayout>
@@ -135,12 +116,12 @@ export const RegisterPage: React.FC = () => {
             <label htmlFor={emailId} className="block text-sm font-medium text-on-surface">
               {t("register.emailLabel")}
             </label>
-            <input
+            <Input
               id={emailId}
               type="email"
               required
               autoComplete="email"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-outline bg-white text-sm text-on-surface placeholder:text-on-surface-variant/60 focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none transition-all"
+              error={Boolean(error)}
               placeholder={t("register.emailPlaceholder")}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -151,27 +132,28 @@ export const RegisterPage: React.FC = () => {
             <label htmlFor={passwordId} className="block text-sm font-medium text-on-surface">
               {t("register.passwordLabel")}
             </label>
-            <div className="relative">
-              <input
-                id={passwordId}
-                type={showPassword ? "text" : "password"}
-                required
-                minLength={6}
-                autoComplete="new-password"
-                className="w-full pl-3.5 pr-11 py-2.5 rounded-xl border border-outline bg-white text-sm text-on-surface placeholder:text-on-surface-variant/60 focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none transition-all"
-                placeholder={t("register.passwordPlaceholder")}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword((prev) => !prev)}
-                aria-label={showPassword ? t("login.hidePassword") : t("login.showPassword")}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-variant transition-colors cursor-pointer"
-              >
-                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-              </button>
-            </div>
+            <Input
+              id={passwordId}
+              type={showPassword ? "text" : "password"}
+              required
+              minLength={6}
+              autoComplete="new-password"
+              error={Boolean(error)}
+              placeholder={t("register.passwordPlaceholder")}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              endAdornment={
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? t("login.hidePassword") : t("login.showPassword")}
+                  className="p-1.5"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </Button>
+              }
+            />
 
             <div className="flex items-center gap-2 text-xs pt-0.5">
               {hasMinLength ? (
@@ -189,20 +171,13 @@ export const RegisterPage: React.FC = () => {
             </div>
           </div>
 
-          <button
+          <Button
             type="submit"
-            disabled={loading}
-            className="w-full inline-flex items-center justify-center gap-2 bg-primary hover:bg-primary-hover text-on-primary py-2.5 px-4 rounded-xl text-sm font-semibold shadow-xs transition-all active:scale-[0.99] disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
+            loading={loading}
+            className="w-full active:scale-[0.99] transition-all"
           >
-            {loading ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin" />
-                {t("register.loading")}
-              </>
-            ) : (
-              t("register.submit")
-            )}
-          </button>
+            {loading ? t("register.loading") : t("register.submit")}
+          </Button>
         </form>
 
         <div className="pt-2 border-t border-outline-variant text-center">
@@ -210,7 +185,7 @@ export const RegisterPage: React.FC = () => {
             {t("register.hasAccount")}{" "}
             <Link
               to="/login"
-              className="text-primary font-semibold hover:text-primary-hover hover:underline transition-colors"
+              className="text-primary font-semibold hover:text-primary-hover hover:underline transition-colors rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
             >
               {t("register.signInLink")}
             </Link>

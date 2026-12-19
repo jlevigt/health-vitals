@@ -34,7 +34,7 @@ This document records the rationale behind Health Vitals' core technology select
 | :--- | :--- |
 | **`react` (`^19.2`) + `vite` (`^8.0`) + `tailwindcss` (`^4.1`)** | Modern SPA stack with Vite native Tailwind plugin and fast HMR. |
 | **`react-router-dom` (`^7.12`)** | Client routing and protected route wrappers. |
-| **`recharts` (`^3.6`) & `gsap` (`^3.14`)** | Clinical biomarker trend charts with reference-range shading and SVG animations. |
+| **`recharts` (`^3.6`)** | Clinical biomarker trend charts with reference-range shading. |
 | **`i18next` & `react-i18next`** | Synchronized multi-locale UI copy (`src/locales/`). |
 | **`lucide-react` + `clsx` + `tailwind-merge`** | Tree-shakeable icons and safe class merging. |
 | **`msw` (`^2.12`)** | Network-layer Mock Service Worker (`bun --filter @health-vitals/web dev:mock`) for zero-backend frontend development. |

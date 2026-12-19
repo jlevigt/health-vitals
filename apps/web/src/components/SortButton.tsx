@@ -34,7 +34,7 @@ export const SortButton: React.FC<SortButtonProps> = ({
           ? `${t("sorting.sortBy", { column: label })} (${directionLabel})`
           : t("sorting.sortBy", { column: label })
       }
-      className={`inline-flex items-center gap-1.5 uppercase tracking-wider text-[11px] font-semibold transition-colors cursor-pointer select-none ${
+      className={`inline-flex items-center gap-1.5 uppercase tracking-wider text-caption font-semibold transition-colors cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 rounded-sm ${
         active ? "text-primary" : "text-on-surface-variant hover:text-on-surface"
       } ${className}`}
     >
