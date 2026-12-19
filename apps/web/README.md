@@ -5,7 +5,7 @@ The client application for the Health Data App. A modern, AI-enhanced dashboard 
 ## 🚀 Features
 
 - **Health Dashboards:** Visualizations for Lipid Panel, Glucose Metabolism, and more.
-- **Visual Excellence:** Premium UI with Glassmorphism, smooth gradients, and GSAP animations.
+- **Visual Excellence:** Clinical Teal design tokens, clean surfaces, and interactive trend charts.
 - **Mock Mode:** Full offline capability using MSW (Mock Service Worker).
 - **Modern Patterns:** React 19, Vite 7, ESM, and absolute imports (`@/`).
 
@@ -15,7 +15,6 @@ The client application for the Health Data App. A modern, AI-enhanced dashboard 
 - **Vite 7**
 - **Tailwind CSS 4**
 - **Recharts** (Data Visualization)
-- **GSAP** (Animations)
 - **MSW** (Mocking)
 
 ## 💻 Development

@@ -1,5 +1,4 @@
 import type { ObservationDTO as Observation, ReportDTO as Report } from "@health-vitals/contracts";
-import { type ClassValue, clsx } from "clsx";
 import {
   Activity,
   AlertCircle,
@@ -16,31 +15,16 @@ import type React from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
-import { twMerge } from "tailwind-merge";
 import { api } from "@/api/client";
 import { SortButton } from "@/components/SortButton";
+import { Badge, Button, buttonVariants } from "@/components/ui";
+import { cn } from "@/utils/cn";
+import { formatReferenceRange } from "@/utils/formatters";
 import { type ReportSortField, type SortDirection, sortReports } from "@/utils/tableSort";
-
-function cn(...inputs: ClassValue[]) {
-  return twMerge(clsx(inputs));
-}
 
 const ITEMS_PER_PAGE = 10;
 const OBS_PER_PAGE = 6;
 const SKELETON_ROWS = ["rep-1", "rep-2", "rep-3", "rep-4", "rep-5", "rep-6"] as const;
-
-function formatReferenceInterval(low: number | null, high: number | null): string {
-  if (low !== null && high !== null) {
-    return `${low} – ${high}`;
-  }
-  if (low !== null) {
-    return `≥ ${low}`;
-  }
-  if (high !== null) {
-    return `≤ ${high}`;
-  }
-  return "—";
-}
 
 const InterpretationPill: React.FC<{ interpretation: string | null }> = ({ interpretation }) => {
   const { t } = useTranslation("reports");
@@ -59,27 +43,21 @@ const InterpretationPill: React.FC<{ interpretation: string | null }> = ({ inter
           : interpretation;
 
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-error-container text-on-error-container border border-error-border">
-        <AlertCircle className="w-3 h-3 text-error shrink-0" />
+      <Badge tone="error" icon={<AlertCircle className="w-3 h-3 text-error shrink-0" />}>
         {label}
-      </span>
+      </Badge>
     );
   }
 
   if (normalized === "normal") {
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-success-container text-on-success-container border border-success-border">
-        <CheckCircle2 className="w-3 h-3 text-success shrink-0" />
+      <Badge tone="success" icon={<CheckCircle2 className="w-3 h-3 text-success shrink-0" />}>
         {t("interpretations.normal")}
-      </span>
+      </Badge>
     );
   }
 
-  return (
-    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-surface-variant text-on-surface-variant border border-outline-variant">
-      {interpretation}
-    </span>
-  );
+  return <Badge tone="neutral">{interpretation}</Badge>;
 };
 
 export const ReportsPage: React.FC = () => {
@@ -148,7 +126,7 @@ export const ReportsPage: React.FC = () => {
         </div>
 
         {!loading && !hasError && reports.length > 0 && (
-          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white border border-outline-variant text-xs text-on-surface-variant self-start sm:self-auto">
+          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-surface-elevated border border-outline-variant text-xs text-on-surface-variant self-start sm:self-auto">
             <span>{t("reports:totalReports")}</span>
             <span className="font-bold text-on-surface tabular-nums">{reports.length}</span>
           </div>
@@ -158,7 +136,7 @@ export const ReportsPage: React.FC = () => {
       {/* Mobile Sort Controls */}
       {!loading && !hasError && reports.length > 1 && (
         <div className="flex md:hidden items-center flex-wrap gap-1.5">
-          <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-white border border-outline-variant rounded-xl">
+          <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-surface-elevated border border-outline-variant rounded-xl">
             <SortButton
               label={t("reports:table.reportName")}
               active={sortField === "fileName"}
@@ -192,9 +170,9 @@ export const ReportsPage: React.FC = () => {
       )}
 
       {/* Reports Card */}
-      <div className="bg-white rounded-2xl border border-outline-variant shadow-[0_1px_3px_rgba(15,23,42,0.04)] overflow-hidden">
+      <div className="bg-surface-elevated rounded-2xl border border-outline-variant shadow-card overflow-hidden">
         {/* Desktop Column Headers */}
-        <div className="hidden md:grid md:grid-cols-[minmax(0,1fr)_120px_180px_150px_32px] gap-4 px-6 py-3 border-b border-outline-variant bg-surface text-[11px] font-semibold text-on-surface-variant uppercase tracking-wider items-center">
+        <div className="hidden md:grid md:grid-cols-[minmax(0,1fr)_120px_180px_150px_32px] gap-4 px-6 py-3 border-b border-outline-variant bg-surface text-caption font-semibold text-on-surface-variant uppercase tracking-wider items-center">
           <div>
             <SortButton
               label={t("reports:table.reportName")}
@@ -266,15 +244,10 @@ export const ReportsPage: React.FC = () => {
                 {t("reports:error.message")}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={fetchReports}
-              disabled={loading}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-primary hover:bg-primary-hover text-on-primary rounded-xl text-sm font-semibold transition-colors disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
-            >
+            <Button onClick={fetchReports} disabled={loading} className="py-2">
               <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
               {loading ? t("common:status.loading") : t("reports:error.retryCta")}
-            </button>
+            </Button>
           </div>
         ) : reports.length === 0 ? (
           <div className="p-12 text-center flex flex-col items-center space-y-4">
@@ -289,10 +262,7 @@ export const ReportsPage: React.FC = () => {
                 {t("reports:empty.subtitle")}
               </p>
             </div>
-            <Link
-              to="/files"
-              className="inline-flex items-center gap-2 px-4 py-2.5 bg-primary hover:bg-primary-hover text-on-primary rounded-xl text-sm font-semibold shadow-xs transition-colors"
-            >
+            <Link to="/files" className={buttonVariants()}>
               <FolderUp className="w-4 h-4" />
               {t("reports:empty.uploadCta")}
             </Link>
@@ -313,27 +283,29 @@ export const ReportsPage: React.FC = () => {
         {/* Pagination */}
         {!loading && !hasError && totalPages > 1 && (
           <div className="px-6 py-3.5 border-t border-outline-variant flex items-center justify-between bg-surface">
-            <button
-              type="button"
+            <Button
+              variant="secondary"
+              size="sm"
               onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
               disabled={currentPage === 1}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-on-surface bg-white border border-outline-variant hover:bg-surface-variant rounded-lg disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+              className="font-semibold gap-1.5"
             >
               <ChevronLeft className="w-3.5 h-3.5" />
               {t("common:pagination.previous")}
-            </button>
+            </Button>
             <span className="text-xs font-medium text-on-surface-variant tabular-nums">
               {t("common:pagination.pageOf", { current: currentPage, total: totalPages })}
             </span>
-            <button
-              type="button"
+            <Button
+              variant="secondary"
+              size="sm"
               onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
               disabled={currentPage === totalPages}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-on-surface bg-white border border-outline-variant hover:bg-surface-variant rounded-lg disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+              className="font-semibold gap-1.5"
             >
               {t("common:pagination.next")}
               <ChevronRight className="w-3.5 h-3.5" />
-            </button>
+            </Button>
           </div>
         )}
       </div>
@@ -385,8 +357,8 @@ const ReportRow: React.FC<ReportRowProps> = ({ report, isExpanded, onToggle }) =
         onClick={onToggle}
         aria-expanded={isExpanded}
         className={cn(
-          "w-full text-left flex flex-col md:grid md:grid-cols-[minmax(0,1fr)_120px_180px_150px_32px] gap-2.5 md:gap-4 px-5 sm:px-6 py-4 md:items-center transition-colors cursor-pointer",
-          isExpanded ? "bg-primary-soft/70" : "bg-white hover:bg-surface",
+          "w-full text-left flex flex-col md:grid md:grid-cols-[minmax(0,1fr)_120px_180px_150px_32px] gap-2.5 md:gap-4 px-5 sm:px-6 py-4 md:items-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/30",
+          isExpanded ? "bg-primary-soft/70" : "bg-surface-elevated hover:bg-surface",
         )}
       >
         <div className="flex items-center gap-3 min-w-0">
@@ -442,14 +414,14 @@ const ReportRow: React.FC<ReportRowProps> = ({ report, isExpanded, onToggle }) =
 
       {isExpanded && (
         <div className="bg-surface px-4 sm:px-6 py-4 border-t border-outline-variant">
-          <div className="bg-white rounded-xl border border-outline-variant overflow-hidden">
+          <div className="bg-surface-elevated rounded-xl border border-outline-variant overflow-hidden">
             <div className="px-4 py-2.5 border-b border-outline-variant bg-surface/60 flex items-center justify-between">
               <span className="text-xs font-semibold text-primary uppercase tracking-wider flex items-center gap-2">
                 <Activity className="w-3.5 h-3.5" />
                 {t("reports:expanded.extractedObservations")}
               </span>
               {fetched && !hasObsError && (
-                <span className="text-[11px] font-medium text-on-surface-variant tabular-nums">
+                <span className="text-caption font-medium text-on-surface-variant tabular-nums">
                   {t("reports:expanded.totalCount", { count: observations.length })}
                 </span>
               )}
@@ -466,21 +438,16 @@ const ReportRow: React.FC<ReportRowProps> = ({ report, isExpanded, onToggle }) =
                 <p className="text-sm text-on-error-container">
                   {t("reports:expanded.errorLoading")}
                 </p>
-                <button
-                  type="button"
-                  onClick={loadObservations}
-                  disabled={obsLoading}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-primary hover:bg-primary-hover text-on-primary transition-colors disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
-                >
+                <Button size="sm" onClick={loadObservations} disabled={obsLoading}>
                   <RefreshCw className={`w-3.5 h-3.5 ${obsLoading ? "animate-spin" : ""}`} />
                   {obsLoading ? t("common:status.loading") : t("common:actions.retry")}
-                </button>
+                </Button>
               </div>
             ) : observations.length > 0 ? (
               <>
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm text-left">
-                    <thead className="text-[11px] font-semibold text-on-surface-variant uppercase tracking-wider bg-surface border-b border-outline-variant">
+                    <thead className="text-caption font-semibold text-on-surface-variant uppercase tracking-wider bg-surface border-b border-outline-variant">
                       <tr>
                         <th className="px-4 py-2.5">{t("reports:expanded.testName")}</th>
                         <th className="px-4 py-2.5 text-right">{t("reports:expanded.value")}</th>
@@ -500,7 +467,10 @@ const ReportRow: React.FC<ReportRowProps> = ({ report, isExpanded, onToggle }) =
                             {obs.unit || "—"}
                           </td>
                           <td className="px-4 py-2.5 text-xs text-on-surface-variant tabular-nums">
-                            {formatReferenceInterval(obs.reference_low, obs.reference_high)}
+                            {formatReferenceRange(obs.reference_low, obs.reference_high, {
+                              emptyFallback: "—",
+                              formatNumbers: false,
+                            })}
                           </td>
                           <td className="px-4 py-2.5">
                             <InterpretationPill interpretation={obs.interpretation} />
@@ -513,27 +483,29 @@ const ReportRow: React.FC<ReportRowProps> = ({ report, isExpanded, onToggle }) =
 
                 {totalObsPages > 1 && (
                   <div className="px-4 py-2.5 border-t border-outline-variant flex items-center justify-end gap-2 bg-surface/60">
-                    <button
-                      type="button"
+                    <Button
+                      variant="secondary"
+                      size="icon"
                       onClick={() => setObsPage((p) => Math.max(1, p - 1))}
                       disabled={obsPage === 1}
                       aria-label={t("common:pagination.previous")}
-                      className="p-1.5 rounded-lg border border-outline-variant bg-white text-on-surface hover:bg-surface-variant disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                      className="p-1.5"
                     >
                       <ChevronLeft className="w-3.5 h-3.5" />
-                    </button>
+                    </Button>
                     <span className="text-xs font-medium text-on-surface-variant tabular-nums px-1">
                       {obsPage} / {totalObsPages}
                     </span>
-                    <button
-                      type="button"
+                    <Button
+                      variant="secondary"
+                      size="icon"
                       onClick={() => setObsPage((p) => Math.min(totalObsPages, p + 1))}
                       disabled={obsPage === totalObsPages}
                       aria-label={t("common:pagination.next")}
-                      className="p-1.5 rounded-lg border border-outline-variant bg-white text-on-surface hover:bg-surface-variant disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                      className="p-1.5"
                     >
                       <ChevronRight className="w-3.5 h-3.5" />
-                    </button>
+                    </Button>
                   </div>
                 )}
               </>

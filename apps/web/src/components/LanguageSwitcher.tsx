@@ -1,13 +1,8 @@
-import { type ClassValue, clsx } from "clsx";
 import { Globe } from "lucide-react";
 import type React from "react";
 import { useTranslation } from "react-i18next";
-import { twMerge } from "tailwind-merge";
 import type { SupportedLanguage } from "@/i18n";
-
-function cn(...inputs: ClassValue[]) {
-  return twMerge(clsx(inputs));
-}
+import { cn } from "@/utils/cn";
 
 export interface LanguageSwitcherProps {
   variant?: "default" | "subtle";
@@ -76,12 +71,12 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({
             aria-label={fullLabel}
             title={fullLabel}
             className={cn(
-              "rounded-full px-2.5 py-1 text-[11px] font-semibold leading-none tracking-wide transition-all cursor-pointer",
+              "rounded-full px-2.5 py-1 text-caption font-semibold leading-none tracking-wide transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30",
               isActive
                 ? variant === "default"
-                  ? "bg-primary text-white shadow-xs"
-                  : "bg-white text-primary shadow-xs"
-                : "text-on-surface-variant hover:text-on-surface hover:bg-black/5",
+                  ? "bg-primary text-on-primary shadow-xs"
+                  : "bg-surface-elevated text-primary shadow-xs"
+                : "text-on-surface-variant hover:text-on-surface hover:bg-on-surface/5",
             )}
           >
             {t(option.shortKey)}

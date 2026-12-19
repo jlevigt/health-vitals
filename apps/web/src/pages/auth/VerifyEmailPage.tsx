@@ -5,24 +5,8 @@ import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "@/api/client";
 import { AuthLayout } from "@/components/brand/AuthLayout";
-
-function extractErrorMessage(err: unknown, fallback: string): string {
-  if (typeof err === "object" && err !== null) {
-    if ("response" in err) {
-      const response = (err as { response?: { data?: { message?: unknown } } }).response;
-      if (typeof response?.data?.message === "string" && response.data.message.trim().length > 0) {
-        return response.data.message;
-      }
-    }
-    if ("message" in err && typeof (err as { message?: unknown }).message === "string") {
-      const message = (err as { message: string }).message;
-      if (message.trim().length > 0) {
-        return message;
-      }
-    }
-  }
-  return fallback;
-}
+import { Button, buttonVariants } from "@/components/ui";
+import { extractErrorMessage } from "@/utils/errors";
 
 export const VerifyEmailPage: React.FC = () => {
   const { t } = useTranslation("auth");
@@ -107,10 +91,7 @@ export const VerifyEmailPage: React.FC = () => {
               </p>
             </div>
             <div className="space-y-3 pt-1">
-              <Link
-                to="/login"
-                className="w-full inline-flex items-center justify-center gap-2 bg-primary hover:bg-primary-hover text-on-primary py-2.5 px-4 rounded-xl text-sm font-semibold shadow-xs transition-all"
-              >
+              <Link to="/login" className={buttonVariants({ className: "w-full" })}>
                 {t("verifyEmail.goToLogin")}
                 <ArrowRight className="w-4 h-4" />
               </Link>
@@ -135,18 +116,14 @@ export const VerifyEmailPage: React.FC = () => {
               </p>
             </div>
             <div className="space-y-3 pt-1">
-              <button
-                type="button"
-                onClick={() => navigate("/login")}
-                className="w-full inline-flex items-center justify-center gap-2 bg-primary hover:bg-primary-hover text-on-primary py-2.5 px-4 rounded-xl text-sm font-semibold shadow-xs transition-all cursor-pointer"
-              >
+              <Button onClick={() => navigate("/login")} className="w-full">
                 {t("verifyEmail.goToLogin")}
-              </button>
+              </Button>
               <p className="text-xs text-on-surface-variant">
                 {t("verifyEmail.needNewLink")}{" "}
                 <Link
                   to="/register"
-                  className="text-primary font-semibold hover:text-primary-hover hover:underline"
+                  className="text-primary font-semibold hover:text-primary-hover hover:underline rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
                 >
                   {t("login.registerLink")}
                 </Link>

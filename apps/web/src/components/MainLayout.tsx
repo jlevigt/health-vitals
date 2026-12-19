@@ -1,4 +1,3 @@
-import { type ClassValue, clsx } from "clsx";
 import {
   ChevronDown,
   FileText,
@@ -13,14 +12,10 @@ import type React from "react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { NavLink, Outlet } from "react-router-dom";
-import { twMerge } from "tailwind-merge";
 import { BrandLogo } from "@/components/brand/BrandLogo";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { useAuth } from "@/context/AuthContext";
-
-function cn(...inputs: ClassValue[]) {
-  return twMerge(clsx(inputs));
-}
+import { cn } from "@/utils/cn";
 
 export interface MainLayoutProps {
   headerActions?: React.ReactNode;
@@ -44,19 +39,22 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ headerActions }) => {
   return (
     <div className="h-screen flex flex-col bg-surface overflow-hidden">
       {/* 64px Top Navigation Bar */}
-      <header className="h-16 shrink-0 bg-white/90 backdrop-blur-md border-b border-outline-variant px-4 lg:px-6 flex justify-between items-center z-20 relative">
+      <header className="h-16 shrink-0 bg-surface-elevated/90 backdrop-blur-md border-b border-outline-variant px-4 lg:px-6 flex justify-between items-center z-20 relative">
         <div className="flex items-center gap-3">
           <button
             type="button"
             onClick={() => setIsSidebarOpen((prev) => !prev)}
             aria-label={isSidebarOpen ? t("nav.closeMenu") : t("nav.openMenu")}
             aria-expanded={isSidebarOpen}
-            className="md:hidden p-2 -ml-1.5 text-on-surface-variant hover:text-on-surface hover:bg-surface-variant rounded-lg transition-colors cursor-pointer"
+            className="md:hidden p-2 -ml-1.5 text-on-surface-variant hover:text-on-surface hover:bg-surface-variant rounded-lg transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
           >
             {isSidebarOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
 
-          <NavLink to="/dashboard" className="focus:outline-none">
+          <NavLink
+            to="/dashboard"
+            className="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 focus-visible:ring-offset-2"
+          >
             <BrandLogo size="sm" />
           </NavLink>
         </div>
@@ -101,7 +99,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ headerActions }) => {
                 />
                 <div
                   role="menu"
-                  className="absolute right-0 top-12 w-64 bg-white rounded-xl shadow-lg shadow-slate-900/10 border border-outline-variant z-20 py-1.5"
+                  className="absolute right-0 top-12 w-64 bg-surface-elevated rounded-xl shadow-lg shadow-on-surface/10 border border-outline-variant z-20 py-1.5"
                 >
                   <div className="px-4 py-3 border-b border-outline-variant">
                     <p className="text-sm font-semibold text-on-surface truncate">
@@ -132,9 +130,9 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ headerActions }) => {
 
       <div className="flex flex-1 overflow-hidden relative">
         {/* Desktop 240px Sidebar */}
-        <aside className="hidden md:flex w-60 shrink-0 flex-col bg-white border-r border-outline-variant">
+        <aside className="hidden md:flex w-60 shrink-0 flex-col bg-surface-elevated border-r border-outline-variant">
           <nav aria-label={t("nav.workspace")} className="p-3 space-y-1 flex-1">
-            <p className="px-3 pt-2 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-on-surface-variant/75">
+            <p className="px-3 pt-2 pb-1.5 text-caption font-semibold uppercase tracking-wider text-on-surface-variant/75">
               {t("nav.workspace")}
             </p>
             {NAV_ITEMS.map((item) => (
@@ -166,7 +164,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ headerActions }) => {
                 <p className="text-xs font-semibold text-on-surface truncate">
                   {t("brand.portal")}
                 </p>
-                <p className="text-[11px] text-on-surface-variant truncate">binderlex.com</p>
+                <p className="text-caption text-on-surface-variant truncate">binderlex.com</p>
               </div>
             </div>
           </div>
@@ -179,9 +177,9 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ headerActions }) => {
               type="button"
               aria-label={t("nav.closeMenu")}
               onClick={() => setIsSidebarOpen(false)}
-              className="fixed inset-0 bg-slate-900/45 backdrop-blur-[2px] cursor-default"
+              className="fixed inset-0 bg-on-surface/45 backdrop-blur-xs cursor-default"
             />
-            <aside className="relative z-10 w-64 max-w-[80vw] h-full bg-white shadow-2xl border-r border-outline-variant flex flex-col">
+            <aside className="relative z-10 w-64 max-w-[80vw] h-full bg-surface-elevated shadow-2xl border-r border-outline-variant flex flex-col">
               <div className="h-16 px-4 border-b border-outline-variant flex items-center justify-between">
                 <BrandLogo size="sm" />
                 <button
@@ -224,7 +222,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ headerActions }) => {
                     <p className="text-xs font-semibold text-on-surface truncate">
                       {t("brand.portal")}
                     </p>
-                    <p className="text-[11px] text-on-surface-variant truncate">binderlex.com</p>
+                    <p className="text-caption text-on-surface-variant truncate">binderlex.com</p>
                   </div>
                 </div>
               </div>

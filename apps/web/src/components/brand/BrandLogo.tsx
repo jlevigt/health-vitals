@@ -1,10 +1,5 @@
-import { type ClassValue, clsx } from "clsx";
 import type React from "react";
-import { twMerge } from "tailwind-merge";
-
-function cn(...inputs: ClassValue[]) {
-  return twMerge(clsx(inputs));
-}
+import { cn } from "@/utils/cn";
 
 export interface BrandLogoProps {
   size?: "sm" | "md" | "lg";
