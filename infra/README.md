@@ -2,20 +2,9 @@
 
 Zero-VPS, CLI-first production architecture tracked in this repository. For architecture diagrams and operational failure-mode analysis, see [`docs/architecture/deployment.md`](../docs/architecture/deployment.md) and [`docs/architecture/infrastructure.md`](../docs/architecture/infrastructure.md).
 
-## Tracked Providers Overview
+## Provider Inventory & Parity Check
 
-| Concern | Provider | Repository Tracking |
-| :--- | :--- | :--- |
-| **Database** | Neon (PostgreSQL) | [`neon.ts`](../neon.ts), [`database/migrations/`](../database/migrations/), [`apps/jobs/migrator/`](../apps/jobs/migrator/) |
-| **Object Storage** | Neon Object Storage | [`neon.ts`](../neon.ts) (`lab-reports` private bucket via `STORAGE_BUCKET`), [`packages/platform/src/storage/`](../packages/platform/src/storage/) |
-| **Message Broker** | CloudAMQP (RabbitMQ) | [`packages/platform/src/queue/rabbitmq.ts`](../packages/platform/src/queue/rabbitmq.ts) (`file_processing` queue), [`infra/production.env.example`](./production.env.example) |
-| **Frontend Server** | Vercel | [`apps/web/vercel.json`](../apps/web/vercel.json) |
-| **Backend Compute** | Fly.io (`api` + `worker`) | [`infra/fly/api.toml`](./fly/api.toml), [`infra/fly/worker.toml`](./fly/worker.toml), [`infra/fly/deploy.sh`](./fly/deploy.sh) |
-| **Email Delivery** | Resend | [`packages/platform/src/mail/resend.ts`](../packages/platform/src/mail/resend.ts), [`packages/emails/`](../packages/emails/), [`infra/dns/README.md`](./dns/README.md) |
-| **LLM Provider** | Google Gemini (AI Studio) | [`packages/platform/src/llm/gemini.ts`](../packages/platform/src/llm/gemini.ts), [`packages/contracts/src/llm.ts`](../packages/contracts/src/llm.ts), [`infra/fly/worker.toml`](./fly/worker.toml) |
-| **DNS & Domain** | Cloudflare (`binderlex.com`) | [`infra/dns/README.md`](./dns/README.md) |
-| **CI/CD** | GitHub Actions | [`.github/workflows/ci.yml`](../.github/workflows/ci.yml), [`.github/workflows/deploy-production.yml`](../.github/workflows/deploy-production.yml) |
-| **Image Registry** | Fly.io Registry *(Docker Hub optional mirror)* | Immutable `<git-sha>` images pushed from GitHub Actions to `registry.fly.io` (Docker Hub not used in deploy path) |
+See [`docs/architecture/infrastructure.md`](../docs/architecture/infrastructure.md) for the canonical 10-provider operational matrix (purpose, dependent apps, stored data classification, repository manifests, and outage failure modes).
 
 Validate repository infrastructure parity locally or in CI with:
 
@@ -39,7 +28,7 @@ Copy [`infra/production.env.example`](./production.env.example) to `.env.product
 
 ## 3. Neon (PostgreSQL & Object Storage)
 
-Project services and per-branch defaults (including the private `health-vitals-uploads` bucket and 7-day preview branch TTL) are declared in [`neon.ts`](../neon.ts).
+Project services and per-branch defaults (including the private `lab-reports` bucket and 7-day preview branch TTL) are declared in [`neon.ts`](../neon.ts).
 
 ```bash
 neonctl projects list

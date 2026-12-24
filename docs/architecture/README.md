@@ -8,3 +8,4 @@ Health Vitals enables patients to upload clinical laboratory reports (PDF), auto
 2. **[Apps, Packages & Processing Flow](./containers.md)** — Monorepo dependency matrix, app/package responsibilities, and end-to-end upload-to-extraction sequence.
 3. **[Infrastructure Inventory](./infrastructure.md)** — Operational reference for each production managed provider (purpose, stored data, repo configs, failure modes, and official docs).
 4. **[Dependencies & Testing Strategy](./dependencies-and-testing.md)** — Library rationale, testing pyramid, LLM testing strategy, and CI quality gates.
+5. **[Capacity Modeling & Load Testing](./load-testing.md)** — Breakscale discrete-event capacity simulations, Grafana k6 local benchmark suite, and post-remediation performance deltas.

@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import type { AuthenticateUserDTO } from "@health-vitals/contracts";
 import type { Database, Logger } from "@health-vitals/platform";
 import { AppError } from "@health-vitals/platform";
+import { getJwtSecretEnv } from "@health-vitals/platform/config/env";
 import argon2 from "argon2";
 import jwt from "jsonwebtoken";
 import { hashOpaqueToken } from "../token-hash.ts";
@@ -39,13 +40,14 @@ export class AuthenticateUserService {
       throw new AppError("Invalid credentials", 401);
     }
 
-    if (!process.env.SECRET_JWT_KEY) {
+    const jwtSecret = getJwtSecretEnv();
+    if (!jwtSecret) {
       this.logger.error("JWT key not configured in environment.");
       throw new AppError("Internal server error: JWT Key not found", 500);
     }
 
     // 4. Generate Access Token (JWT)
-    const accessToken = jwt.sign({}, process.env.SECRET_JWT_KEY, {
+    const accessToken = jwt.sign({}, jwtSecret, {
       subject: user.id,
       expiresIn: "15m",
     });

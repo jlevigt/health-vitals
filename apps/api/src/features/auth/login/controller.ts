@@ -1,3 +1,4 @@
+import { isProductionEnv } from "@health-vitals/platform/config/env";
 // src/features/users/authenticate-user/authenticate-user.controller.ts
 
 import { authenticateUserSchema } from "@health-vitals/contracts";
@@ -14,7 +15,7 @@ export class AuthenticateUserController {
     // Set refreshToken in HttpOnly cookie
     res.cookie("refreshToken", refreshToken, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
+      secure: isProductionEnv(),
       sameSite: "strict",
       path: "/auth", // Limit scope
       maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days

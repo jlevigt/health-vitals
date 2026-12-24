@@ -157,13 +157,45 @@ export async function getFileStatus(db: Database, fileId: string): Promise<strin
   return result.rows[0]?.status ?? null;
 }
 
-export async function getReportByFileId(db: Database, fileId: string): Promise<any | null> {
-  const result = await db.query("SELECT * FROM reports WHERE file_id = $1", [fileId]);
+export interface TestReportRow {
+  id: string;
+  file_id: string;
+  collection_date: Date;
+  lab_name: string | null;
+  created_at: Date;
+}
+
+export interface TestObservationRow {
+  id: string;
+  report_id: string;
+  observation_id: string;
+  raw_name: string;
+  raw_value: string;
+  raw_unit: string | null;
+  normalized_value: string | null;
+  reference_low: string | null;
+  reference_high: string | null;
+  created_at: Date;
+}
+
+export async function getReportByFileId(
+  db: Database,
+  fileId: string,
+): Promise<TestReportRow | null> {
+  const result = await db.query<TestReportRow>("SELECT * FROM reports WHERE file_id = $1", [
+    fileId,
+  ]);
   return result.rows[0] ?? null;
 }
 
-export async function getObservationsByReportId(db: Database, reportId: string): Promise<any[]> {
-  const result = await db.query("SELECT * FROM observations WHERE report_id = $1", [reportId]);
+export async function getObservationsByReportId(
+  db: Database,
+  reportId: string,
+): Promise<TestObservationRow[]> {
+  const result = await db.query<TestObservationRow>(
+    "SELECT * FROM observations WHERE report_id = $1",
+    [reportId],
+  );
   return result.rows;
 }
 

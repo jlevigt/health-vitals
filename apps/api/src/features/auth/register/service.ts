@@ -3,6 +3,7 @@ import type { CreateUserDTO } from "@health-vitals/contracts";
 import { renderVerifyEmail } from "@health-vitals/emails";
 import type { Database, Logger, MailProvider } from "@health-vitals/platform";
 import { AppError } from "@health-vitals/platform";
+import { getWebUrlEnv } from "@health-vitals/platform/config/env";
 import argon2 from "argon2";
 import { hashOpaqueToken } from "../token-hash.ts";
 
@@ -45,7 +46,7 @@ export class CreateUserService {
     const tokenHash = hashOpaqueToken(token);
     const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000); // Expires in 24h
 
-    const webUrl = process.env.WEB_URL || "http://localhost:5173";
+    const webUrl = getWebUrlEnv();
     const verificationLink = `${webUrl}/verify-email?token=${encodeURIComponent(token)}&email=${encodeURIComponent(data.email)}`;
     const renderedEmail = await renderVerifyEmail({
       verificationUrl: verificationLink,

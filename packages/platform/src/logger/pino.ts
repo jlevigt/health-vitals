@@ -1,17 +1,18 @@
 import type { LoggerOptions, Logger as PinoLogger } from "pino";
 import pino from "pino";
+import { getLogLevelEnv, isProductionEnv } from "../config/env.ts";
 import type { Logger, LoggerConfig } from "./interface.ts";
 
 /**
  * Create a Pino logger instance
  */
 export function createLogger(config?: LoggerConfig): Logger {
-  const isDev = process.env.NODE_ENV !== "production";
+  const isDev = !isProductionEnv();
   const usePretty = config?.pretty ?? isDev;
 
   const options: LoggerOptions = {
     name: config?.name ?? "app",
-    level: config?.level ?? process.env.LOG_LEVEL ?? (isDev ? "debug" : "info"),
+    level: config?.level ?? getLogLevelEnv() ?? (isDev ? "debug" : "info"),
     ...(usePretty && {
       transport: {
         target: "pino-pretty",

@@ -1,4 +1,4 @@
-import type { PoolClient } from "pg";
+import type { PoolClient, QueryResultRow } from "pg";
 
 /**
  * Database configuration interface
@@ -14,10 +14,13 @@ export interface DbConfig {
  * Database pool interface for dependency injection
  */
 export interface Database {
-  query<T = any>(text: string, values?: any[]): Promise<{ rows: T[]; rowCount: number }>;
+  query<T extends QueryResultRow = QueryResultRow>(
+    text: string,
+    values?: unknown[],
+  ): Promise<{ rows: T[]; rowCount: number | null }>;
   connect(): Promise<PoolClient>;
   end(): Promise<void>;
-  on(event: string, listener: (...args: any[]) => void): void;
+  on(event: "error", listener: (err: Error) => void): void;
 }
 
-export type { PoolClient };
+export type { PoolClient, QueryResultRow };

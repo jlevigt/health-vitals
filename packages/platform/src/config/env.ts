@@ -275,3 +275,37 @@ export const workerEnv: WorkerEnv = createLazyEnvProxy(() => parseWorkerEnv(proc
  * Prefer `apiEnv` in `apps/api`, `workerEnv` in `apps/worker`, and `parseMigratorEnv` in `apps/jobs/migrator`.
  */
 export const env: Env = createLazyEnvProxy(() => parseAppEnv(process.env));
+
+/**
+ * Scoped runtime environment accessors so feature services, controllers, and
+ * platform adapters never read `process.env` directly while remaining safe in
+ * isolated unit tests where full service schemas are not initialized.
+ */
+export function isProductionEnv(rawEnv: Record<string, string | undefined> = process.env): boolean {
+  return rawEnv.NODE_ENV === "production";
+}
+
+export function getLogLevelEnv(
+  rawEnv: Record<string, string | undefined> = process.env,
+): string | undefined {
+  return rawEnv.LOG_LEVEL;
+}
+
+export function getJwtSecretEnv(
+  rawEnv: Record<string, string | undefined> = process.env,
+): string | undefined {
+  return rawEnv.SECRET_JWT_KEY;
+}
+
+export function getWebUrlEnv(
+  fallback = "http://localhost:5173",
+  rawEnv: Record<string, string | undefined> = process.env,
+): string {
+  return rawEnv.WEB_URL || fallback;
+}
+
+export function getGeminiApiKeyEnv(
+  rawEnv: Record<string, string | undefined> = process.env,
+): string | undefined {
+  return rawEnv.GEMINI_API_KEY;
+}

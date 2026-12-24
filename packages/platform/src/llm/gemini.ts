@@ -15,6 +15,7 @@ import {
   OBSERVATION_BASE_UNITS,
   OBSERVATION_CATEGORIES,
 } from "@health-vitals/contracts";
+import { getGeminiApiKeyEnv } from "../config/env.ts";
 import { AppError } from "../errors/index.ts";
 import type { Logger } from "../logger/interface.ts";
 import { normalizeBiomarker } from "./biomarker-normalizer.ts";
@@ -200,7 +201,7 @@ export class GeminiProvider implements LLMProvider {
       this.ai = client;
       return;
     }
-    const key = apiKey ?? process.env.GEMINI_API_KEY;
+    const key = apiKey ?? getGeminiApiKeyEnv();
     if (!key) {
       throw new Error("GEMINI_API_KEY is required for GeminiProvider");
     }

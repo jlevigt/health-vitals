@@ -15,6 +15,7 @@
     "migration:create": "./scripts/migration-create.sh",
     "lint": "biome check .",
     "lint:fix": "biome check --write .",
+    "arch:check": "bun scripts/check-architecture.ts",
     "typecheck": "bun run --filter '*' build",
     "build": "bun run --filter '*' build",
     "test": "bun test --env-file=.env tests apps/*/tests apps/jobs/*/tests packages/*/tests apps/*/src apps/jobs/*/src packages/*/src",

@@ -9,9 +9,16 @@ if (!API_BASE_URL) {
   throw new Error("VITE_API_URL is not defined");
 }
 
+export interface ApiError extends Error {
+  response?: {
+    status: number;
+    data: unknown;
+  };
+}
+
 interface RequestOptions extends RequestInit {
   params?: Record<string, string>;
-  data?: any;
+  data?: unknown;
 }
 
 let isRefreshing = false;
@@ -21,17 +28,17 @@ let failedQueue: Array<{
 }> = [];
 
 const processQueue = (error: Error | null, token: string | null = null) => {
-  failedQueue.forEach((prom) => {
+  for (const prom of failedQueue) {
     if (error) {
       prom.reject(error);
     } else {
       prom.resolve(token);
     }
-  });
+  }
   failedQueue = [];
 };
 
-async function request<T = any>(
+async function request<T = unknown>(
   path: string,
   options: RequestOptions = {},
 ): Promise<{ data: T; status: number; headers: Headers }> {
@@ -52,7 +59,7 @@ async function request<T = any>(
     headers.set("Authorization", `Bearer ${token}`);
   }
 
-  if (data) {
+  if (data !== undefined && data !== null) {
     if (data instanceof FormData) {
       fetchOptions.body = data;
       // Do not set Content-Type, browser will set it with boundary
@@ -82,11 +89,11 @@ async function request<T = any>(
   // Handle 401 Unauthorized (Token Refresh)
   if (response.status === 401 && !isPublicAuthPath) {
     if (isRefreshing) {
-      return new Promise((resolve, reject) => {
+      return new Promise<string | null>((resolve, reject) => {
         failedQueue.push({ resolve, reject });
       })
-        .then((token) => {
-          headers.set("Authorization", `Bearer ${token}`);
+        .then((refreshedToken) => {
+          headers.set("Authorization", `Bearer ${refreshedToken}`);
           return performFetch().then((res) => handleResponse<T>(res));
         })
         .catch((err) => Promise.reject(err));
@@ -105,7 +112,8 @@ async function request<T = any>(
         throw new Error("Refresh failed");
       }
 
-      const { accessToken } = await refreshResponse.json();
+      const refreshPayload = (await refreshResponse.json()) as { accessToken: string };
+      const { accessToken } = refreshPayload;
       localStorage.setItem("accessToken", accessToken);
 
       processQueue(null, accessToken);
@@ -130,37 +138,38 @@ async function request<T = any>(
   return handleResponse<T>(response);
 }
 
-async function handleResponse<T = any>(
+async function handleResponse<T = unknown>(
   response: Response,
 ): Promise<{ data: T; status: number; headers: Headers }> {
   const contentType = response.headers.get("content-type");
   const isJson = contentType?.includes("application/json");
-  const data = isJson ? await response.json() : await response.text();
+  const data: unknown = isJson ? await response.json() : await response.text();
 
   if (!response.ok) {
-    // Mimic Axios error structure for compatibility
-    const message =
+    const rawMessage =
       typeof data === "object" && data !== null && "message" in data
-        ? (data as any).message
-        : response.statusText;
-    const error = new Error(message) as any;
-    error.response = {
-      status: response.status,
-      data,
-    };
+        ? (data as { message?: unknown }).message
+        : undefined;
+    const message = typeof rawMessage === "string" ? rawMessage : response.statusText;
+    const error: ApiError = Object.assign(new Error(message), {
+      response: {
+        status: response.status,
+        data,
+      },
+    });
     throw error;
   }
 
-  return { data, status: response.status, headers: response.headers };
+  return { data: data as T, status: response.status, headers: response.headers };
 }
 
 export const api = {
-  get: <T = any>(path: string, options?: RequestOptions) =>
+  get: <T = unknown>(path: string, options?: RequestOptions) =>
     request<T>(path, { ...options, method: "GET" }),
-  post: <T = any>(path: string, data?: any, options?: RequestOptions) =>
+  post: <T = unknown>(path: string, data?: unknown, options?: RequestOptions) =>
     request<T>(path, { ...options, method: "POST", data }),
-  put: <T = any>(path: string, data?: any, options?: RequestOptions) =>
+  put: <T = unknown>(path: string, data?: unknown, options?: RequestOptions) =>
     request<T>(path, { ...options, method: "PUT", data }),
-  delete: <T = any>(path: string, options?: RequestOptions) =>
+  delete: <T = unknown>(path: string, options?: RequestOptions) =>
     request<T>(path, { ...options, method: "DELETE" }),
 };

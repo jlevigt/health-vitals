@@ -6,6 +6,7 @@
 
 import { afterAll, beforeAll, describe, expect, it, mock } from "bun:test";
 import { FileStatus } from "@health-vitals/contracts";
+import type { StorageClient } from "@health-vitals/platform";
 import type { JobContext } from "../../src/consumers/ai-extraction/handler.ts";
 import { processFileJob } from "../../src/consumers/ai-extraction/handler.ts";
 import {
@@ -85,7 +86,7 @@ describe("Process File Handler", () => {
       });
 
       // Mock storage to throw error
-      const mockStorage = {
+      const mockStorage: StorageClient = {
         ...storage,
         getFile: mock(() => Promise.reject(new Error("Storage unavailable"))),
       };
@@ -99,7 +100,7 @@ describe("Process File Handler", () => {
 
       const context: JobContext = {
         db,
-        storage: mockStorage as any,
+        storage: mockStorage,
         logger,
         llmProvider,
       };
@@ -119,7 +120,7 @@ describe("Process File Handler", () => {
       });
 
       // Mock storage to return invalid PDF
-      const mockStorage = {
+      const mockStorage: StorageClient = {
         ...storage,
         getFile: mock(() => Promise.resolve(Buffer.from("not a pdf"))),
       };
@@ -133,7 +134,7 @@ describe("Process File Handler", () => {
 
       const context: JobContext = {
         db,
-        storage: mockStorage as any,
+        storage: mockStorage,
         logger,
         llmProvider,
       };
@@ -154,7 +155,7 @@ describe("Process File Handler", () => {
       });
 
       // This will fail eventually but should transition to PROCESSING first
-      const mockStorage = {
+      const mockStorage: StorageClient = {
         ...storage,
         getFile: mock(() => Promise.reject(new Error("Storage error"))),
       };
@@ -168,7 +169,7 @@ describe("Process File Handler", () => {
 
       const context: JobContext = {
         db,
-        storage: mockStorage as any,
+        storage: mockStorage,
         logger,
         llmProvider,
       };

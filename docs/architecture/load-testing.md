@@ -4,6 +4,12 @@ System capacity analysis for **Health Vitals**' Split Managed Stack production t
 
 > **Interactive Breakscale Design File:** [`loadtests/breakscale/production-topology.breakscale`](../../loadtests/breakscale/production-topology.breakscale) (open in Breakscale via **Settings → Open a file**).
 
+> [!NOTE]
+> **Remediation Status on `main`:** Sections 1–4 capture the **initial pre-remediation capacity baseline (Issue #34)**. The highest-impact bottlenecks identified below have already been remediated in production code:
+> - **Remediation #1 & #2 (Shipped — Issue #37, benchmarked in [Section 5.5](#55-post-remediation-auth-benchmark-delta-issue-37)):** Opaque refresh, verification, and password-reset tokens now use SHA-256 with legacy `$argon2*` verification fallback ([`apps/api/src/features/auth/token-hash.ts`](../../apps/api/src/features/auth/token-hash.ts)), and Argon2id hashing plus Resend email dispatch execute outside PostgreSQL transactions (`+976%` Fly-capped auth throughput).
+> - **Remediation #3 (Shipped):** Additive read, observation, and LLM sliding-window quota indexes are applied in [`database/migrations/1797600698054_add_performance_indexes.sql`](../../database/migrations/1797600698054_add_performance_indexes.sql), and `login`/`register` queries normalize with `LOWER(email)` to hit `users_email_lower_idx`.
+> - **Remediation #4 (Shipped — Issue #39):** Sliding-window HTTP rate limiters protect `/auth/*` endpoints in [`apps/api/src/app.ts`](../../apps/api/src/app.ts) and [`apps/api/src/middlewares/rate-limit.middleware.ts`](../../apps/api/src/middlewares/rate-limit.middleware.ts).
+
 ---
 
 ## 1. Modeled Production Topology (Split Managed Stack)

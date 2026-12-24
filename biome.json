@@ -38,7 +38,7 @@
       },
       "suspicious": {
         "recommended": true,
-        "noExplicitAny": "warn",
+        "noExplicitAny": "error",
         "noConsole": "warn",
         "noArrayIndexKey": "warn"
       },

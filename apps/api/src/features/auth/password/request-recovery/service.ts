@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import type { PasswordRecoveryRequestDTO } from "@health-vitals/contracts";
 import { renderPasswordResetEmail } from "@health-vitals/emails";
 import type { Database, Logger, MailProvider } from "@health-vitals/platform";
+import { getWebUrlEnv } from "@health-vitals/platform/config/env";
 import { hashOpaqueToken } from "../../token-hash.ts";
 
 export class RequestRecoveryService {
@@ -35,7 +36,7 @@ export class RequestRecoveryService {
       [user.id, tokenHash, expiresAt],
     );
 
-    const webUrl = process.env.WEB_URL || "http://localhost:5173";
+    const webUrl = getWebUrlEnv();
     const resetLink = `${webUrl}/reset-password?token=${encodeURIComponent(token)}&email=${encodeURIComponent(email)}`;
     const renderedEmail = await renderPasswordResetEmail({
       resetUrl: resetLink,

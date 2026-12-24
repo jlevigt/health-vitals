@@ -117,6 +117,7 @@ describe("LLM Processor", () => {
       // Verify report was created
       const report = await getReportByFileId(db, file.id);
       expect(report).not.toBeNull();
+      if (!report) throw new Error("Expected report");
       expect(report.lab_name).toBe("Test Lab");
       expect(report.collection_date.toISOString().slice(0, 10)).toBe("2025-01-15");
 

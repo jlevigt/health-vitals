@@ -49,6 +49,9 @@ jobs:
       - name: Lint
         run: bun run lint
 
+      - name: Architecture Check
+        run: bun run arch:check
+
       - name: Infra Config Check
         run: bun run infra:check
 

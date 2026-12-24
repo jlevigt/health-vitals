@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import type { RefreshDTO } from "@health-vitals/contracts";
 import type { Database, Logger } from "@health-vitals/platform";
 import { AppError } from "@health-vitals/platform";
+import { getJwtSecretEnv } from "@health-vitals/platform/config/env";
 import jwt from "jsonwebtoken";
 import { hashOpaqueToken, verifyOpaqueToken } from "../token-hash.ts";
 
@@ -23,7 +24,8 @@ export class RefreshTokenService {
   ) {}
 
   async execute({ refreshToken }: RefreshDTO) {
-    if (!process.env.SECRET_JWT_KEY) {
+    const jwtSecret = getJwtSecretEnv();
+    if (!jwtSecret) {
       throw new AppError("Internal server error: JWT Key not found", 500);
     }
 
@@ -86,7 +88,7 @@ export class RefreshTokenService {
     }
 
     // Generate new JWT
-    const newAccessToken = jwt.sign({}, process.env.SECRET_JWT_KEY, {
+    const newAccessToken = jwt.sign({}, jwtSecret, {
       subject: session.user_id,
       expiresIn: "15m",
     });

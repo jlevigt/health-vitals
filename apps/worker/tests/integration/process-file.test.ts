@@ -90,6 +90,7 @@ describe("Process File Integration", () => {
       // Verify report was created
       const report = await getReportByFileId(db, file.id);
       expect(report).not.toBeNull();
+      if (!report) throw new Error("Expected report");
 
       // Verify observations were created (from MockLLMProvider)
       const observations = await getObservationsByReportId(db, report.id);
@@ -145,6 +146,7 @@ describe("Process File Integration", () => {
       // Verify report was created
       const report = await getReportByFileId(db, file.id);
       expect(report).not.toBeNull();
+      if (!report) throw new Error("Expected report");
 
       // Verify observations were created
       const observations = await getObservationsByReportId(db, report.id);

@@ -1,3 +1,4 @@
+import { isProductionEnv } from "@health-vitals/platform/config/env";
 import type { Request, Response } from "express";
 import type { RefreshTokenService } from "./service.ts";
 
@@ -19,7 +20,7 @@ export class RefreshTokenController {
     // Set new refreshToken in HttpOnly cookie
     res.cookie("refreshToken", newRefreshToken, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
+      secure: isProductionEnv(),
       sameSite: "strict",
       path: "/auth",
       maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days

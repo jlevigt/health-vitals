@@ -18,9 +18,10 @@ Comprehensive health metrics management and AI-powered lab report extraction.
 │   └── platform/       # Unified platform layer (@health-vitals/platform)
 ├── tests/
 │   └── e2e/            # End-to-end system tests
-├── database/           # SQL Migrations
-├── docs/               # System architecture & API documentation
+├── database/           # Timestamped forward-only SQL migrations
+├── docs/               # Architecture, ADRs, API/AsyncAPI, design system & operations docs
 ├── infra/              # Production deployment configs (Fly.io, DNS, env contract)
+├── loadtests/          # Local Grafana k6 & Breakscale capacity test suite
 ├── compose.yml         # Root Docker Compose for local stack
 ├── neon.ts             # Neon Postgres & Object Storage config
 └── README.md
@@ -28,9 +29,9 @@ Comprehensive health metrics management and AI-powered lab report extraction.
 
 ## 🛠️ Tech Stack
 
-- **Runtime:** [Bun](https://bun.sh/)
+- **Runtime:** [Bun](https://bun.sh/) (`1.3.12`, pinned in `.mise.toml`)
 - **Backend:** Express 5, TypeScript 6, PostgreSQL, Pino Logger
-- **Frontend:** React 19, Vite 8, Recharts, Tailwind CSS 4, i18next
+- **Frontend:** React 19, Vite 8, Recharts, Tailwind CSS 4, i18next (`pt-BR` / `en-US`)
 - **Emails:** React Email v6, Resend
 - **AI:** Google Gemini (Generative AI) / Ollama
 - **Local Infra:** Docker Compose, Traefik, PostgreSQL, RabbitMQ, MinIO
@@ -40,13 +41,14 @@ Comprehensive health metrics management and AI-powered lab report extraction.
 
 ### 1. Prerequisites
 
-Ensure you have [Bun](https://bun.sh/) and [Docker](https://www.docker.com/) installed.
+Ensure you have [Bun](https://bun.sh/) (or [`mise`](https://mise.jdx.dev/)) and [Docker](https://www.docker.com/) installed.
 
 ### 2. Installation
 
 ```bash
 bun install
 bash scripts/setup-hooks.sh
+cp .env.example .env
 ```
 
 ### 3. Local Development
@@ -79,7 +81,7 @@ docker compose up --build
 
 We follow a **Test Pyramid** approach using `bun test`:
 
-- **Unit Tests:** Co-located next to source files (`*.test.ts` / `*.unit.test.ts`).
+- **Unit Tests:** Co-located next to source files (`*.test.ts`) and under `packages/*/tests/` & `tests/`.
 - **Integration Tests:** Located in `apps/*/tests/integration/` (Supertest + real PostgreSQL & RabbitMQ).
 - **E2E Tests:** Located in `tests/e2e/system.e2e.test.ts` (native Bun `fetch` against a running stack).
 
@@ -87,6 +89,7 @@ Run checks from root:
 
 ```bash
 bun run lint
+bun run arch:check
 bun run infra:check
 bun run typecheck
 bun run test
@@ -96,8 +99,9 @@ bun run test:e2e   # requires running stack
 ## 📖 Documentation
 
 - [Documentation Hub](./docs/README.md)
-- [System Architecture](./docs/architecture/README.md)
-- [HTTP API Docs (`/docs` & `/openapi.json`)](./docs/api/README.md)
-- [Infrastructure Inventory](./docs/architecture/infrastructure.md) & [Production Deployment Guide](./infra/README.md)
-- [Dependencies & Testing Strategy](./docs/architecture/dependencies-and-testing.md)
-- [Backend API Guide](./apps/api/README.md) | [Frontend Guide](./apps/web/README.md) | [Worker Guide](./apps/worker/README.md)
+- [System Architecture & Capacity](./docs/architecture/README.md)
+- [Architecture Decision Records (ADRs)](./docs/adr/README.md)
+- [HTTP API & Async Messaging Contracts](./docs/api/README.md)
+- [Design System & Frontend Conventions](./docs/design-system/README.md)
+- [Operational Runbooks](./docs/operations/README.md)
+- [Production Deployment Runbook](./infra/README.md) & [Load Testing Suite](./loadtests/README.md)

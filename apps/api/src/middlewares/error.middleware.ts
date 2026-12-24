@@ -8,7 +8,7 @@ export const errorMiddleware = (err: Error, _req: Request, res: Response, _next:
     return res.status(400).json({
       message: "Validation error",
       // Formatamos o erro para mostrar qual campo falhou e por quê
-      issues: err.issues.map((issue: any) => ({
+      issues: err.issues.map((issue) => ({
         path: issue.path.join("."), // Ex: "address.zipcode"
         message: issue.message,
       })),
