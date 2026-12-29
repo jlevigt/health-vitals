@@ -44,6 +44,38 @@
     "message": "Unable to load health trends. Please try again later.",
     "retryCta": "Retry Connection"
   },
+  "profiles": {
+    "title": "Clinical Health Profiles",
+    "subtitle": "Biomarkers grouped by physiological panel with latest reference status.",
+    "detailedTrends": "Detailed Trends",
+    "biomarkerCount": "{{count}} biomarkers",
+    "biomarkerCount_one": "{{count}} biomarker",
+    "biomarkerCount_other": "{{count}} biomarkers",
+    "sparklineAria": "{{label}} trend with {{count}} readings, status {{status}}",
+    "sparklineAria_one": "{{label}} trend with {{count}} reading, status {{status}}",
+    "sparklineAria_other": "{{label}} trend with {{count}} readings, status {{status}}",
+    "groups": {
+      "lipid": "Lipid Profile",
+      "metabolic": "Metabolic Profile",
+      "renal": "Renal Profile",
+      "hepatic": "Hepatic Profile",
+      "hematology": "Hematology Profile",
+      "other": "Other Biomarkers"
+    },
+    "status": {
+      "normal": "Normal",
+      "low": "Low",
+      "high": "High",
+      "unknown": "Unknown"
+    },
+    "summary": {
+      "allInRange": "All in range",
+      "needsAttention": "{{count}} out of range",
+      "needsAttention_one": "{{count}} out of range",
+      "needsAttention_other": "{{count}} out of range",
+      "noReference": "No reference"
+    }
+  },
   "biomarkers": {
     "total_cholesterol": "Total Cholesterol",
     "ldl_cholesterol": "LDL Cholesterol",
@@ -64,6 +96,19 @@
     "estimated_gfr": "Estimated GFR",
     "albumin": "Albumin",
     "sodium": "Sodium",
-    "potassium": "Potassium"
+    "potassium": "Potassium",
+    "ast": "AST (SGOT)",
+    "alt": "ALT (SGPT)",
+    "ggt": "GGT",
+    "total_bilirubin": "Total Bilirubin",
+    "direct_bilirubin": "Direct Bilirubin",
+    "indirect_bilirubin": "Indirect Bilirubin",
+    "alkaline_phosphatase": "Alkaline Phosphatase",
+    "hemoglobin": "Hemoglobin",
+    "hematocrit": "Hematocrit",
+    "erythrocytes": "Red Blood Cells (RBC)",
+    "leukocytes": "White Blood Cells (WBC)",
+    "platelets": "Platelets",
+    "ferritin": "Ferritin"
   }
 }

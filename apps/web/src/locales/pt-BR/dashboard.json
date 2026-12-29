@@ -44,6 +44,38 @@
     "message": "Não foi possível carregar suas tendências de saúde. Tente novamente mais tarde.",
     "retryCta": "Tentar novamente"
   },
+  "profiles": {
+    "title": "Perfis Clínicos de Saúde",
+    "subtitle": "Biomarcadores agrupados por painel fisiológico com o status mais recente.",
+    "detailedTrends": "Tendências Detalhadas",
+    "biomarkerCount": "{{count}} biomarcadores",
+    "biomarkerCount_one": "{{count}} biomarcador",
+    "biomarkerCount_other": "{{count}} biomarcadores",
+    "sparklineAria": "Tendência de {{label}} com {{count}} medições, status {{status}}",
+    "sparklineAria_one": "Tendência de {{label}} com {{count}} medição, status {{status}}",
+    "sparklineAria_other": "Tendência de {{label}} com {{count}} medições, status {{status}}",
+    "groups": {
+      "lipid": "Perfil Lipídico",
+      "metabolic": "Perfil Metabólico",
+      "renal": "Perfil Renal",
+      "hepatic": "Perfil Hepático",
+      "hematology": "Perfil Hematológico",
+      "other": "Outros Biomarcadores"
+    },
+    "status": {
+      "normal": "Normal",
+      "low": "Baixo",
+      "high": "Elevado",
+      "unknown": "Indeterminado"
+    },
+    "summary": {
+      "allInRange": "Todos na faixa",
+      "needsAttention": "{{count}} fora da faixa",
+      "needsAttention_one": "{{count}} fora da faixa",
+      "needsAttention_other": "{{count}} fora da faixa",
+      "noReference": "Sem referência"
+    }
+  },
   "biomarkers": {
     "total_cholesterol": "Colesterol Total",
     "ldl_cholesterol": "Colesterol LDL",
@@ -64,6 +96,19 @@
     "estimated_gfr": "TFG Estimada",
     "albumin": "Albumina",
     "sodium": "Sódio",
-    "potassium": "Potássio"
+    "potassium": "Potássio",
+    "ast": "TGO (AST)",
+    "alt": "TGP (ALT)",
+    "ggt": "GGT",
+    "total_bilirubin": "Bilirrubina Total",
+    "direct_bilirubin": "Bilirrubina Direta",
+    "indirect_bilirubin": "Bilirrubina Indireta",
+    "alkaline_phosphatase": "Fosfatase Alcalina",
+    "hemoglobin": "Hemoglobina",
+    "hematocrit": "Hematócrito",
+    "erythrocytes": "Hemácias",
+    "leukocytes": "Leucócitos",
+    "platelets": "Plaquetas",
+    "ferritin": "Ferritina"
   }
 }

@@ -13,9 +13,11 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { useDashboardQuery } from "@/api/queries";
 import { ChartFocusModal } from "@/components/ChartFocusModal";
+import { HealthProfileCard } from "@/components/HealthProfileCard";
 import { evaluatePointStatus, TrendChart } from "@/components/TrendChart";
 import { Button, buttonVariants } from "@/components/ui";
 import { cn } from "@/utils/cn";
+import { groupBiomarkersByProfile } from "./healthProfiles";
 
 const CATEGORIES: readonly DashboardCategory[] = [
   "lipid_panel",
@@ -55,7 +57,7 @@ function summarizePanel(seriesList: TrendSeries[]): PanelSummary {
   };
 }
 
-interface DashboardContentProps {
+export interface DashboardContentProps {
   loading: boolean;
   hasError: boolean;
   isRetrying: boolean;
@@ -64,7 +66,7 @@ interface DashboardContentProps {
   onExpandSeries: (series: TrendSeries) => void;
 }
 
-const DashboardContent: React.FC<DashboardContentProps> = ({
+export const DashboardContent: React.FC<DashboardContentProps> = ({
   loading,
   hasError,
   isRetrying,
@@ -73,6 +75,7 @@ const DashboardContent: React.FC<DashboardContentProps> = ({
   onExpandSeries,
 }) => {
   const { t } = useTranslation("dashboard");
+  const profileGroups = useMemo(() => groupBiomarkersByProfile(data), [data]);
 
   if (loading) {
     return (
@@ -123,12 +126,43 @@ const DashboardContent: React.FC<DashboardContentProps> = ({
 
   if (data.length > 0) {
     return (
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-        {data.map((series) => (
-          <div key={series.canonical_name} className="h-[270px]">
-            <TrendChart series={series} onExpand={() => onExpandSeries(series)} />
+      <div className="space-y-6">
+        <section aria-labelledby="health-profiles-heading" className="space-y-3">
+          <div className="space-y-0.5">
+            <h2
+              id="health-profiles-heading"
+              className="font-display text-base font-bold text-on-surface"
+            >
+              {t("profiles.title")}
+            </h2>
+            <p className="text-xs text-on-surface-variant">{t("profiles.subtitle")}</p>
           </div>
-        ))}
+
+          <div
+            className={cn("grid grid-cols-1 gap-4", profileGroups.length > 1 && "xl:grid-cols-2")}
+          >
+            {profileGroups.map((group) => (
+              <HealthProfileCard key={group.id} group={group} onSelectSeries={onExpandSeries} />
+            ))}
+          </div>
+        </section>
+
+        <section aria-labelledby="detailed-trends-heading" className="space-y-3">
+          <h2
+            id="detailed-trends-heading"
+            className="font-display text-base font-bold text-on-surface"
+          >
+            {t("profiles.detailedTrends")}
+          </h2>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            {data.map((series) => (
+              <div key={series.canonical_name} className="h-[270px]">
+                <TrendChart series={series} onExpand={() => onExpandSeries(series)} />
+              </div>
+            ))}
+          </div>
+        </section>
       </div>
     );
   }
