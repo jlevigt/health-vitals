@@ -40,7 +40,8 @@ If the contract affects `apps/web`:
 ## 5. Verify Deterministically
 
 ```bash
-bun test packages/contracts apps/api/src/docs apps/web/src/locales/i18n.test.ts
+bun --filter @health-vitals/contracts test
+bun test apps/api/src/docs apps/web/src/locales/i18n.test.ts
 bun run arch:check
 bun run typecheck
 ```

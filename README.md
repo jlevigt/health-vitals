@@ -17,12 +17,15 @@ Comprehensive health metrics management and AI-powered lab report extraction.
 │   ├── emails/         # Branded React Email templates (@health-vitals/emails)
 │   └── platform/       # Unified platform layer (@health-vitals/platform)
 ├── tests/
-│   └── e2e/            # End-to-end system tests
+│   ├── architecture/   # Monorepo-wide architecture boundary tests
+│   ├── e2e/            # End-to-end system tests (*.e2e.test.ts)
+│   ├── evals/          # Opt-in real Gemini QA accuracy evaluations (GEMINI_API_KEY in .env / qa env)
+│   ├── fixtures/       # Shared programmatic PDF builders & clinical extraction datasets
+│   └── load-tests/     # Local Grafana k6 & Breakscale capacity test suite
 ├── database/           # Timestamped forward-only SQL migrations
-├── docs/               # Architecture, ADRs, API/AsyncAPI, design system & operations docs
-├── infra/              # Production deployment configs (Fly.io, DNS, env contract)
-├── loadtests/          # Local Grafana k6 & Breakscale capacity test suite
-├── compose.yml         # Root Docker Compose for local stack
+├── docs/               # Architecture, contracts, engineering, design system, operations & ADRs
+├── infra/              # Production deployment configs (Fly.io, OpenTofu IaC, DNS, env contract)
+├── compose.yml         # Root Docker Compose (infra-only default; --profile full-stack for QA)
 ├── neon.ts             # Neon Postgres & Object Storage config
 └── README.md
 ```
@@ -51,9 +54,9 @@ bash scripts/setup-hooks.sh
 cp .env.example .env
 ```
 
-### 3. Local Development
+### 3. Local Development (Hybrid Default)
 
-Start local infrastructure, run migrations, and launch the services you need:
+Start only infrastructure dependencies (`postgres`, `rabbitmq`, `minio`) in Docker, run migrations, and launch the apps you need natively:
 
 ```bash
 bun run infra:up
@@ -71,19 +74,26 @@ For offline frontend development using Mock Service Worker (MSW):
 bun --filter @health-vitals/web dev:mock
 ```
 
-### 4. Running the Full Stack in Docker (Production-like)
+### 4. Full-Stack Local QA / Production-like Verification
+
+Use the `full-stack` Compose profile (`traefik`, `migrator`, `api`, `worker`, `web` plus infra):
 
 ```bash
-docker compose up --build
+bun run stack:up
+bun run stack:down
 ```
 
 ## 🧪 Testing & Quality Checks
 
-We follow a **Test Pyramid** approach using `bun test`:
+We follow a standardized layered testing pyramid using `bun test` (see [`docs/engineering/testing-strategy.md`](./docs/engineering/testing-strategy.md)):
 
-- **Unit Tests:** Co-located next to source files (`*.test.ts`) and under `packages/*/tests/` & `tests/`.
-- **Integration Tests:** Located in `apps/*/tests/integration/` (Supertest + real PostgreSQL & RabbitMQ).
-- **E2E Tests:** Located in `tests/e2e/system.e2e.test.ts` (native Bun `fetch` against a running stack).
+- **Unit Tests (`*.test.ts`):** Colocated next to source files under `src/` (zero `.env` or infrastructure required).
+- **Harness Tests:** Under `packages/platform/tests/harness/` (golden-dataset clinical extraction regression tests).
+- **Architecture Tests:** Under `tests/architecture/` (monorepo dependency and boundary verification).
+- **Integration Tests:** Under `apps/*/tests/integration/` (Supertest + real PostgreSQL & RabbitMQ, synthetic PDFs, in-memory storage fake).
+- **LLM QA Evals (`test:eval`):** Under `tests/evals/` (opt-in real Gemini accuracy checks using `GEMINI_API_KEY` — set your `health-vitals-qa` key locally in `.env` or in the GitHub `qa` Environment; manual workflow `llm-eval.yml`).
+- **E2E Tests:** Under `tests/e2e/system.e2e.test.ts` (opt-in native Bun `fetch` against a running stack).
+- **Load Tests:** Under `tests/load-tests/` (Grafana k6 capacity suite).
 
 Run checks from root:
 
@@ -92,16 +102,22 @@ bun run lint
 bun run arch:check
 bun run infra:check
 bun run typecheck
-bun run test
-bun run test:e2e   # requires running stack
+bun run test               # fast default: unit + architecture + harness (zero infra)
+bun run test:unit          # colocated unit tests only
+bun run test:integration   # requires local Postgres/RabbitMQ (.env)
+bun run test:ci            # explicit CI orchestration (test + test:integration)
+bun run test:eval          # opt-in; uses GEMINI_API_KEY from .env (health-vitals-qa)
+bun run test:e2e           # opt-in; requires running stack
 ```
 
 ## 📖 Documentation
 
+- [Contributing Guide](./CONTRIBUTING.md)
 - [Documentation Hub](./docs/README.md)
-- [System Architecture & Capacity](./docs/architecture/README.md)
-- [Architecture Decision Records (ADRs)](./docs/adr/README.md)
-- [HTTP API & Async Messaging Contracts](./docs/api/README.md)
+- [Architecture & System Topology](./docs/architecture/README.md)
+- [Contracts (HTTP OpenAPI & AsyncAPI)](./docs/contracts/README.md)
+- [Engineering: Testing, Quality Gates & Capacity](./docs/engineering/README.md) ([HTML Quality Gates Summary](./docs/engineering/quality-gates-summary.html))
 - [Design System & Frontend Conventions](./docs/design-system/README.md)
 - [Operational Runbooks](./docs/operations/README.md)
-- [Production Deployment Runbook](./infra/README.md) & [Load Testing Suite](./loadtests/README.md)
+- [Architecture Decision Records (ADRs)](./docs/adr/README.md)
+- [Production Deployment & IaC](./infra/README.md) · [OpenTofu (`infra/tofu/`)](./infra/tofu/README.md) · [Load Testing Suite](./tests/load-tests/README.md)

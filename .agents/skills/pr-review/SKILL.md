@@ -25,10 +25,10 @@ bun run lint
 bun run arch:check
 bun run infra:check
 bun run typecheck
-bun run test
+bun run test:ci
 ```
 
-If local PostgreSQL or RabbitMQ containers are not running, execute unit, contract, and architecture test suites explicitly and report which integration suites were skipped.
+If local PostgreSQL or RabbitMQ containers are not running, run `bun run test` (fast zero-infra unit + architecture + harness suite) and report that `bun run test:integration` was skipped.
 
 ## 3. Architectural & Code Quality Review
 

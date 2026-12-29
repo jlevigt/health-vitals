@@ -1,4 +1,4 @@
-# HTTP API Documentation
+# HTTP API Documentation (OpenAPI 3.0.3)
 
 Health Vitals exposes an OpenAPI 3.0.3 contract generated directly from [`@health-vitals/contracts`](../../packages/contracts/) Zod v4 schemas via `z.toJSONSchema(..., { target: "openapi-3.0" })`. There is no static `openapi.yaml` file to maintain separately.
 
@@ -19,10 +19,9 @@ Health Vitals exposes an OpenAPI 3.0.3 contract generated directly from [`@healt
 1. Define or update request/response schemas in [`packages/contracts/src/`](../../packages/contracts/src/).
 2. Register or update endpoint metadata in [`apps/api/src/docs/openapi.ts`](../../apps/api/src/docs/openapi.ts).
 3. Verify contract coverage and schema fidelity with:
-
-```bash
-bun test apps/api/src/docs/openapi.test.ts
-```
+   ```bash
+   bun test apps/api/src/docs/openapi.test.ts
+   ```
 
 Swagger UI is bundled locally via `swagger-ui-express` and fetches `/openapi.json` dynamically so it works identically offline in local development and in production.
 
@@ -38,4 +37,4 @@ Swagger UI is bundled locally via `swagger-ui-express` and fetches `/openapi.jso
 curl -s http://localhost:3000/openapi.json | jq '.paths | keys'
 ```
 
-You can import `/openapi.json` directly into Postman, Insomnia, Bruno, Hoppscotch, or OpenAPI TypeScript/SDK generators without interacting with Swagger UI.
+Import `/openapi.json` directly into Postman, Insomnia, Bruno, Hoppscotch, or OpenAPI TypeScript/SDK generators without interacting with Swagger UI.

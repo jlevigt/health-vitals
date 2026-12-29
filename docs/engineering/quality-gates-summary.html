@@ -1,0 +1,809 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Health Vitals — Code Quality &amp; Quality Gates Summary</title>
+  <style>
+    :root {
+      --primary: #0f766e;
+      --primary-hover: #115e59;
+      --primary-soft: #f0fdfa;
+      --primary-border: #99f6e4;
+      --surface: #f8fafc;
+      --surface-elevated: #ffffff;
+      --text: #0f172a;
+      --text-muted: #475569;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --success: #059669;
+      --success-bg: #ecfdf5;
+      --warning: #b45309;
+      --warning-bg: #fffbeb;
+      --warning-border: #fde68a;
+      --info: #0369a1;
+      --info-bg: #f0f9ff;
+      --info-border: #bae6fd;
+      --code-bg: #f1f5f9;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+      --radius: 12px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--surface);
+      color: var(--text);
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 2rem 1.25rem 4rem;
+    }
+
+    header.hero {
+      background: linear-gradient(135deg, #0f766e 0%, #115e59 60%, #134e4a 100%);
+      color: #ffffff;
+      border-radius: 16px;
+      padding: 2rem 2.25rem;
+      box-shadow: 0 10px 25px rgba(15, 118, 110, 0.18);
+      margin-bottom: 1.75rem;
+    }
+
+    .hero-top {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.75rem;
+      margin-bottom: 0.75rem;
+    }
+
+    .brand {
+      font-size: 0.85rem;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      opacity: 0.9;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      background: rgba(255, 255, 255, 0.16);
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      padding: 0.28rem 0.75rem;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #5eead4;
+    }
+
+    header.hero h1 {
+      margin: 0 0 0.45rem;
+      font-size: clamp(1.5rem, 3vw, 2.1rem);
+      letter-spacing: -0.02em;
+      line-height: 1.2;
+    }
+
+    .hero p {
+      margin: 0;
+      max-width: 72ch;
+      color: rgba(255, 255, 255, 0.9);
+      font-size: 0.97rem;
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 1rem;
+      margin-bottom: 2rem;
+    }
+
+    .kpi-card {
+      background: var(--surface-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1.1rem 1.25rem;
+      box-shadow: var(--shadow);
+    }
+
+    .kpi-value {
+      font-size: 1.65rem;
+      font-weight: 700;
+      color: var(--primary);
+      font-variant-numeric: tabular-nums;
+      line-height: 1.15;
+    }
+
+    .kpi-label {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      margin-top: 0.25rem;
+    }
+
+    section {
+      margin-bottom: 2.25rem;
+    }
+
+    section h2 {
+      font-size: 1.2rem;
+      margin: 0 0 0.85rem;
+      letter-spacing: -0.015em;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .section-subtitle {
+      margin: -0.5rem 0 1rem;
+      color: var(--text-muted);
+      font-size: 0.92rem;
+    }
+
+    .pipeline {
+      background: var(--surface-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1.25rem;
+      box-shadow: var(--shadow);
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 0.75rem;
+      align-items: stretch;
+    }
+
+    .stage-box {
+      position: relative;
+      border: 1px solid var(--primary-border);
+      background: var(--primary-soft);
+      border-radius: 10px;
+      padding: 0.85rem 0.9rem;
+    }
+
+    .stage-num {
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--primary);
+      margin-bottom: 0.25rem;
+    }
+
+    .stage-title {
+      font-weight: 700;
+      font-size: 0.9rem;
+      margin-bottom: 0.2rem;
+    }
+
+    .stage-desc {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      line-height: 1.4;
+    }
+
+    .filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-bottom: 1.1rem;
+    }
+
+    .filter-btn {
+      appearance: none;
+      border: 1px solid var(--border-strong);
+      background: var(--surface-elevated);
+      color: var(--text-muted);
+      font: inherit;
+      font-size: 0.84rem;
+      font-weight: 600;
+      padding: 0.42rem 0.85rem;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .filter-btn:hover {
+      border-color: var(--primary);
+      color: var(--primary);
+    }
+
+    .filter-btn[aria-pressed="true"] {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #ffffff;
+    }
+
+    .gate-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 1rem;
+    }
+
+    .gate-card {
+      background: var(--surface-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1.2rem 1.3rem;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 0.65rem;
+    }
+
+    .gate-card[hidden] {
+      display: none;
+    }
+
+    .gate-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 0.75rem;
+    }
+
+    .gate-header h3 {
+      margin: 0;
+      font-size: 1rem;
+      line-height: 1.3;
+    }
+
+    .badge {
+      flex-shrink: 0;
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 0.2rem 0.55rem;
+      border-radius: 999px;
+      border: 1px solid transparent;
+      white-space: nowrap;
+    }
+
+    .badge-active {
+      background: var(--success-bg);
+      color: var(--success);
+      border-color: #a7f3d0;
+    }
+
+    .badge-stage {
+      background: var(--info-bg);
+      color: var(--info);
+      border-color: var(--info-border);
+    }
+
+    .gate-card p {
+      margin: 0;
+      font-size: 0.88rem;
+      color: var(--text-muted);
+    }
+
+    .gate-card ul {
+      margin: 0;
+      padding-left: 1.15rem;
+      font-size: 0.85rem;
+      color: var(--text);
+    }
+
+    .gate-card li + li {
+      margin-top: 0.25rem;
+    }
+
+    .meta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+      align-items: center;
+      margin-top: auto;
+      padding-top: 0.55rem;
+      border-top: 1px solid var(--border);
+      font-size: 0.78rem;
+    }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.82em;
+      background: var(--code-bg);
+      padding: 0.14em 0.38em;
+      border-radius: 5px;
+      color: #0f172a;
+    }
+
+    .table-wrap {
+      background: var(--surface-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.85rem;
+    }
+
+    th,
+    td {
+      padding: 0.72rem 0.9rem;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+
+    th {
+      background: #f1f5f9;
+      font-size: 0.76rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+    }
+
+    tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    .gaps-box {
+      background: var(--warning-bg);
+      border: 1px solid var(--warning-border);
+      border-radius: var(--radius);
+      padding: 1.25rem 1.4rem;
+    }
+
+    .gaps-box h2 {
+      color: var(--warning);
+      margin-bottom: 0.35rem;
+    }
+
+    .gaps-box p {
+      margin: 0 0 0.85rem;
+      font-size: 0.9rem;
+      color: #78350f;
+    }
+
+    .gaps-list {
+      margin: 0;
+      padding-left: 1.2rem;
+      display: grid;
+      gap: 0.5rem;
+      font-size: 0.88rem;
+      color: #451a03;
+    }
+
+    footer {
+      margin-top: 2.5rem;
+      padding-top: 1.25rem;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 0.5rem;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+
+    @media print {
+      body {
+        background: #ffffff;
+      }
+
+      .container {
+        max-width: none;
+        padding: 0;
+      }
+
+      header.hero {
+        box-shadow: none;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+
+      .filter-bar {
+        display: none;
+      }
+
+      .gate-grid .gate-card[hidden] {
+        display: flex;
+      }
+
+      .gate-card,
+      .kpi-card,
+      .pipeline,
+      .table-wrap,
+      .gaps-box {
+        box-shadow: none;
+        break-inside: avoid;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <header class="hero">
+      <div class="hero-top">
+        <span class="brand">Health Vitals · Engineering Reference</span>
+        <span class="status-pill">
+          <span class="status-dot" aria-hidden="true"></span>
+          Existing Baseline — Active Today
+        </span>
+      </div>
+      <h1>Code Quality &amp; Quality Gates Summary</h1>
+      <p>
+        A complete, source-verified overview of every automated and procedural quality gate enforced across
+        Health Vitals today — from local Git hooks and static architecture checks through contract tests,
+        container secret-leak canaries, and production CD guardrails.
+      </p>
+    </header>
+
+    <div class="kpi-grid" aria-label="Summary metrics">
+      <div class="kpi-card">
+        <div class="kpi-value">9</div>
+        <div class="kpi-label">Active quality gate families</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-value">6</div>
+        <div class="kpi-label">Lifecycle stages covered</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-value">7</div>
+        <div class="kpi-label">Monorepo workspaces verified</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-value">3</div>
+        <div class="kpi-label">Observed optional future improvements</div>
+      </div>
+    </div>
+
+    <section aria-labelledby="pipeline-heading">
+      <h2 id="pipeline-heading">End-to-End Enforcement Pipeline</h2>
+      <p class="section-subtitle">
+        Changes progress through six verification layers before reaching production on Fly.io and Vercel.
+      </p>
+      <div class="pipeline">
+        <div class="stage-box">
+          <div class="stage-num">Stage 1</div>
+          <div class="stage-title">Pre-Commit Hooks</div>
+          <div class="stage-desc">Blocks <code>.env*</code>/<code>.neon</code>, scans secret prefixes, runs staged Biome &amp; Conventional Commits.</div>
+        </div>
+        <div class="stage-box">
+          <div class="stage-num">Stage 2</div>
+          <div class="stage-title">Static &amp; Parity Gates</div>
+          <div class="stage-desc"><code>lint</code>, <code>typecheck</code>, <code>arch:check</code>, and <code>infra:check</code> verify style, types, DAG, and IaC parity.</div>
+        </div>
+        <div class="stage-box">
+          <div class="stage-num">Stage 3</div>
+          <div class="stage-title">Tests &amp; Contracts</div>
+          <div class="stage-desc">Unit, architecture, clinical harness, OpenAPI/AsyncAPI/i18n parity, migrator guards &amp; integration.</div>
+        </div>
+        <div class="stage-box">
+          <div class="stage-num">Stage 4</div>
+          <div class="stage-title">Container Canary</div>
+          <div class="stage-desc">Builds all 4 Docker images on PR &amp; <code>main</code> push and verifies zero <code>.env*</code> or test leaks.</div>
+        </div>
+        <div class="stage-box">
+          <div class="stage-num">Stage 5</div>
+          <div class="stage-title">Production CD</div>
+          <div class="stage-desc">SHA-pinned actions, immutable image tags, direct migrations, Worker-before-API, and <code>/health</code> SHA check.</div>
+        </div>
+        <div class="stage-box">
+          <div class="stage-num">Stage 6</div>
+          <div class="stage-title">PR Governance</div>
+          <div class="stage-desc"><code>N / N+1</code> backward-compatibility checklist, scoped issues, and agent guardrail skills.</div>
+        </div>
+      </div>
+    </section>
+
+    <section aria-labelledby="gates-heading">
+      <h2 id="gates-heading">Active Quality Gate Families</h2>
+      <div class="filter-bar" role="toolbar" aria-label="Filter quality gates by lifecycle stage">
+        <button type="button" class="filter-btn" data-filter="all" aria-pressed="true">All (9)</button>
+        <button type="button" class="filter-btn" data-filter="pre-commit" aria-pressed="false">Pre-Commit (1)</button>
+        <button type="button" class="filter-btn" data-filter="ci-static" aria-pressed="false">Local / PR CI (4)</button>
+        <button type="button" class="filter-btn" data-filter="tests" aria-pressed="false">Tests &amp; Contracts (1)</button>
+        <button type="button" class="filter-btn" data-filter="cd" aria-pressed="false">Container &amp; CD (2)</button>
+        <button type="button" class="filter-btn" data-filter="governance" aria-pressed="false">Governance (1)</button>
+      </div>
+
+      <div class="gate-grid" id="gate-grid">
+        <article class="gate-card" data-stage="pre-commit">
+          <div class="gate-header">
+            <h3>1. Local Git Hooks</h3>
+            <span class="badge badge-stage">Pre-Commit</span>
+          </div>
+          <p>First line of defense installed per clone with <code>bash scripts/setup-hooks.sh</code>.</p>
+          <ul>
+            <li>Blocks staging <code>.env</code>, <code>.env.*</code> (except examples/mock), and <code>.neon</code>.</li>
+            <li>Scans staged added lines for live key prefixes (<code>re_</code>, <code>AIza</code>, <code>ghp_</code>, <code>github_pat_</code>, <code>napi_</code>).</li>
+            <li>Runs <code>bunx biome check --staged --no-errors-on-unmatched</code>.</li>
+            <li>Enforces Conventional Commits format on commit messages.</li>
+          </ul>
+          <div class="meta-row">
+            <span class="badge badge-active">Active</span>
+            <code>.githooks/pre-commit</code>
+            <code>.githooks/commit-msg</code>
+          </div>
+        </article>
+
+        <article class="gate-card" data-stage="ci-static">
+          <div class="gate-header">
+            <h3>2. Biome Lint &amp; Format</h3>
+            <span class="badge badge-stage">Local / PR CI</span>
+          </div>
+          <p>Single Rust linter, formatter, and import organizer replacing ESLint + Prettier across the monorepo.</p>
+          <ul>
+            <li>Enforces 2-space indent, 100-char line width, double quotes, and organized imports.</li>
+            <li><code>recommended</code> rules across complexity, correctness, performance, security, style, suspicious, and a11y.</li>
+            <li>Hard error: <code>noExplicitAny: "error"</code>. Tailwind v4 directives parsed cleanly.</li>
+          </ul>
+          <div class="meta-row">
+            <span class="badge badge-active">Active</span>
+            <code>bun run lint</code>
+            <code>biome.json</code>
+          </div>
+        </article>
+
+        <article class="gate-card" data-stage="ci-static">
+          <div class="gate-header">
+            <h3>3. Strict TypeScript Compilation</h3>
+            <span class="badge badge-stage">Local / PR CI</span>
+          </div>
+          <p>Verifies static type safety across all 7 workspaces with <code>tsc</code>.</p>
+          <ul>
+            <li><code>strict: true</code>, <code>isolatedModules: true</code>, <code>noUnusedLocals</code>, <code>noUnusedParameters</code>, <code>noImplicitReturns</code>, <code>noFallthroughCasesInSwitch</code>.</li>
+            <li>Zero emit during typecheck; frontend also verifies <code>vite build</code>.</li>
+            <li>Covers colocated unit tests and <code>packages/platform/tests/harness/</code>.</li>
+          </ul>
+          <div class="meta-row">
+            <span class="badge badge-active">Active</span>
+            <code>bun run typecheck</code>
+            <code>tsconfig.json</code>
+          </div>
+        </article>
+
+        <article class="gate-card" data-stage="ci-static">
+          <div class="gate-header">
+            <h3>4. Architecture Fitness Function</h3>
+            <span class="badge badge-stage">Local / PR CI</span>
+          </div>
+          <p>Custom AST-light boundary analyzer preventing monorepo coupling and layer violations.</p>
+          <ul>
+            <li>Enforces workspace DAG: leaf packages have zero internal deps; <code>platform</code> depends only on <code>contracts</code>.</li>
+            <li>Blocks cross-app imports, relative workspace escapes, and unexported deep subpaths.</li>
+            <li>Forbids direct <code>process.env</code> outside <code>packages/platform/src/config/env.ts</code> and direct <code>pg</code>/<code>amqplib</code> in features/consumers.</li>
+          </ul>
+          <div class="meta-row">
+            <span class="badge badge-active">Active</span>
+            <code>bun run arch:check</code>
+            <code>scripts/check-architecture.ts</code>
+          </div>
+        </article>
+
+        <article class="gate-card" data-stage="ci-static">
+          <div class="gate-header">
+            <h3>5. Infrastructure &amp; Env Parity Check</h3>
+            <span class="badge badge-stage">Local / PR CI</span>
+          </div>
+          <p>Prevents silent drift between environment schemas, Fly.io, Vercel, Neon, OpenTofu, and workflows.</p>
+          <ul>
+            <li>Verifies <code>lab-reports</code> bucket parity across <code>neon.ts</code>, Fly TOMLs, and <code>production.env.example</code>.</li>
+            <li>Enforces segregated <code>parseApiEnv</code>/<code>parseWorkerEnv</code>/<code>parseMigratorEnv</code> and alphabetical env templates.</li>
+            <li>Checks CD SHA pinning, <code>--ha=false</code>, ordering, OpenTofu <code>prevent_destroy = true</code>, and zero committed <code>*.tfstate*</code>/<code>*.tfvars</code>.</li>
+          </ul>
+          <div class="meta-row">
+            <span class="badge badge-active">Active</span>
+            <code>bun run infra:check</code>
+            <code>scripts/check-infra-config.ts</code>
+          </div>
+        </article>
+
+        <article class="gate-card" data-stage="tests">
+          <div class="gate-header">
+            <h3>6. Test Pyramid &amp; Contract Gates</h3>
+            <span class="badge badge-stage">Tests &amp; Contracts</span>
+          </div>
+          <p>Layered <code>bun test</code> suite separating fast zero-infra checks from DB/broker integration and opt-in suites.</p>
+          <ul>
+            <li><strong>Unit (<code>test:unit</code>):</strong> Colocated <code>src/*.test.ts</code> including OpenAPI, AsyncAPI, i18n parity, and migrator SQL guards.</li>
+            <li><strong>Architecture &amp; Harness:</strong> <code>tests/architecture/</code> &amp; <code>packages/platform/tests/harness/clinical-extraction.test.ts</code>.</li>
+            <li><strong>Integration (<code>test:integration</code>):</strong> Real Postgres &amp; RabbitMQ in <code>apps/*/tests/integration/</code>.</li>
+            <li><strong>Opt-in only:</strong> Real Gemini QA evals (<code>test:eval</code> via manual <code>llm-eval.yml</code> using <code>GEMINI_API_KEY</code> in the <code>qa</code> environment), system E2E (<code>test:e2e</code>), and Grafana k6 (<code>loadtest</code>).</li>
+          </ul>
+          <div class="meta-row">
+            <span class="badge badge-active">Active</span>
+            <code>bun run test</code>
+            <code>bun run test:ci</code>
+          </div>
+        </article>
+
+        <article class="gate-card" data-stage="cd">
+          <div class="gate-header">
+            <h3>7. Docker Secret-Leak Canary</h3>
+            <span class="badge badge-stage">Container &amp; CD</span>
+          </div>
+          <p>Runs on every PR and push to <code>main</code> after <code>integration</code> to guard production container hygiene (with GHA layer caching).</p>
+          <ul>
+            <li>Creates a canary <code>.env.production</code> file prior to Docker builds.</li>
+            <li>Builds <code>api</code>, <code>worker</code>, <code>migrator</code>, and <code>web</code> images from repo root.</li>
+            <li>Executes each backend image to assert zero <code>/app/.env*</code>, <code>*.test.ts(x)</code>, or <code>tests/</code> directories were copied.</li>
+            <li><code>.dockerignore</code> excludes <code>.env*</code>, <code>tests</code>, <code>**/tests</code>, <code>**/__tests__</code>, <code>**/*.test.ts(x)</code>, and <code>.data</code>.</li>
+          </ul>
+          <div class="meta-row">
+            <span class="badge badge-active">Active</span>
+            <code>.github/workflows/ci.yml</code>
+            <code>.dockerignore</code>
+          </div>
+        </article>
+
+        <article class="gate-card" data-stage="cd">
+          <div class="gate-header">
+            <h3>8. Production CD Guardrails</h3>
+            <span class="badge badge-stage">Container &amp; CD</span>
+          </div>
+          <p>Automated release pipeline triggered only by green push CI runs on <code>main</code> or manual dispatch.</p>
+          <ul>
+            <li>Pins every GitHub Action to a 40-char commit SHA and verifies <code>origin/main</code> ancestry.</li>
+            <li>Serialized deploys (<code>cancel-in-progress: false</code>) with immutable <code>&lt;git-sha&gt;</code> images and <code>--ha=false</code>.</li>
+            <li>Strict ordering: Build &amp; Push → Direct Neon Migrations → Worker → API → <code>/health</code> + SHA verification.</li>
+            <li>Supports zero-migration <code>rollback_sha</code> redeployment from <code>registry.fly.io</code>.</li>
+          </ul>
+          <div class="meta-row">
+            <span class="badge badge-active">Active</span>
+            <code>.github/workflows/deploy-production.yml</code>
+          </div>
+        </article>
+
+        <article class="gate-card" data-stage="governance">
+          <div class="gate-header">
+            <h3>9. Process &amp; Agent Governance</h3>
+            <span class="badge badge-stage">Governance</span>
+          </div>
+          <p>Human and AI-agent workflow checklists keeping changes scoped, reviewable, and rollout-safe.</p>
+          <ul>
+            <li>PR template requires <code>N / N+1</code> backward-compatibility checks (DB, RabbitMQ, shared tables, API/SPA).</li>
+            <li>Structured issue templates (<code>task.yml</code> Allowed Scope, <code>bug.yml</code>).</li>
+            <li>Canonical <code>AGENTS.md</code> and domain skills (<code>contract-first-api</code>, <code>migration-architect</code>, <code>pr-review</code>).</li>
+          </ul>
+          <div class="meta-row">
+            <span class="badge badge-active">Active</span>
+            <code>.github/pull_request_template.md</code>
+            <code>AGENTS.md</code>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section aria-labelledby="matrix-heading">
+      <h2 id="matrix-heading">Quick Command Reference</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Command</th>
+              <th>What It Verifies</th>
+              <th>Requires Infra / <code>.env</code>?</th>
+              <th>Runs in CI?</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>bun run lint</code></td>
+              <td>Biome lint, formatting, import sorting, <code>noExplicitAny: "error"</code></td>
+              <td>No</td>
+              <td>Yes (PR &amp; push)</td>
+            </tr>
+            <tr>
+              <td><code>bun run arch:check</code></td>
+              <td>Workspace DAG, exports, <code>process.env</code>, and driver boundaries</td>
+              <td>No</td>
+              <td>Yes (PR &amp; push)</td>
+            </tr>
+            <tr>
+              <td><code>bun run infra:check</code></td>
+              <td>Manifest, env template, CD, and OpenTofu safety parity</td>
+              <td>No</td>
+              <td>Yes (PR &amp; push)</td>
+            </tr>
+            <tr>
+              <td><code>bun run typecheck</code></td>
+              <td>Strict <code>tsc</code> (plus Vite build on <code>apps/web</code>) across 7 workspaces</td>
+              <td>No</td>
+              <td>Yes (PR &amp; push)</td>
+            </tr>
+            <tr>
+              <td><code>bun run test</code></td>
+              <td>Colocated unit tests + architecture tests + clinical extraction harness</td>
+              <td>No</td>
+              <td>Yes (via <code>test:ci</code>)</td>
+            </tr>
+            <tr>
+              <td><code>bun run test:integration</code></td>
+              <td>API &amp; worker integration suites against real Postgres &amp; RabbitMQ</td>
+              <td>Yes (<code>.env</code> + DB/AMQP)</td>
+              <td>Yes (via <code>test:ci</code>)</td>
+            </tr>
+            <tr>
+              <td><code>bun run migration:run</code></td>
+              <td>Advisory-locked forward-only SQL migrations &amp; SHA-256 checksums</td>
+              <td>Yes (Postgres)</td>
+              <td>Yes (PR &amp; push)</td>
+            </tr>
+            <tr>
+              <td><code>bun run test:e2e</code></td>
+              <td>Full-stack smoke flow via native Bun <code>fetch</code> (<code>RUN_E2E=true</code>)</td>
+              <td>Yes (full stack)</td>
+              <td>No (opt-in)</td>
+            </tr>
+            <tr>
+              <td><code>bun run test:eval</code></td>
+              <td>Real Gemini QA accuracy evals (<code>RUN_LLM_EVALS=true</code>, <code>GEMINI_API_KEY</code>)</td>
+              <td>Yes (QA API key)</td>
+              <td>Manual (<code>llm-eval.yml</code>)</td>
+            </tr>
+            <tr>
+              <td><code>bun run loadtest</code></td>
+              <td>Local Grafana k6 capacity suite (<code>:auth</code>, <code>:reads</code>, <code>:uploads</code>)</td>
+              <td>Yes (Docker + k6)</td>
+              <td>No (manual)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section aria-labelledby="gaps-heading">
+      <div class="gaps-box">
+        <h2 id="gaps-heading">Observed Gaps (Informational — Not Enforced Today)</h2>
+        <p>
+          Per the current quality-gates baseline, no existing gate behavior was modified. The items below are
+          recorded strictly as optional future improvements discovered during review:
+        </p>
+        <ul class="gaps-list">
+          <li><strong>Biome warning rules are non-blocking:</strong> <code>noExcessiveCognitiveComplexity</code>, <code>noDefaultExport</code>, <code>noConsole</code>, <code>noArrayIndexKey</code>, and <code>useButtonType</code> are set to <code>"warn"</code> rather than <code>"error"</code>.</li>
+          <li><strong>Unpinned actions in <code>ci.yml</code> &amp; <code>llm-eval.yml</code>:</strong> Unlike <code>deploy-production.yml</code> (40-char SHA-pinned), CI/eval workflows still use mutable major tags (<code>@v4</code>, <code>@v2</code>, <code>@v3</code>, <code>@v6</code>).</li>
+          <li><strong>No automated coverage telemetry or dependency audit gate:</strong> Coverage thresholds, <code>bun audit</code>, and OpenTofu <code>tofu validate</code> in CI are not yet configured.</li>
+        </ul>
+      </div>
+    </section>
+
+    <footer>
+      <span>Generated from live repository configuration · <code>health-vitals</code></span>
+      <span>See <code>docs/engineering/quality-gates.md</code> &amp; <code>docs/engineering/testing-strategy.md</code></span>
+    </footer>
+  </main>
+
+  <script>
+    (() => {
+      const buttons = Array.from(document.querySelectorAll(".filter-btn"));
+      const cards = Array.from(document.querySelectorAll(".gate-card"));
+
+      buttons.forEach((button) => {
+        button.addEventListener("click", () => {
+          const filter = button.getAttribute("data-filter") || "all";
+
+          buttons.forEach((btn) => {
+            btn.setAttribute("aria-pressed", btn === button ? "true" : "false");
+          });
+
+          cards.forEach((card) => {
+            const stage = card.getAttribute("data-stage");
+            const visible = filter === "all" || stage === filter;
+            card.hidden = !visible;
+          });
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

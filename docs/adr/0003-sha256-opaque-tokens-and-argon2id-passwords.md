@@ -15,5 +15,5 @@ Capacity modeling and Fly-capped Docker benchmarks (`256 MB` RAM + `256 MB` swap
 
 ## Consequences
 
-- **Positive:** Fly-capped auth benchmark throughput increased `10.8x` (`1.92 -> 20.75 req/s`) and `/auth/refresh` `p95` dropped from `4,763 ms` to `10.3 ms` ([`docs/architecture/load-testing.md`](../architecture/load-testing.md#55-post-remediation-auth-benchmark-delta-issue-37)) with zero security degradation on 256-bit random tokens.
+- **Positive:** Fly-capped auth benchmark throughput increased `10.8x` (`1.92 -> 20.75 req/s`) and `/auth/refresh` `p95` dropped from `4,763 ms` to `10.3 ms` ([`docs/engineering/capacity-and-load-testing.md`](../engineering/capacity-and-load-testing.md#53-post-remediation-auth-benchmark-delta-issue-37)) with zero security degradation on 256-bit random tokens.
 - **Trade-off:** `hashOpaqueToken` must **never** be used on user-chosen passwords or low-entropy PINs/codes.

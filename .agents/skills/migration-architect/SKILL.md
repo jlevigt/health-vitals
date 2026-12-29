@@ -41,6 +41,6 @@ Follow these rules whenever designing or implementing schema changes in Health V
    ```bash
    bun run migration:run
    bun run typecheck
-   bun run test
+   bun run test:ci
    ```
    Confirm the migration applies cleanly on both a fresh database and a re-run (no-op with matching SHA-256 checksum).

@@ -9,10 +9,10 @@ Validating multi-step stateful flows (`POST /files/uploads` -> direct presigned 
 
 ## Decision
 
-Adopt **Grafana k6** ([`loadtests/k6/*.js`](../../loadtests/k6/)) orchestrated by a native Bun harness ([`loadtests/run.ts`](../../loadtests/run.ts)):
+Adopt **Grafana k6** ([`tests/load-tests/k6/*.js`](../../tests/load-tests/k6/)) orchestrated by a native Bun harness ([`tests/load-tests/run.ts`](../../tests/load-tests/run.ts)):
 1. Automatically uses a local `k6` binary when installed or falls back to `grafana/k6:latest` via Docker (`--network host`).
 2. Enforces quota safety by running the worker with `LLM_PROVIDER=mock` (or `--llm=local` Ollama) and the API with `MAIL_PROVIDER=mock` (or ephemeral local `axllent/mailpit` SMTP).
-3. Supports `--fly-limits` to run API and Worker inside CPU/RAM/swap-capped Docker containers matching [`infra/fly/api.toml`](../../infra/fly/api.toml) and [`infra/fly/worker.toml`](../../infra/fly/worker.toml), capturing 500 ms sidecar RSS/CPU/queue/DB telemetry ([`loadtests/telemetry.ts`](../../loadtests/telemetry.ts)).
+3. Supports `--fly-limits` to run API and Worker inside CPU/RAM/swap-capped Docker containers matching [`infra/fly/api.toml`](../../infra/fly/api.toml) and [`infra/fly/worker.toml`](../../infra/fly/worker.toml), capturing 500 ms sidecar RSS/CPU/queue/DB telemetry ([`tests/load-tests/telemetry.ts`](../../tests/load-tests/telemetry.ts)).
 
 ## Consequences
 

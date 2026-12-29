@@ -31,7 +31,7 @@ All visual tokens are declared inside Tailwind CSS 4's `@theme` block in [`apps/
 
 - **Configuration:** [`apps/web/src/i18n.ts`](../../apps/web/src/i18n.ts) defaults to `pt-BR` (persisted under `localStorage["hv_language"]`) and syncs `document.documentElement.lang`.
 - **Namespaces:** `common`, `auth`, `dashboard`, `files`, `reports` under `apps/web/src/locales/pt-BR/` and `apps/web/src/locales/en-US/`.
-- **Deterministic Parity Gate:** [`apps/web/src/locales/i18n.test.ts`](../../apps/web/src/locales/i18n.test.ts) asserts **100% key parity**, non-empty translations, and identical `{{placeholder}}` interpolation variables across `pt-BR` and `en-US`. Run `bun test apps/web/src/locales/i18n.test.ts` after any UI copy change.
+- **Deterministic Parity Gate:** [`apps/web/src/locales/i18n.test.ts`](../../apps/web/src/locales/i18n.test.ts) asserts **100% key parity**, non-empty translations, and identical `{{placeholder}}` interpolation variables across `pt-BR` and `en-US`. Run `bun test apps/web/src/locales/i18n.test.ts` (or `bun --filter @health-vitals/web test:unit`) after any UI copy change.
 
 ---
 
