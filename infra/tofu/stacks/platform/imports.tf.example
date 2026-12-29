@@ -1,0 +1,32 @@
+# Declarative import template for adopting existing Vercel and GitHub resources
+# into OpenTofu state without destroying or recreating them.
+#
+# Usage:
+#   1. Copy to `imports.tf` (temporary; remove after a clean `tofu plan`).
+#   2. Replace placeholder IDs with real provider resource IDs.
+#   3. Run `tofu plan` and verify "0 to destroy" before running `tofu apply`.
+
+import {
+  to = module.vercel.vercel_project.web
+  id = "<VERCEL_PROJECT_ID>"
+}
+
+import {
+  to = module.vercel.vercel_project_domain.domains["binderlex.com"]
+  id = "<VERCEL_PROJECT_ID>/binderlex.com"
+}
+
+import {
+  to = module.vercel.vercel_project_domain.domains["www.binderlex.com"]
+  id = "<VERCEL_PROJECT_ID>/www.binderlex.com"
+}
+
+import {
+  to = module.github.github_repository_environment.production
+  id = "<REPOSITORY>:production"
+}
+
+import {
+  to = module.github.github_repository_ruleset.main_protection
+  id = "<REPOSITORY>:<RULESET_ID>"
+}

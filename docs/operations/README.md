@@ -94,3 +94,20 @@ Runtime environment schemas in [`packages/platform/src/config/env.ts`](../../pac
 
 > [!IMPORTANT]
 > Rotating `SECRET_JWT_KEY` immediately invalidates in-flight 15-minute access JWTs; clients automatically recover transparently via their HttpOnly `refreshToken` session cookie (`POST /auth/refresh`).
+
+---
+
+## 5. OpenTofu IaC Drift Check & State Safety
+
+Cloudflare DNS, Neon project/compute, CloudAMQP, Vercel, and GitHub governance are declared in split OpenTofu stacks under [`infra/tofu/`](../../infra/tofu/README.md) ([ADR 0005](../adr/0005-opentofu-split-managed-stack-iac.md)):
+
+```bash
+# Detect out-of-band console edits without mutating live infrastructure
+cd infra/tofu/stacks/foundation   # or stacks/platform
+tofu init -backend-config=backend.hcl
+tofu plan -refresh-only
+```
+
+- Always review `tofu plan` before `tofu apply`, verifying **zero unintended replacements** on stateful resources (`neon_project`, `cloudamqp_instance`, protected by `prevent_destroy = true`).
+- Never commit `*.tfstate*`, `*.tfplan`, non-example `*.tfvars`, or `backend.hcl` (verified by `.gitignore` and `bun run infra:check`).
+

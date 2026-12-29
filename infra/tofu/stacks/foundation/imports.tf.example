@@ -1,0 +1,52 @@
+# Declarative import template for adopting existing click-ops resources into
+# OpenTofu state without destroying or recreating them.
+#
+# Usage:
+#   1. Copy to `imports.tf` (temporary; remove after a clean `tofu plan`).
+#   2. Replace placeholder IDs with real provider resource IDs.
+#   3. Run `tofu plan` and verify "0 to destroy" before running `tofu apply`.
+
+import {
+  to = module.neon.neon_project.this
+  id = "<NEON_PROJECT_ID>"
+}
+
+import {
+  to = module.cloudamqp.cloudamqp_instance.this
+  id = "<CLOUDAMQP_INSTANCE_ID>"
+}
+
+import {
+  to = module.cloudflare_dns.cloudflare_record.web_apex
+  id = "<ZONE_ID>/<RECORD_ID>"
+}
+
+import {
+  to = module.cloudflare_dns.cloudflare_record.web_www
+  id = "<ZONE_ID>/<RECORD_ID>"
+}
+
+import {
+  to = module.cloudflare_dns.cloudflare_record.api
+  id = "<ZONE_ID>/<RECORD_ID>"
+}
+
+import {
+  to = module.cloudflare_dns.cloudflare_record.resend_dkim
+  id = "<ZONE_ID>/<RECORD_ID>"
+}
+
+import {
+  to = module.cloudflare_dns.cloudflare_record.resend_mx
+  id = "<ZONE_ID>/<RECORD_ID>"
+}
+
+import {
+  to = module.cloudflare_dns.cloudflare_record.resend_spf
+  id = "<ZONE_ID>/<RECORD_ID>"
+}
+
+import {
+  to = module.cloudflare_dns.cloudflare_record.dmarc
+  id = "<ZONE_ID>/<RECORD_ID>"
+}

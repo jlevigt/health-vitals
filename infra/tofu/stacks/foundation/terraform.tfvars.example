@@ -1,0 +1,18 @@
+# Copy to `terraform.tfvars` (gitignored). Never commit real tokens or IDs.
+# Secrets may also be provided via TF_VAR_* environment variables.
+
+cloudflare_api_token = "replace-with-cloudflare-dns-edit-token"
+cloudflare_zone_id   = "replace-with-cloudflare-zone-id"
+neon_api_key         = "replace-with-neon-api-key"
+cloudamqp_api_key    = "replace-with-cloudamqp-api-key"
+
+domain                    = "binderlex.com"
+vercel_apex_ip            = "76.76.21.21"
+fly_api_target            = "health-vitals-api.fly.dev"
+fly_acme_challenge_target = ""
+resend_dkim_public_key    = "p=REPLACE_WITH_RESEND_DKIM_PUBLIC_KEY"
+resend_mx_target          = "feedback-smtp.us-east-1.amazonses.com"
+dmarc_value               = "v=DMARC1; p=none;"
+
+neon_project_name       = "health-vitals"
+cloudamqp_instance_name = "health-vitals-prod"

@@ -1,6 +1,10 @@
 # Health Vitals — Production Infrastructure (Split Managed Stack)
 
-Zero-VPS, CLI-first production architecture tracked in this repository. For architecture diagrams and operational failure-mode analysis, see [`docs/architecture/deployment.md`](../docs/architecture/deployment.md) and [`docs/architecture/infrastructure.md`](../docs/architecture/infrastructure.md).
+Zero-VPS, CLI-first production architecture tracked in this repository. For architecture diagrams and operational failure-mode analysis, see [`docs/architecture/system-topology.md`](../docs/architecture/system-topology.md) and [`docs/architecture/infrastructure.md`](../docs/architecture/infrastructure.md).
+
+## Declarative IaC Stack (`infra/tofu/`)
+
+Cloudflare DNS, Neon project/compute, CloudAMQP, Vercel, and GitHub governance are declared in split **OpenTofu** stacks under [`infra/tofu/`](./tofu/README.md) (`stacks/foundation/` and `stacks/platform/`). Neon Object Storage buckets and preview branch TTL remain in [`neon.ts`](../neon.ts), and Fly.io compute remains in `infra/fly/*.toml` + `.github/workflows/deploy-production.yml` ([ADR 0005](../docs/adr/0005-opentofu-split-managed-stack-iac.md)).
 
 ## Provider Inventory & Parity Check
 
@@ -89,7 +93,7 @@ vercel --prod
 
 ## 7. Cloudflare DNS, Resend & Google Gemini (AI Studio)
 
-- **Cloudflare DNS:** Configure web, API, and Resend SPF/DKIM/DMARC records as documented in [`infra/dns/README.md`](./dns/README.md).
+- **Cloudflare DNS:** Declared in [`infra/tofu/modules/cloudflare-dns/`](./tofu/modules/cloudflare-dns/main.tf); verification commands and record reference are in [`infra/dns/README.md`](./dns/README.md).
 - **Resend:** Verify `binderlex.com`, generate a scoped sending API key, and set `RESEND_API_KEY`, `MAIL_PROVIDER=resend`, and `MAIL_FROM`.
 - **Google Gemini (AI Studio):** Generate an API key in Google AI Studio and set `GEMINI_API_KEY` (default model `gemini-3.5-flash-lite` is pinned in [`infra/fly/worker.toml`](./fly/worker.toml); model quotas are enforced via `llm_requests`).
 

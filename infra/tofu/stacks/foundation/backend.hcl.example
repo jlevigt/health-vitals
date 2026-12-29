@@ -1,0 +1,15 @@
+# Copy to `backend.hcl` (gitignored) and populate for your S3-compatible state backend
+# (e.g. Cloudflare R2, AWS S3, or Backblaze B2).
+
+bucket                      = "health-vitals-tofu-state"
+key                         = "foundation/terraform.tfstate"
+region                      = "auto"
+skip_credentials_validation = true
+skip_metadata_api_check     = true
+skip_region_validation      = true
+skip_requesting_account_id  = true
+use_path_style              = true
+use_lockfile                = true
+
+# For Cloudflare R2:
+# endpoints = { s3 = "https://<ACCOUNT_ID>.r2.cloudflarestorage.com" }

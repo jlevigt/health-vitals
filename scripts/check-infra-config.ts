@@ -57,6 +57,14 @@ const requiredFiles = [
   "infra/fly/api.toml",
   "infra/fly/worker.toml",
   "infra/fly/deploy.sh",
+  "infra/tofu/README.md",
+  "infra/tofu/stacks/foundation/main.tf",
+  "infra/tofu/stacks/platform/main.tf",
+  "infra/tofu/modules/cloudflare-dns/main.tf",
+  "infra/tofu/modules/neon/main.tf",
+  "infra/tofu/modules/cloudamqp/main.tf",
+  "infra/tofu/modules/vercel/main.tf",
+  "infra/tofu/modules/github/main.tf",
   ".github/workflows/ci.yml",
   ".github/workflows/deploy-production.yml",
   ".dockerignore",
@@ -253,6 +261,45 @@ for (const line of usesLines) {
     /@[0-9a-f]{40}\b/.test(line),
     `.github/workflows/deploy-production.yml must pin action to a 40-char commit SHA: ${line}`,
   );
+}
+
+// 10. Verify OpenTofu stateful deletion protection and zero committed state/secret variable files
+const neonModule = contents.get("infra/tofu/modules/neon/main.tf") ?? "";
+const cloudamqpModule = contents.get("infra/tofu/modules/cloudamqp/main.tf") ?? "";
+check(
+  neonModule.includes("prevent_destroy = true"),
+  "infra/tofu/modules/neon/main.tf must set prevent_destroy = true",
+);
+check(
+  cloudamqpModule.includes("prevent_destroy = true"),
+  "infra/tofu/modules/cloudamqp/main.tf must set prevent_destroy = true",
+);
+
+function walkFiles(dir: string): string[] {
+  if (!fs.existsSync(dir)) return [];
+  const results: string[] = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name === ".terraform") continue;
+    const fullPath = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      results.push(...walkFiles(fullPath));
+    } else if (entry.isFile()) {
+      results.push(fullPath);
+    }
+  }
+  return results;
+}
+
+const tofuDir = path.join(rootDir, "infra/tofu");
+for (const fileAbs of walkFiles(tofuDir)) {
+  const fileRel = path.relative(rootDir, fileAbs).split(path.sep).join("/");
+  const base = path.basename(fileAbs);
+  const isState = base.endsWith(".tfstate") || base.includes(".tfstate.");
+  const isSecretTfvars = base.endsWith(".tfvars") && !base.endsWith(".tfvars.example");
+  const isBackendHcl = base === "backend.hcl";
+  check(!isState, `Refusing committed OpenTofu state file: ${fileRel}`);
+  check(!isSecretTfvars, `Refusing committed non-example tfvars file: ${fileRel}`);
+  check(!isBackendHcl, `Refusing committed backend.hcl file: ${fileRel}`);
 }
 
 if (errors.length > 0) {

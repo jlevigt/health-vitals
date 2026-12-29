@@ -1,0 +1,13 @@
+# Copy to `terraform.tfvars` (gitignored). Never commit real tokens.
+# Secrets may also be provided via TF_VAR_* environment variables.
+
+vercel_api_token = "replace-with-vercel-api-token"
+vercel_team_id   = null
+github_owner     = "replace-with-github-owner"
+github_token     = "replace-with-github-token"
+
+vercel_project_name             = "health-vitals"
+github_repository               = "health-vitals"
+production_domains              = ["binderlex.com", "www.binderlex.com"]
+api_url                         = "https://api.binderlex.com"
+required_approving_review_count = 0

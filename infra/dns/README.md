@@ -1,6 +1,6 @@
 # Cloudflare DNS & Email Authentication Inventory (`binderlex.com`)
 
-DNS for `binderlex.com` is managed in **Cloudflare**. This file tracks the required record topology (without exposing sensitive verification tokens or account IDs) so production routing and email deliverability remain reproducible from the repository.
+DNS for `binderlex.com` is managed in **Cloudflare** and declared in OpenTofu under [`infra/tofu/modules/cloudflare-dns/`](../tofu/modules/cloudflare-dns/main.tf) (composed in [`stacks/foundation`](../tofu/stacks/foundation/main.tf)). This file tracks the required record topology and verification commands (without exposing sensitive verification tokens or account IDs).
 
 ## 1. Web & API Routing Records
 
