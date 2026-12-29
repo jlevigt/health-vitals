@@ -236,11 +236,12 @@ export async function startWorkerRuntime(deps: WorkerRuntimeDeps): Promise<Worke
     msg: ConsumeMessage,
     durationMs: number,
     currentJob: ActiveJob,
+    jobLogger: Logger,
   ): Promise<void> => {
     if (error.window === "rpd") {
       const retryDelayMs =
         deps.rpdRetryDelayMs ?? getMsUntilNextUtcDay(Date.now(), recoveryIntervalMs);
-      log.warn("Job deferred due to rate limit; scheduling demand-driven recovery sweep", {
+      jobLogger.warn("Job deferred due to rate limit; scheduling demand-driven recovery sweep", {
         fileId,
         window: error.window,
         retryDelayMs,
@@ -253,31 +254,40 @@ export async function startWorkerRuntime(deps: WorkerRuntimeDeps): Promise<Worke
 
     const delayMs = error.retryAfterMs ?? rpmBackoffFallbackMs;
     if (isShuttingDown || currentJob.abortController.signal.aborted) {
-      log.warn("Rate limit backoff skipped during graceful shutdown; leaving message unacked", {
+      jobLogger.warn(
+        "Rate limit backoff skipped during graceful shutdown; leaving message unacked",
+        {
+          fileId,
+          window: error.window,
+          retryAfterMs: delayMs,
+          durationMs,
+        },
+      );
+      return;
+    }
+
+    jobLogger.warn(
+      "Rate limit window reached; pausing consumption cooperatively before requeuing",
+      {
         fileId,
         window: error.window,
         retryAfterMs: delayMs,
         durationMs,
-      });
-      return;
-    }
-
-    log.warn("Rate limit window reached; pausing consumption cooperatively before requeuing", {
-      fileId,
-      window: error.window,
-      retryAfterMs: delayMs,
-      durationMs,
-    });
+      },
+    );
 
     currentJob.isBackingOff = true;
     const sleepOutcome = await sleepWithAbort(delayMs, currentJob.abortController.signal);
     if (sleepOutcome === "aborted" || isShuttingDown) {
-      log.warn("Rate limit backoff aborted during graceful shutdown; leaving message unacked", {
-        fileId,
-        window: error.window,
-        retryAfterMs: delayMs,
-        durationMs,
-      });
+      jobLogger.warn(
+        "Rate limit backoff aborted during graceful shutdown; leaving message unacked",
+        {
+          fileId,
+          window: error.window,
+          retryAfterMs: delayMs,
+          durationMs,
+        },
+      );
       return;
     }
 
@@ -290,11 +300,12 @@ export async function startWorkerRuntime(deps: WorkerRuntimeDeps): Promise<Worke
     msg: ConsumeMessage,
     durationMs: number,
     currentJob: ActiveJob,
+    jobLogger: Logger,
   ): Promise<void> => {
     if (error instanceof JobAbortedError) {
       // Leave unacked so RabbitMQ redelivers after shutdown; lease recovery
       // guarantees safe resumption once this worker exits.
-      log.warn("Job aborted during graceful shutdown; leaving message unacked", {
+      jobLogger.warn("Job aborted during graceful shutdown; leaving message unacked", {
         fileId,
         durationMs,
       });
@@ -302,7 +313,7 @@ export async function startWorkerRuntime(deps: WorkerRuntimeDeps): Promise<Worke
     }
 
     if (error instanceof LeaseLostError) {
-      log.warn("Job lease lost to another attempt; acking superseded delivery", {
+      jobLogger.warn("Job lease lost to another attempt; acking superseded delivery", {
         fileId,
         durationMs,
       });
@@ -311,11 +322,11 @@ export async function startWorkerRuntime(deps: WorkerRuntimeDeps): Promise<Worke
     }
 
     if (error instanceof RateLimitError) {
-      await handleRateLimitError(error, fileId, msg, durationMs, currentJob);
+      await handleRateLimitError(error, fileId, msg, durationMs, currentJob, jobLogger);
       return;
     }
 
-    log.error("Job failed", {
+    jobLogger.error("Job failed", {
       fileId,
       error,
       durationMs,
@@ -354,8 +365,11 @@ export async function startWorkerRuntime(deps: WorkerRuntimeDeps): Promise<Worke
     const payload = parsed.data;
     const startTime = Date.now();
     const abortController = new AbortController();
+    const jobLogger = payload.correlation_id
+      ? log.child({ correlationId: payload.correlation_id })
+      : log;
 
-    log.info("Processing job", { fileId: payload.file_id, rssMb: getRssMb() });
+    jobLogger.info("Processing job", { fileId: payload.file_id, rssMb: getRssMb() });
 
     const currentJob: ActiveJob = {
       fileId: payload.file_id,
@@ -370,21 +384,30 @@ export async function startWorkerRuntime(deps: WorkerRuntimeDeps): Promise<Worke
         await jobProcessor(payload, {
           db: database,
           storage: storageClient,
-          logger: log,
+          // processFileJob binds correlationId itself to avoid duplicate Pino chindings;
+          // custom injected processJob implementations receive the pre-bound jobLogger.
+          logger: deps.processJob ? jobLogger : log,
           llmProvider: llm,
           uploadsBucket: bucket,
           signal: abortController.signal,
           onActiveLeaseSkipped: () => scheduleRecoverySweep(recoveryIntervalMs),
         });
 
-        log.info("Job completed successfully", {
+        jobLogger.info("Job completed successfully", {
           fileId: payload.file_id,
           durationMs: Date.now() - startTime,
           rssMb: getRssMb(),
         });
         channel.ack(msg);
       } catch (error: unknown) {
-        await handleJobError(error, payload.file_id, msg, Date.now() - startTime, currentJob);
+        await handleJobError(
+          error,
+          payload.file_id,
+          msg,
+          Date.now() - startTime,
+          currentJob,
+          jobLogger,
+        );
       } finally {
         if (activeJob === currentJob) {
           activeJob = null;

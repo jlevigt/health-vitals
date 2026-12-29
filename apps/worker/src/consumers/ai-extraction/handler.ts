@@ -260,7 +260,7 @@ export async function processFileJob(
   payload: FileProcessJobPayload,
   ctx: JobContext,
 ): Promise<void> {
-  const { file_id, object_key, user_id } = payload;
+  const { file_id, object_key, user_id, correlation_id: correlationId } = payload;
   const { db, storage, logger, llmProvider, signal } = ctx;
   const leaseDurationSeconds = ctx.leaseDurationSeconds ?? DEFAULT_LEASE_DURATION_SECONDS;
   const leaseRenewalIntervalMs = ctx.leaseRenewalIntervalMs ?? DEFAULT_LEASE_RENEWAL_INTERVAL_MS;
@@ -270,7 +270,9 @@ export async function processFileJob(
     throw new JobAbortedError();
   }
 
-  const claim = await claimFileLease(db, file_id, leaseDurationSeconds, logger);
+  const jobLogger = correlationId ? logger.child({ correlationId }) : logger;
+
+  const claim = await claimFileLease(db, file_id, leaseDurationSeconds, jobLogger);
   if (!claim.claimed) {
     if (claim.reason === "active_lease") {
       ctx.onActiveLeaseSkipped?.();
@@ -278,13 +280,15 @@ export async function processFileJob(
     return;
   }
 
+  const attemptLogger = jobLogger.child({ attemptId: claim.attemptId });
+
   const heartbeat = startLeaseHeartbeat(
     db,
     file_id,
     claim.attemptId,
     leaseDurationSeconds,
     leaseRenewalIntervalMs,
-    logger,
+    attemptLogger,
   );
 
   try {
@@ -295,7 +299,7 @@ export async function processFileJob(
       object_key,
       file_id,
       claim.attemptId,
-      logger,
+      attemptLogger,
       signal,
     );
 
@@ -304,16 +308,25 @@ export async function processFileJob(
       db,
       file_id,
       claim.attemptId,
-      logger,
+      attemptLogger,
       signal,
     );
 
-    await processWithLlm(db, file_id, user_id, extractedText, claim.filename, logger, llmProvider, {
-      attemptId: claim.attemptId,
-      signal,
-    });
+    await processWithLlm(
+      db,
+      file_id,
+      user_id,
+      extractedText,
+      claim.filename,
+      attemptLogger,
+      llmProvider,
+      {
+        attemptId: claim.attemptId,
+        signal,
+      },
+    );
 
-    logger.info("File processing completed successfully", {
+    attemptLogger.info("File processing completed successfully", {
       fileId: file_id,
       attemptId: claim.attemptId,
     });

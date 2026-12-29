@@ -64,6 +64,25 @@ export const ListFilesQuerySchema = z.object({
 export type ListFilesQuery = z.infer<typeof ListFilesQuerySchema>;
 
 /**
+ * Maximum allowed length for HTTP/queue correlation IDs (X-Request-Id)
+ */
+export const CORRELATION_ID_MAX_LENGTH = 128;
+
+/**
+ * Allowed characters for HTTP/queue correlation IDs (safe for logs and headers)
+ */
+export const CORRELATION_ID_PATTERN = /^[A-Za-z0-9._-]+$/;
+
+/**
+ * Zod schema for correlation IDs propagated via X-Request-Id and RabbitMQ jobs
+ */
+export const CorrelationIdSchema = z
+  .string()
+  .min(1)
+  .max(CORRELATION_ID_MAX_LENGTH)
+  .regex(CORRELATION_ID_PATTERN);
+
+/**
  * Zod schema for file processing jobs sent to RabbitMQ.
  *
  * Uses default strip behavior (never `.strict()`) so older workers safely ignore
@@ -75,6 +94,7 @@ export const FileProcessJobPayloadSchema = z.object({
   object_key: z.string().min(1),
   user_id: z.string().uuid(),
   enqueued_at: z.string().min(1),
+  correlation_id: CorrelationIdSchema.optional(),
 });
 
 /**

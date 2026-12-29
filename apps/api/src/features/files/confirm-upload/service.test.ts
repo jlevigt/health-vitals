@@ -175,6 +175,67 @@ describe("ConfirmUploadService", () => {
     expect(logger.error).toHaveBeenCalledTimes(2);
   });
 
+  it("forwards a valid correlationId to the published job payload and child logger", async () => {
+    const { db } = createDbMock({ fileRow });
+    const childLogger = createLoggerMock();
+    const baseLogger = createLoggerMock();
+    (baseLogger.child as ReturnType<typeof mock>).mockImplementation(() => childLogger);
+
+    const sentPayloads: string[] = [];
+    const channel = {
+      assertQueue: mock(async () => {}),
+      sendToQueue: mock((_queue: string, content: Buffer) => {
+        sentPayloads.push(content.toString());
+        return true;
+      }),
+    } as unknown as QueueChannel;
+
+    const service = new ConfirmUploadService(db, baseLogger, async () => channel);
+    const correlationId = "req-corr-123.abc";
+    const result = await service.execute(
+      fileRow.user_id,
+      fileRow.id,
+      undefined,
+      undefined,
+      correlationId,
+    );
+
+    expect(result).toEqual({
+      file_id: fileRow.id,
+      status: FileStatus.QUEUED,
+    });
+    expect(baseLogger.child).toHaveBeenCalledWith({ requestId: correlationId });
+    expect(childLogger.info).toHaveBeenCalledTimes(2);
+    expect(baseLogger.info).not.toHaveBeenCalled();
+    expect(sentPayloads).toHaveLength(1);
+    expect(JSON.parse(sentPayloads[0])).toMatchObject({
+      file_id: fileRow.id,
+      correlation_id: correlationId,
+    });
+  });
+
+  it("omits correlation_id when omitted or invalid (backward-compatible v1 payload)", async () => {
+    for (const badOrMissing of [undefined, "invalid id!", "a".repeat(129)]) {
+      const { db } = createDbMock({ fileRow });
+      const baseLogger = createLoggerMock();
+      const sentPayloads: string[] = [];
+      const channel = {
+        assertQueue: mock(async () => {}),
+        sendToQueue: mock((_queue: string, content: Buffer) => {
+          sentPayloads.push(content.toString());
+          return true;
+        }),
+      } as unknown as QueueChannel;
+
+      const service = new ConfirmUploadService(db, baseLogger, async () => channel);
+      await service.execute(fileRow.user_id, fileRow.id, undefined, undefined, badOrMissing);
+
+      expect(baseLogger.child).not.toHaveBeenCalled();
+      const published = JSON.parse(sentPayloads[0]) as Record<string, unknown>;
+      expect("correlation_id" in published).toBe(false);
+    }
+  });
+
   it("rolls back transaction and rejects with 404/400 for missing, unowned, or non-CREATED files", async () => {
     const getQueueChannel = mock(async () => ({}) as QueueChannel);
 

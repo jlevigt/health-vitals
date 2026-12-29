@@ -86,7 +86,7 @@ export function buildAsyncApiDocument(): JsonObject {
         },
         summary: "Enqueue a clinical PDF lab report for AI extraction",
         description:
-          "Published by apps/api after committing files.status = 'QUEUED' in PostgreSQL (post-commit to avoid orphan messages), and republished by apps/worker's periodic recovery sweep (every 120s) for expired PROCESSING leases or orphaned QUEUED rows older than 2 minutes.",
+          "Published by apps/api after committing files.status = 'QUEUED' in PostgreSQL (post-commit to avoid orphan messages), forwarding the HTTP X-Request-Id as optional correlation_id when present. Republished by apps/worker's periodic recovery sweep (every 120s) for expired PROCESSING leases or orphaned QUEUED rows older than 2 minutes.",
         messages: [
           {
             $ref: "#/channels/fileProcessing/messages/fileProcessJob",
@@ -107,7 +107,7 @@ export function buildAsyncApiDocument(): JsonObject {
         },
         summary: "Consume and process a queued clinical PDF extraction job",
         description:
-          "Consumed by apps/worker with prefetch = 1 and manual acknowledgements. The consumer validates payloads with FileProcessJobPayloadSchema (default strip behavior for N/N+1 compatibility; invalid JSON/schema messages are nack'd without requeue), locks the files row with SELECT ... FOR UPDATE, acquires a 180s lease (renewed every 60s, max 3 attempts), extracts PDF text + LLM observations, and acks on completion or superseded lease.",
+          "Consumed by apps/worker with prefetch = 1 and manual acknowledgements. The consumer validates payloads with FileProcessJobPayloadSchema (default strip behavior for N/N+1 compatibility; invalid JSON/schema messages are nack'd without requeue), binds optional correlation_id alongside fileId and attemptId in structured Pino logs, locks the files row with SELECT ... FOR UPDATE, acquires a 180s lease (renewed every 60s, max 3 attempts), extracts PDF text + LLM observations, and acks on completion or superseded lease.",
         messages: [
           {
             $ref: "#/channels/fileProcessing/messages/fileProcessJob",
@@ -149,6 +149,7 @@ export function buildAsyncApiDocument(): JsonObject {
                   "123e4567-e89b-12d3-a456-426614174000/550e8400-e29b-41d4-a716-446655440000.pdf",
                 user_id: "123e4567-e89b-12d3-a456-426614174000",
                 enqueued_at: "2026-12-11T18:00:00.000Z",
+                correlation_id: "7b8f5c20-4a1d-4e92-9f3a-0b1c2d3e4f5a",
               },
             },
           ],

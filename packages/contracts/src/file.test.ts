@@ -1,5 +1,11 @@
 import { describe, expect, it } from "bun:test";
-import { FileProcessJobPayloadSchema, FileUploadItemSchema, MAX_FILE_SIZE_BYTES } from "./file.ts";
+import {
+  CORRELATION_ID_MAX_LENGTH,
+  CorrelationIdSchema,
+  FileProcessJobPayloadSchema,
+  FileUploadItemSchema,
+  MAX_FILE_SIZE_BYTES,
+} from "./file.ts";
 
 describe("File Contracts — Upload Size Guardrails", () => {
   it("exports MAX_FILE_SIZE_BYTES as 15 MB", () => {
@@ -46,9 +52,46 @@ describe("File Contracts — Mixed-Version RabbitMQ Compatibility", () => {
     }
   });
 
+  it("accepts a payload with a valid optional correlation_id", () => {
+    const payloadWithCorrelation = {
+      ...baseV1Payload,
+      correlation_id: "req_abc-123.45",
+    };
+
+    const parsed = FileProcessJobPayloadSchema.safeParse(payloadWithCorrelation);
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data).toEqual(payloadWithCorrelation);
+    }
+  });
+
+  it("rejects invalid correlation_id values (empty, oversized, unsafe characters)", () => {
+    const invalidIds = [
+      "",
+      "a".repeat(CORRELATION_ID_MAX_LENGTH + 1),
+      "has spaces",
+      "bad/slash",
+      "bad\nnewline",
+      "bad:colon",
+    ];
+
+    for (const badId of invalidIds) {
+      expect(CorrelationIdSchema.safeParse(badId).success).toBe(false);
+      expect(
+        FileProcessJobPayloadSchema.safeParse({
+          ...baseV1Payload,
+          correlation_id: badId,
+        }).success,
+      ).toBe(false);
+    }
+
+    expect(CorrelationIdSchema.safeParse("a".repeat(CORRELATION_ID_MAX_LENGTH)).success).toBe(true);
+  });
+
   it("accepts v(N+1) payloads with additive unknown fields for backward/rollback compatibility", () => {
     const futurePayload = {
       ...baseV1Payload,
+      correlation_id: "550e8400-e29b-41d4-a716-446655440000",
       schema_version: 2,
       trace_id: "trace-abc-123",
       priority: "normal",
@@ -57,7 +100,10 @@ describe("File Contracts — Mixed-Version RabbitMQ Compatibility", () => {
     const parsed = FileProcessJobPayloadSchema.safeParse(futurePayload);
     expect(parsed.success).toBe(true);
     if (parsed.success) {
-      expect(parsed.data).toEqual(baseV1Payload);
+      expect(parsed.data).toEqual({
+        ...baseV1Payload,
+        correlation_id: "550e8400-e29b-41d4-a716-446655440000",
+      });
     }
   });
 

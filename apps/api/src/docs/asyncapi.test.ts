@@ -85,7 +85,16 @@ describe("AsyncAPI 3.0 Messaging Docs", () => {
           FileProcessJobPayload: {
             $schema?: string;
             type: string;
-            properties: Record<string, { type: string; format?: string }>;
+            properties: Record<
+              string,
+              {
+                type: string;
+                format?: string;
+                minLength?: number;
+                maxLength?: number;
+                pattern?: string;
+              }
+            >;
             required: string[];
             additionalProperties?: boolean;
           };
@@ -103,6 +112,12 @@ describe("AsyncAPI 3.0 Messaging Docs", () => {
     expect(schema.required).toEqual(["file_id", "object_key", "user_id", "enqueued_at"]);
     expect(schema.properties.file_id?.format).toBe("uuid");
     expect(schema.properties.user_id?.format).toBe("uuid");
+    expect(schema.properties.correlation_id).toMatchObject({
+      type: "string",
+      minLength: 1,
+      maxLength: 128,
+      pattern: "^[A-Za-z0-9._-]+$",
+    });
     // Input-mode schema omits additionalProperties: false so older workers tolerate additive N+1 fields
     expect(schema.additionalProperties).toBeUndefined();
 
@@ -112,6 +127,16 @@ describe("AsyncAPI 3.0 Messaging Docs", () => {
       const parsed = FileProcessJobPayloadSchema.safeParse(example.payload);
       expect(parsed.success).toBe(true);
     }
+
+    // Verify older v1 payload without correlation_id remains valid
+    expect(
+      FileProcessJobPayloadSchema.safeParse({
+        file_id: "550e8400-e29b-41d4-a716-446655440000",
+        object_key: "123e4567-e89b-12d3-a456-426614174000/550e8400-e29b-41d4-a716-446655440000.pdf",
+        user_id: "123e4567-e89b-12d3-a456-426614174000",
+        enqueued_at: "2026-12-11T18:00:00.000Z",
+      }).success,
+    ).toBe(true);
   });
 
   it("does not leak environment secrets or broker credentials in /asyncapi.json", async () => {
