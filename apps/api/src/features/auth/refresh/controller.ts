@@ -1,3 +1,4 @@
+import { ErrorCode } from "@health-vitals/contracts";
 import { isProductionEnv } from "@health-vitals/platform/config/env";
 import type { Request, Response } from "express";
 import type { RefreshTokenService } from "./service.ts";
@@ -10,7 +11,9 @@ export class RefreshTokenController {
 
     // Validate existence before service call
     if (!refreshToken) {
-      return res.status(401).json({ message: "Refresh token not found" });
+      return res
+        .status(401)
+        .json({ code: ErrorCode.UNAUTHORIZED, message: "Refresh token not found" });
     }
 
     const { accessToken, refreshToken: newRefreshToken } = await this.service.execute({

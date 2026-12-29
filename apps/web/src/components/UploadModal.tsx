@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { filesApi } from "@/api/files";
 import { Button, Modal } from "@/components/ui";
 import { cn } from "@/utils/cn";
-import { extractErrorMessage } from "@/utils/errors";
+import { getLocalizedApiError } from "@/utils/errors";
 
 interface QueuedFile {
   id: string;
@@ -211,7 +211,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({ isOpen, onClose, onUpl
         onClose();
       }, 1400);
     } catch (err: unknown) {
-      setError(extractErrorMessage(err, t("files:uploadModal.uploadFailed")));
+      setError(getLocalizedApiError(err, t, "files:uploadModal.uploadFailed"));
       setUploading(false);
     }
   };

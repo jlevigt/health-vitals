@@ -17,6 +17,7 @@ import { HealthProfileCard } from "@/components/HealthProfileCard";
 import { evaluatePointStatus, TrendChart } from "@/components/TrendChart";
 import { Button, buttonVariants } from "@/components/ui";
 import { cn } from "@/utils/cn";
+import { getLocalizedApiError } from "@/utils/errors";
 import { groupBiomarkersByProfile } from "./healthProfiles";
 
 const CATEGORIES: readonly DashboardCategory[] = [
@@ -60,6 +61,7 @@ function summarizePanel(seriesList: TrendSeries[]): PanelSummary {
 export interface DashboardContentProps {
   loading: boolean;
   hasError: boolean;
+  errorMessage?: string;
   isRetrying: boolean;
   data: TrendSeries[];
   onRetry: () => void;
@@ -69,6 +71,7 @@ export interface DashboardContentProps {
 export const DashboardContent: React.FC<DashboardContentProps> = ({
   loading,
   hasError,
+  errorMessage,
   isRetrying,
   data,
   onRetry,
@@ -114,7 +117,9 @@ export const DashboardContent: React.FC<DashboardContentProps> = ({
         </div>
         <div className="space-y-1">
           <h2 className="font-display text-lg font-bold text-on-surface">{t("error.title")}</h2>
-          <p className="text-sm text-on-surface-variant max-w-md">{t("error.message")}</p>
+          <p className="text-sm text-on-surface-variant max-w-md">
+            {errorMessage ?? t("error.message")}
+          </p>
         </div>
         <Button onClick={onRetry} disabled={isRetrying}>
           <RefreshCw className={`w-4 h-4 ${isRetrying ? "animate-spin" : ""}`} />
@@ -304,6 +309,9 @@ export const DashboardPage: React.FC = () => {
       <DashboardContent
         loading={loading}
         hasError={hasError}
+        errorMessage={
+          hasError ? getLocalizedApiError(dashboardQuery.error, t, "error.message") : undefined
+        }
         isRetrying={isRetrying}
         data={data}
         onRetry={() => void dashboardQuery.refetch()}

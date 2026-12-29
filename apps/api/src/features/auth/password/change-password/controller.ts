@@ -1,4 +1,4 @@
-import { passwordChangeSchema } from "@health-vitals/contracts";
+import { ErrorCode, passwordChangeSchema } from "@health-vitals/contracts";
 import { UnauthorizedError } from "@health-vitals/platform";
 import type { Request, Response } from "express";
 import type { ChangePasswordService } from "./service.ts";
@@ -9,7 +9,7 @@ export class ChangePasswordController {
   handle = async (req: Request, res: Response) => {
     const userId = req.user?.id;
     if (!userId) {
-      throw new UnauthorizedError("Authentication required");
+      throw new UnauthorizedError("Authentication required", ErrorCode.UNAUTHORIZED);
     }
 
     const data = passwordChangeSchema.parse(req.body);

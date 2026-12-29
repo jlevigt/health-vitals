@@ -7,7 +7,7 @@ import { api } from "@/api/client";
 import { AuthLayout } from "@/components/brand/AuthLayout";
 import { Button, Input } from "@/components/ui";
 import { useAuth } from "@/context/AuthContext";
-import { extractErrorMessage } from "@/utils/errors";
+import { getLocalizedApiError } from "@/utils/errors";
 
 interface LoginResponse {
   accessToken: string;
@@ -55,7 +55,7 @@ export const LoginPage: React.FC = () => {
       login(accessToken, user);
       navigate("/dashboard");
     } catch (err: unknown) {
-      setError(extractErrorMessage(err, t("login.invalidCredentials")));
+      setError(getLocalizedApiError(err, t, "login.invalidCredentials"));
     } finally {
       setLoading(false);
     }

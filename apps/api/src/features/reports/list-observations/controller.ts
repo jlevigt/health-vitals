@@ -1,3 +1,4 @@
+import { ErrorCode } from "@health-vitals/contracts";
 import { AppError } from "@health-vitals/platform";
 import type { Request, Response } from "express";
 import type { ListReportObservationsService } from "./service.ts";
@@ -10,11 +11,11 @@ export class ListReportObservationsController {
     const { id: reportId } = req.params;
 
     if (!userId) {
-      throw new AppError("Unauthorized", 401);
+      throw new AppError("Unauthorized", 401, ErrorCode.UNAUTHORIZED);
     }
 
     if (!reportId) {
-      throw new AppError("Report ID is required.", 400);
+      throw new AppError("Report ID is required.", 400, ErrorCode.VALIDATION_ERROR);
     }
 
     const result = await this.service.execute(userId, reportId as string);

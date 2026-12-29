@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import type { CreateUserDTO } from "@health-vitals/contracts";
+import { ErrorCode } from "@health-vitals/contracts";
 import { renderVerifyEmail } from "@health-vitals/emails";
 import type { Database, Logger, MailProvider } from "@health-vitals/platform";
 import { AppError } from "@health-vitals/platform";
@@ -37,7 +38,7 @@ export class CreateUserService {
 
     if (exists.rows.length > 0) {
       this.logger.error(`Duplicate registration attempt: ${data.email}`);
-      throw new AppError("User already exists");
+      throw new AppError("User already exists", 400, ErrorCode.EMAIL_ALREADY_IN_USE);
     }
 
     // 2. Hash password, generate verification token, and render email outside DB transaction
@@ -70,7 +71,7 @@ export class CreateUserService {
       const userResult = await client.query<CreatedUserRow>(userQuery, [data.email, passwordHash]);
       const createdUser = userResult.rows[0];
       if (!createdUser) {
-        throw new AppError("Failed to create user", 500);
+        throw new AppError("Failed to create user", 500, ErrorCode.INTERNAL_ERROR);
       }
       user = createdUser;
 
@@ -86,7 +87,7 @@ export class CreateUserService {
       await client.query("ROLLBACK");
       if (isPgUniqueViolation(error)) {
         this.logger.error(`Duplicate registration attempt: ${data.email}`);
-        throw new AppError("User already exists");
+        throw new AppError("User already exists", 400, ErrorCode.EMAIL_ALREADY_IN_USE);
       }
       throw error;
     } finally {

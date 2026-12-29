@@ -20,6 +20,7 @@ import {
 import { SortButton } from "@/components/SortButton";
 import { UploadModal } from "@/components/UploadModal";
 import { Badge, Button, Modal } from "@/components/ui";
+import { getLocalizedApiError } from "@/utils/errors";
 import { type FileSortField, type SortDirection, sortFiles } from "@/utils/tableSort";
 
 const SKELETON_ROWS = ["file-sk-1", "file-sk-2", "file-sk-3", "file-sk-4", "file-sk-5"] as const;
@@ -161,6 +162,7 @@ const DeleteFileModal: React.FC<DeleteFileModalProps> = ({
 interface FilesTableBodyProps {
   loading: boolean;
   hasError: boolean;
+  errorMessage?: string;
   refreshing: boolean;
   files: FileListItem[];
   locale: string;
@@ -172,6 +174,7 @@ interface FilesTableBodyProps {
 const FilesTableBody: React.FC<FilesTableBodyProps> = ({
   loading,
   hasError,
+  errorMessage,
   refreshing,
   files,
   locale,
@@ -220,7 +223,9 @@ const FilesTableBody: React.FC<FilesTableBodyProps> = ({
           <h2 className="font-display text-base font-bold text-on-surface">
             {t("files:error.title")}
           </h2>
-          <p className="text-sm text-on-surface-variant">{t("files:error.message")}</p>
+          <p className="text-sm text-on-surface-variant">
+            {errorMessage ?? t("files:error.message")}
+          </p>
         </div>
         <Button onClick={onRetry} disabled={refreshing} className="py-2">
           <RefreshCw className={`w-4 h-4 ${refreshing ? "animate-spin" : ""}`} />
@@ -348,8 +353,8 @@ export const FilesPage: React.FC = () => {
     try {
       await deleteFileMutation.mutateAsync(fileToDelete.id);
       setFileToDelete(null);
-    } catch (_err: unknown) {
-      setDeleteError(t("files:delete.error"));
+    } catch (err: unknown) {
+      setDeleteError(getLocalizedApiError(err, t, "files:delete.error"));
     }
   };
 
@@ -446,6 +451,9 @@ export const FilesPage: React.FC = () => {
         <FilesTableBody
           loading={loading}
           hasError={hasError}
+          errorMessage={
+            hasError ? getLocalizedApiError(filesQuery.error, t, "files:error.message") : undefined
+          }
           refreshing={manualRefreshing}
           files={sortedFiles}
           locale={locale}

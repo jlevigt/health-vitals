@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { FileStatus } from "@health-vitals/contracts";
+import { ErrorCode, FileStatus } from "@health-vitals/contracts";
 import express from "express";
 import request from "supertest";
 import { buildOpenApiDocument } from "./openapi.ts";
@@ -76,6 +76,15 @@ describe("OpenAPI & Swagger UI Docs", () => {
 
     // Verify FileStatus enum values match @health-vitals/contracts exactly
     expect(doc.components.schemas.FileStatus?.enum).toEqual(Object.values(FileStatus));
+
+    // Verify ErrorCode & error response schemas match @health-vitals/contracts
+    expect(doc.components.schemas.ErrorCode?.enum).toEqual(Object.values(ErrorCode));
+    expect(doc.components.schemas.ErrorResponse?.required).toEqual(["code", "message"]);
+    expect(doc.components.schemas.ValidationErrorResponse?.required).toEqual([
+      "code",
+      "message",
+      "issues",
+    ]);
 
     // Verify Zod min/max constraints propagate to RequestUploadBody and FileUploadItem
     const uploadFilesProp = (

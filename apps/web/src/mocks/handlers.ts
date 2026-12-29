@@ -1,3 +1,4 @@
+import { ErrorCode } from "@health-vitals/contracts";
 import { delay, HttpResponse, http } from "msw";
 
 const API_URL = "http://localhost:3000";
@@ -219,7 +220,10 @@ export const handlers = [
       return HttpResponse.json(mockTrendData(category as string));
     }
 
-    return new HttpResponse(null, { status: 404 });
+    return HttpResponse.json(
+      { code: ErrorCode.NOT_FOUND, message: "Dashboard category not found" },
+      { status: 404 },
+    );
   }),
 
   // Legacy/Default Login/Register for simplicity

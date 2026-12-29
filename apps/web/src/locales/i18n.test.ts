@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "bun:test";
+import { ErrorCode } from "@health-vitals/contracts";
 import {
   DEFAULT_LANGUAGE,
   I18N_NAMESPACES,
@@ -70,6 +71,16 @@ describe("Frontend i18n configuration & locale parity", () => {
 
         expect(extractPlaceholders(ptValue ?? "")).toEqual(extractPlaceholders(enValue ?? ""));
       }
+    }
+  });
+
+  it("defines localized messages for every standardized ErrorCode in both locales", () => {
+    const ptCodes = resources["pt-BR"].common.errors.codes as Record<string, string>;
+    const enCodes = resources["en-US"].common.errors.codes as Record<string, string>;
+
+    for (const code of Object.values(ErrorCode)) {
+      expect(ptCodes[code]?.trim().length).toBeGreaterThan(0);
+      expect(enCodes[code]?.trim().length).toBeGreaterThan(0);
     }
   });
 

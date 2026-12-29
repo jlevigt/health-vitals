@@ -19,6 +19,7 @@ import { useReportObservationsQuery, useReportsQuery } from "@/api/queries";
 import { SortButton } from "@/components/SortButton";
 import { Badge, Button, buttonVariants } from "@/components/ui";
 import { cn } from "@/utils/cn";
+import { getLocalizedApiError } from "@/utils/errors";
 import { formatReferenceRange } from "@/utils/formatters";
 import { type ReportSortField, type SortDirection, sortReports } from "@/utils/tableSort";
 
@@ -63,6 +64,7 @@ const InterpretationPill: React.FC<{ interpretation: string | null }> = ({ inter
 interface ReportsListBodyProps {
   loading: boolean;
   hasError: boolean;
+  errorMessage?: string;
   reports: Report[];
   expandedReportId: string | null;
   onRetry: () => void;
@@ -72,6 +74,7 @@ interface ReportsListBodyProps {
 const ReportsListBody: React.FC<ReportsListBodyProps> = ({
   loading,
   hasError,
+  errorMessage,
   reports,
   expandedReportId,
   onRetry,
@@ -115,7 +118,9 @@ const ReportsListBody: React.FC<ReportsListBodyProps> = ({
           <h2 className="font-display text-base font-bold text-on-surface">
             {t("reports:error.title")}
           </h2>
-          <p className="text-sm text-on-surface-variant max-w-md">{t("reports:error.message")}</p>
+          <p className="text-sm text-on-surface-variant max-w-md">
+            {errorMessage ?? t("reports:error.message")}
+          </p>
         </div>
         <Button onClick={onRetry} disabled={loading} className="py-2">
           <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
@@ -299,6 +304,11 @@ export const ReportsPage: React.FC = () => {
         <ReportsListBody
           loading={loading}
           hasError={hasError}
+          errorMessage={
+            hasError
+              ? getLocalizedApiError(reportsQuery.error, t, "reports:error.message")
+              : undefined
+          }
           reports={currentReports}
           expandedReportId={expandedReportId}
           onRetry={() => void reportsQuery.refetch()}
@@ -342,6 +352,7 @@ interface ReportObservationsPanelProps {
   observations: Observation[];
   obsLoading: boolean;
   hasObsError: boolean;
+  errorMessage?: string;
   fetched: boolean;
   obsPage: number;
   onRetry: () => void;
@@ -352,6 +363,7 @@ const ReportObservationsPanel: React.FC<ReportObservationsPanelProps> = ({
   observations,
   obsLoading,
   hasObsError,
+  errorMessage,
   fetched,
   obsPage,
   onRetry,
@@ -375,7 +387,9 @@ const ReportObservationsPanel: React.FC<ReportObservationsPanelProps> = ({
     if (hasObsError) {
       return (
         <div className="p-6 text-center space-y-2.5">
-          <p className="text-sm text-on-error-container">{t("reports:expanded.errorLoading")}</p>
+          <p className="text-sm text-on-error-container">
+            {errorMessage ?? t("reports:expanded.errorLoading")}
+          </p>
           <Button size="sm" onClick={onRetry} disabled={obsLoading}>
             <RefreshCw className={`w-3.5 h-3.5 ${obsLoading ? "animate-spin" : ""}`} />
             {obsLoading ? t("common:status.loading") : t("common:actions.retry")}
@@ -562,6 +576,11 @@ const ReportRow: React.FC<ReportRowProps> = ({ report, isExpanded, onToggle }) =
           observations={observations}
           obsLoading={obsLoading}
           hasObsError={hasObsError}
+          errorMessage={
+            hasObsError
+              ? getLocalizedApiError(observationsQuery.error, t, "reports:expanded.errorLoading")
+              : undefined
+          }
           fetched={fetched}
           obsPage={obsPage}
           onRetry={() => void observationsQuery.refetch()}

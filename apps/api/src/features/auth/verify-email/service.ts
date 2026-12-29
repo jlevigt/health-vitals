@@ -1,4 +1,5 @@
 import type { VerifyEmailDTO } from "@health-vitals/contracts";
+import { ErrorCode } from "@health-vitals/contracts";
 import type { Database, Logger } from "@health-vitals/platform";
 import { AppError } from "@health-vitals/platform";
 import { verifyOpaqueToken } from "../token-hash.ts";
@@ -32,7 +33,7 @@ export class VerifyEmailService {
     const record = result.rows[0];
 
     if (!record) {
-      throw new AppError("Invalid verification request", 400);
+      throw new AppError("Invalid verification request", 400, ErrorCode.INVALID_OR_EXPIRED_TOKEN);
     }
 
     if (record.is_active) {
@@ -41,13 +42,13 @@ export class VerifyEmailService {
 
     // 2. Verify expiration
     if (new Date() > new Date(record.expires_at)) {
-      throw new AppError("Token expired", 400);
+      throw new AppError("Token expired", 400, ErrorCode.INVALID_OR_EXPIRED_TOKEN);
     }
 
     // 3. Verify token hash before acquiring a transaction client
     const valid = await verifyOpaqueToken(record.token_hash, token);
     if (!valid) {
-      throw new AppError("Invalid token", 400);
+      throw new AppError("Invalid token", 400, ErrorCode.INVALID_OR_EXPIRED_TOKEN);
     }
 
     // 4. Short atomic transaction to activate user and consume token

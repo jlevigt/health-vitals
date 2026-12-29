@@ -14,7 +14,7 @@ import { Link } from "react-router-dom";
 import { api } from "@/api/client";
 import { AuthLayout } from "@/components/brand/AuthLayout";
 import { Button, buttonVariants, Input } from "@/components/ui";
-import { extractErrorMessage } from "@/utils/errors";
+import { getLocalizedApiError } from "@/utils/errors";
 
 export const RegisterPage: React.FC = () => {
   const { t } = useTranslation("auth");
@@ -38,7 +38,7 @@ export const RegisterPage: React.FC = () => {
       await api.post("/v1/auth/register", { email, password });
       setRegisteredEmail(email.trim());
     } catch (err: unknown) {
-      setError(extractErrorMessage(err, t("register.genericError")));
+      setError(getLocalizedApiError(err, t, "register.genericError"));
     } finally {
       setLoading(false);
     }

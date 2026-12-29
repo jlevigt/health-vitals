@@ -1,4 +1,5 @@
 import type { PasswordResetDTO } from "@health-vitals/contracts";
+import { ErrorCode } from "@health-vitals/contracts";
 import type { Database, Logger } from "@health-vitals/platform";
 import { AppError } from "@health-vitals/platform";
 import argon2 from "argon2";
@@ -32,18 +33,18 @@ export class ResetPasswordService {
     const record = result.rows[0];
 
     if (!record) {
-      throw new AppError("Invalid or expired reset link", 400);
+      throw new AppError("Invalid or expired reset link", 400, ErrorCode.INVALID_OR_EXPIRED_TOKEN);
     }
 
     // 2. Check expiration
     if (new Date() > new Date(record.expires_at)) {
-      throw new AppError("Reset link expired", 400);
+      throw new AppError("Reset link expired", 400, ErrorCode.INVALID_OR_EXPIRED_TOKEN);
     }
 
     // 3. Verify token hash before acquiring a transaction client
     const isValid = await verifyOpaqueToken(record.token_hash, token);
     if (!isValid) {
-      throw new AppError("Invalid or expired reset link", 400);
+      throw new AppError("Invalid or expired reset link", 400, ErrorCode.INVALID_OR_EXPIRED_TOKEN);
     }
 
     // 4. Hash new password before acquiring a transaction client
@@ -61,7 +62,11 @@ export class ResetPasswordService {
       );
 
       if (claimResult.rowCount === 0) {
-        throw new AppError("Invalid or expired reset link", 400);
+        throw new AppError(
+          "Invalid or expired reset link",
+          400,
+          ErrorCode.INVALID_OR_EXPIRED_TOKEN,
+        );
       }
 
       await client.query("UPDATE users SET password_hash = $1 WHERE id = $2", [

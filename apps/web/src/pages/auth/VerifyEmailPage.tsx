@@ -6,7 +6,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "@/api/client";
 import { AuthLayout } from "@/components/brand/AuthLayout";
 import { Button, buttonVariants } from "@/components/ui";
-import { extractErrorMessage } from "@/utils/errors";
+import { getLocalizedApiError } from "@/utils/errors";
 
 export const VerifyEmailPage: React.FC = () => {
   const { t } = useTranslation("auth");
@@ -47,7 +47,7 @@ export const VerifyEmailPage: React.FC = () => {
         }, 3000);
       } catch (err: unknown) {
         setStatus("error");
-        setErrorDetail(extractErrorMessage(err, t("verifyEmail.errorMessage")));
+        setErrorDetail(getLocalizedApiError(err, t, "verifyEmail.errorMessage"));
       }
     };
 

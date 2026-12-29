@@ -1,4 +1,5 @@
 import type { PasswordChangeDTO } from "@health-vitals/contracts";
+import { ErrorCode } from "@health-vitals/contracts";
 import type { Database, Logger } from "@health-vitals/platform";
 import { AppError, UnauthorizedError } from "@health-vitals/platform";
 import argon2 from "argon2";
@@ -17,13 +18,16 @@ export class ChangePasswordService {
 
     const user = result.rows[0];
     if (!user) {
-      throw new AppError("User not found", 404);
+      throw new AppError("User not found", 404, ErrorCode.USER_NOT_FOUND);
     }
 
     // 1. Verify current password
     const isMatch = await argon2.verify(user.password_hash, currentPassword);
     if (!isMatch) {
-      throw new UnauthorizedError("Incorrect current password");
+      throw new UnauthorizedError(
+        "Incorrect current password",
+        ErrorCode.INCORRECT_CURRENT_PASSWORD,
+      );
     }
 
     // 2. Update to new password

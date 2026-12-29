@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import type { AuthenticateUserDTO } from "@health-vitals/contracts";
+import { ErrorCode } from "@health-vitals/contracts";
 import type { Database, Logger } from "@health-vitals/platform";
 import { AppError } from "@health-vitals/platform";
 import { getJwtSecretEnv } from "@health-vitals/platform/config/env";
@@ -23,13 +24,17 @@ export class AuthenticateUserService {
 
     if (!user) {
       this.logger.error(`Login attempt failed: email not found ${email}`);
-      throw new AppError("Invalid credentials", 401);
+      throw new AppError("Invalid credentials", 401, ErrorCode.INVALID_CREDENTIALS);
     }
 
     // 2. Check if user is active
     if (!user.is_active) {
       this.logger.warn(`Login attempt blocked: inactive user ${email}`);
-      throw new AppError("User is not active. Please verify your email.", 403);
+      throw new AppError(
+        "User is not active. Please verify your email.",
+        403,
+        ErrorCode.EMAIL_NOT_VERIFIED,
+      );
     }
 
     // 3. Compare password
@@ -37,13 +42,13 @@ export class AuthenticateUserService {
 
     if (!passwordMatch) {
       this.logger.error(`Login attempt failed: incorrect password for ${email}`);
-      throw new AppError("Invalid credentials", 401);
+      throw new AppError("Invalid credentials", 401, ErrorCode.INVALID_CREDENTIALS);
     }
 
     const jwtSecret = getJwtSecretEnv();
     if (!jwtSecret) {
       this.logger.error("JWT key not configured in environment.");
-      throw new AppError("Internal server error: JWT Key not found", 500);
+      throw new AppError("Internal server error: JWT Key not found", 500, ErrorCode.INTERNAL_ERROR);
     }
 
     // 4. Generate Access Token (JWT)

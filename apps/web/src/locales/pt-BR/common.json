@@ -46,5 +46,42 @@
   },
   "footer": {
     "createdBy": "Desenvolvido por"
+  },
+  "errors": {
+    "codes": {
+      "VALIDATION_ERROR": "Verifique os dados informados e tente novamente.",
+      "UNAUTHORIZED": "Sua sessão expirou ou você não está autenticado. Faça login novamente.",
+      "FORBIDDEN": "Você não tem permissão para realizar esta ação.",
+      "NOT_FOUND": "O recurso solicitado não foi encontrado.",
+      "CONFLICT": "Esta operação entrou em conflito com o estado atual dos dados.",
+      "RATE_LIMITED": "Muitas tentativas em sequência. Aguarde alguns instantes e tente novamente.",
+      "SERVICE_UNAVAILABLE": "Serviço temporariamente indisponível. Tente novamente em instantes.",
+      "INTERNAL_ERROR": "Ocorreu um erro interno no servidor. Tente novamente mais tarde.",
+      "INVALID_CREDENTIALS": "E-mail ou senha inválidos. Verifique seus dados e tente novamente.",
+      "EMAIL_NOT_VERIFIED": "Confirme seu e-mail antes de acessar sua conta.",
+      "EMAIL_ALREADY_IN_USE": "Já existe uma conta cadastrada com este e-mail.",
+      "INVALID_OR_EXPIRED_TOKEN": "O link ou token é inválido ou expirou.",
+      "INCORRECT_CURRENT_PASSWORD": "A senha atual está incorreta.",
+      "SESSION_EXPIRED": "Sua sessão expirou. Faça login novamente.",
+      "USER_NOT_FOUND": "Usuário não encontrado.",
+      "FILE_NOT_FOUND": "Arquivo não encontrado.",
+      "INVALID_FILE_TYPE": "Formato de arquivo inválido. Envie apenas arquivos PDF.",
+      "INVALID_FILE_STATE": "Não é possível concluir esta ação no estado atual do arquivo.",
+      "STORAGE_QUOTA_EXCEEDED": "Limite de armazenamento excedido. Exclua arquivos existentes antes de enviar novos.",
+      "UPLOAD_ENQUEUE_FAILED": "Não foi possível enfileirar o arquivo para processamento. Tente novamente.",
+      "REPORT_NOT_FOUND": "Laudo não encontrado ou acesso negado."
+    },
+    "status": {
+      "400": "Não foi possível processar a solicitação. Verifique os dados informados.",
+      "401": "Sua sessão expirou ou você não está autenticado. Faça login novamente.",
+      "403": "Você não tem permissão para realizar esta ação.",
+      "404": "O recurso solicitado não foi encontrado.",
+      "409": "Esta operação entrou em conflito com o estado atual dos dados.",
+      "413": "Limite de armazenamento excedido. Exclua arquivos existentes antes de enviar novos.",
+      "429": "Muitas tentativas em sequência. Aguarde alguns instantes e tente novamente.",
+      "5xx": "Ocorreu um erro no servidor. Tente novamente mais tarde."
+    },
+    "network": "Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.",
+    "unknown": "Ocorreu um erro inesperado. Tente novamente."
   }
 }

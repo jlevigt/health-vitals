@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import type { RefreshDTO } from "@health-vitals/contracts";
+import { ErrorCode } from "@health-vitals/contracts";
 import type { Database, Logger } from "@health-vitals/platform";
 import { AppError } from "@health-vitals/platform";
 import { getJwtSecretEnv } from "@health-vitals/platform/config/env";
@@ -26,17 +27,17 @@ export class RefreshTokenService {
   async execute({ refreshToken }: RefreshDTO) {
     const jwtSecret = getJwtSecretEnv();
     if (!jwtSecret) {
-      throw new AppError("Internal server error: JWT Key not found", 500);
+      throw new AppError("Internal server error: JWT Key not found", 500, ErrorCode.INTERNAL_ERROR);
     }
 
     const parts = refreshToken.split(".");
     if (parts.length !== 2) {
-      throw new AppError("Invalid token format", 400);
+      throw new AppError("Invalid token format", 400, ErrorCode.INVALID_OR_EXPIRED_TOKEN);
     }
 
     const [sessionId, secret] = parts;
     if (!sessionId || !secret || !UUID_REGEX.test(sessionId)) {
-      throw new AppError("Invalid token format", 400);
+      throw new AppError("Invalid token format", 400, ErrorCode.INVALID_OR_EXPIRED_TOKEN);
     }
 
     const query = `
@@ -50,12 +51,12 @@ export class RefreshTokenService {
     const session = result.rows[0];
 
     if (!session) {
-      throw new AppError("Invalid or expired session", 401);
+      throw new AppError("Invalid or expired session", 401, ErrorCode.SESSION_EXPIRED);
     }
 
     // Validate expiration
     if (new Date() > new Date(session.expires_at)) {
-      throw new AppError("Session expired", 401);
+      throw new AppError("Session expired", 401, ErrorCode.SESSION_EXPIRED);
     }
 
     // Validate hash outside any transaction
@@ -64,7 +65,7 @@ export class RefreshTokenService {
       // Token invalid for this session - possible theft; persist revocation outside any txn
       await this.db.query("UPDATE sessions SET revoked_at = NOW() WHERE id = $1", [sessionId]);
       this.logger.warn(`Possible session theft detected. Session ${sessionId} revoked.`);
-      throw new AppError("Invalid token", 401);
+      throw new AppError("Invalid token", 401, ErrorCode.INVALID_OR_EXPIRED_TOKEN);
     }
 
     // ROTATION: Generate new pair
@@ -84,7 +85,7 @@ export class RefreshTokenService {
     if (updateResult.rowCount === 0) {
       await this.db.query("UPDATE sessions SET revoked_at = NOW() WHERE id = $1", [sessionId]);
       this.logger.warn(`Concurrent refresh replay detected. Session ${sessionId} revoked.`);
-      throw new AppError("Invalid token", 401);
+      throw new AppError("Invalid token", 401, ErrorCode.INVALID_OR_EXPIRED_TOKEN);
     }
 
     // Generate new JWT

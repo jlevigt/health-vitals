@@ -1,4 +1,4 @@
-import { ConfirmUploadBodySchema } from "@health-vitals/contracts";
+import { ConfirmUploadBodySchema, ErrorCode } from "@health-vitals/contracts";
 import { AppError } from "@health-vitals/platform";
 import type { NextFunction, Request, Response } from "express";
 import { getRequestId } from "@/middlewares/http.logger";
@@ -9,17 +9,21 @@ export function createConfirmUploadController(service: Pick<ConfirmUploadService
     try {
       const userId = req.user?.id;
       if (!userId) {
-        throw new AppError("Unauthorized", 401);
+        throw new AppError("Unauthorized", 401, ErrorCode.UNAUTHORIZED);
       }
 
       const { file_id } = req.params as { file_id: string };
       if (!file_id) {
-        throw new AppError("File ID is required", 400);
+        throw new AppError("File ID is required", 400, ErrorCode.VALIDATION_ERROR);
       }
 
       const parseResult = ConfirmUploadBodySchema.safeParse(req.body);
       if (!parseResult.success) {
-        throw new AppError(`Invalid request body: ${parseResult.error.message}`, 400);
+        throw new AppError(
+          `Invalid request body: ${parseResult.error.message}`,
+          400,
+          ErrorCode.VALIDATION_ERROR,
+        );
       }
 
       const result = await service.execute(

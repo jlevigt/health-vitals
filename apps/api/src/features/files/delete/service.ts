@@ -1,3 +1,4 @@
+import { ErrorCode } from "@health-vitals/contracts";
 import {
   Buckets,
   type Database,
@@ -29,7 +30,7 @@ export class DeleteFileService {
     );
 
     if (result.rowCount === 0 || result.rows.length === 0) {
-      throw new NotFoundError("File not found");
+      throw new NotFoundError("File not found", ErrorCode.FILE_NOT_FOUND);
     }
 
     const { id, object_key: objectKey } = result.rows[0] as { id: string; object_key: string };

@@ -1,4 +1,5 @@
 import {
+  apiErrorResponseSchema,
   authenticateUserSchema,
   authUserSummarySchema,
   ConfirmUploadBodySchema,
@@ -7,6 +8,7 @@ import {
   dashboardCategorySchema,
   dashboardResponseSchema,
   deleteFileResponseSchema,
+  ErrorCodeSchema,
   FileStatusSchema,
   FileUploadItemSchema,
   fileListItemSchema,
@@ -27,6 +29,7 @@ import {
   requestUploadResponseSchema,
   trendPointSchema,
   trendSeriesSchema,
+  validationErrorResponseSchema,
   verifyEmailSchema,
 } from "@health-vitals/contracts";
 import { z } from "zod";
@@ -59,19 +62,7 @@ const healthCheckResponseSchema = z.object({
   }),
 });
 
-const errorResponseSchema = z.object({
-  message: z.string(),
-});
-
-const validationErrorResponseSchema = z.object({
-  message: z.literal("Validation error"),
-  issues: z.array(
-    z.object({
-      path: z.string(),
-      message: z.string(),
-    }),
-  ),
-});
+const errorResponseSchema = apiErrorResponseSchema;
 
 function toOpenApiSchema(schema: z.ZodType): JsonObject {
   const jsonSchema = z.toJSONSchema(schema, { target: "openapi-3.0" }) as JsonObject;
@@ -161,6 +152,7 @@ export function buildOpenApiDocument(): JsonObject {
         // System & Errors
         HealthCheckResponse: toOpenApiSchema(healthCheckResponseSchema),
         HealthLiveResponse: toOpenApiSchema(healthLiveResponseSchema),
+        ErrorCode: toOpenApiSchema(ErrorCodeSchema),
         ErrorResponse: toOpenApiSchema(errorResponseSchema),
         ValidationErrorResponse: toOpenApiSchema(validationErrorResponseSchema),
 

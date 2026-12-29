@@ -46,5 +46,42 @@
   },
   "footer": {
     "createdBy": "Created by"
+  },
+  "errors": {
+    "codes": {
+      "VALIDATION_ERROR": "Please check the provided information and try again.",
+      "UNAUTHORIZED": "Your session has expired or you are not signed in. Please sign in again.",
+      "FORBIDDEN": "You do not have permission to perform this action.",
+      "NOT_FOUND": "The requested resource could not be found.",
+      "CONFLICT": "This action conflicts with the current state of your data.",
+      "RATE_LIMITED": "Too many attempts. Please wait a moment and try again.",
+      "SERVICE_UNAVAILABLE": "Service temporarily unavailable. Please try again shortly.",
+      "INTERNAL_ERROR": "An internal server error occurred. Please try again later.",
+      "INVALID_CREDENTIALS": "Invalid email or password. Please check your credentials and try again.",
+      "EMAIL_NOT_VERIFIED": "Please verify your email address before signing in.",
+      "EMAIL_ALREADY_IN_USE": "An account with this email already exists.",
+      "INVALID_OR_EXPIRED_TOKEN": "The link or token is invalid or has expired.",
+      "INCORRECT_CURRENT_PASSWORD": "The current password is incorrect.",
+      "SESSION_EXPIRED": "Your session has expired. Please sign in again.",
+      "USER_NOT_FOUND": "User not found.",
+      "FILE_NOT_FOUND": "File not found.",
+      "INVALID_FILE_TYPE": "Invalid file type. Please upload PDF files only.",
+      "INVALID_FILE_STATE": "This action cannot be completed for the file's current state.",
+      "STORAGE_QUOTA_EXCEEDED": "Storage quota exceeded. Please delete existing files before uploading more.",
+      "UPLOAD_ENQUEUE_FAILED": "Failed to enqueue the file for processing. Please try again.",
+      "REPORT_NOT_FOUND": "Report not found or access denied."
+    },
+    "status": {
+      "400": "The request could not be processed. Please check your input.",
+      "401": "Your session has expired or you are not signed in. Please sign in again.",
+      "403": "You do not have permission to perform this action.",
+      "404": "The requested resource could not be found.",
+      "409": "This action conflicts with the current state of your data.",
+      "413": "Storage quota exceeded. Please delete existing files before uploading more.",
+      "429": "Too many attempts. Please wait a moment and try again.",
+      "5xx": "A server error occurred. Please try again later."
+    },
+    "network": "Unable to reach the server. Please check your connection and try again.",
+    "unknown": "An unexpected error occurred. Please try again."
   }
 }

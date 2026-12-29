@@ -1,6 +1,7 @@
 import {
   type ConfirmUploadResponse,
   CorrelationIdSchema,
+  ErrorCode,
   type FileProcessJobPayload,
   FileStatus,
 } from "@health-vitals/contracts";
@@ -37,19 +38,23 @@ export class ConfirmUploadService {
       );
 
       if (fileResult.rows.length === 0) {
-        throw new AppError("File not found", 404);
+        throw new AppError("File not found", 404, ErrorCode.FILE_NOT_FOUND);
       }
 
       const file = fileResult.rows[0];
 
       // Verify ownership without leaking file existence
       if (file.user_id !== userId) {
-        throw new AppError("File not found", 404);
+        throw new AppError("File not found", 404, ErrorCode.FILE_NOT_FOUND);
       }
 
       // Validate state transition
       if (file.status !== FileStatus.CREATED) {
-        throw new AppError(`Cannot confirm upload: file is in '${file.status}' state`, 400);
+        throw new AppError(
+          `Cannot confirm upload: file is in '${file.status}' state`,
+          400,
+          ErrorCode.INVALID_FILE_STATE,
+        );
       }
 
       await client.query(
@@ -148,7 +153,11 @@ export class ConfirmUploadService {
         fileId,
       });
       await this.revertQueuedToCreated(fileId, log);
-      throw new AppError("Failed to enqueue file for processing; please retry", 503);
+      throw new AppError(
+        "Failed to enqueue file for processing; please retry",
+        503,
+        ErrorCode.UPLOAD_ENQUEUE_FAILED,
+      );
     }
 
     return {

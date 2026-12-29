@@ -1,7 +1,8 @@
-import type {
-  FileUploadItem,
-  FileUploadUrlResponse,
-  RequestUploadResponse,
+import {
+  ErrorCode,
+  type FileUploadItem,
+  type FileUploadUrlResponse,
+  type RequestUploadResponse,
 } from "@health-vitals/contracts";
 import type { Database, Logger, StorageClient } from "@health-vitals/platform";
 import { AppError, Buckets } from "@health-vitals/platform";
@@ -41,6 +42,7 @@ export class RequestUploadService {
         throw new AppError(
           "Storage quota exceeded. Please delete existing files before uploading more.",
           413,
+          ErrorCode.STORAGE_QUOTA_EXCEEDED,
         );
       }
 

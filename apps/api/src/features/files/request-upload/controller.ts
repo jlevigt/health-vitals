@@ -1,4 +1,4 @@
-import { RequestUploadBodySchema } from "@health-vitals/contracts";
+import { ErrorCode, RequestUploadBodySchema } from "@health-vitals/contracts";
 import { AppError } from "@health-vitals/platform";
 import { apiEnv } from "@health-vitals/platform/config/env";
 import type { NextFunction, Request, Response } from "express";
@@ -17,12 +17,16 @@ export async function requestUploadController(req: Request, res: Response, next:
   try {
     const userId = req.user?.id;
     if (!userId) {
-      throw new AppError("Unauthorized", 401);
+      throw new AppError("Unauthorized", 401, ErrorCode.UNAUTHORIZED);
     }
 
     const parseResult = RequestUploadBodySchema.safeParse(req.body);
     if (!parseResult.success) {
-      throw new AppError(`Invalid request body: ${parseResult.error.message}`, 400);
+      throw new AppError(
+        `Invalid request body: ${parseResult.error.message}`,
+        400,
+        ErrorCode.VALIDATION_ERROR,
+      );
     }
 
     const result = await service.execute(userId, parseResult.data.files);

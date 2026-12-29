@@ -1,4 +1,5 @@
 import type { ListObservationsResponse } from "@health-vitals/contracts";
+import { ErrorCode } from "@health-vitals/contracts";
 import type { Database } from "@health-vitals/platform";
 import { AppError } from "@health-vitals/platform";
 
@@ -15,7 +16,7 @@ export class ListReportObservationsService {
     );
 
     if (reportRes.rowCount === 0) {
-      throw new AppError("Report not found or access denied.", 404);
+      throw new AppError("Report not found or access denied.", 404, ErrorCode.REPORT_NOT_FOUND);
     }
 
     // 2. Fetch observations
