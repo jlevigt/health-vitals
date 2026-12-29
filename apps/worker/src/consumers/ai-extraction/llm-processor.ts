@@ -208,6 +208,39 @@ async function markFileFailed(
   );
 }
 
+type DatabaseClient = Awaited<ReturnType<Database["connect"]>>;
+
+async function resolveObservationDefId(
+  client: DatabaseClient,
+  obs: LLMResult["observations"][number],
+): Promise<string> {
+  const defResult = await client.query(
+    `SELECT id FROM observation_definitions WHERE canonical_name = $1`,
+    [obs.canonical_name],
+  );
+
+  if (defResult.rows.length > 0) {
+    return defResult.rows[0].id as string;
+  }
+
+  const categoryResult = await client.query(
+    `INSERT INTO observation_categories (code, display_name)
+     VALUES ($1, $2)
+     ON CONFLICT (code) DO UPDATE SET code = EXCLUDED.code
+     RETURNING id`,
+    [obs.category, obs.category.replace(/_/g, " ").replace(/\b\w/g, (l) => l.toUpperCase())],
+  );
+  const categoryId = categoryResult.rows[0].id as number;
+
+  const newDefResult = await client.query(
+    `INSERT INTO observation_definitions (category_id, canonical_name, base_unit)
+     VALUES ($1, $2, $3)
+     RETURNING id`,
+    [categoryId, obs.canonical_name, obs.base_unit || "unknown"],
+  );
+  return newDefResult.rows[0].id as string;
+}
+
 async function persistReportAndObservations(
   db: Database,
   fileId: string,
@@ -252,32 +285,7 @@ async function persistReportAndObservations(
 
     // Insert observations
     for (const obs of response.observations) {
-      const defResult = await client.query(
-        `SELECT id FROM observation_definitions WHERE canonical_name = $1`,
-        [obs.canonical_name],
-      );
-
-      let observationDefId: string;
-      if (defResult.rows.length > 0) {
-        observationDefId = defResult.rows[0].id as string;
-      } else {
-        const categoryResult = await client.query(
-          `INSERT INTO observation_categories (code, display_name)
-           VALUES ($1, $2)
-           ON CONFLICT (code) DO UPDATE SET code = EXCLUDED.code
-           RETURNING id`,
-          [obs.category, obs.category.replace(/_/g, " ").replace(/\b\w/g, (l) => l.toUpperCase())],
-        );
-        const categoryId = categoryResult.rows[0].id as number;
-
-        const newDefResult = await client.query(
-          `INSERT INTO observation_definitions (category_id, canonical_name, base_unit)
-           VALUES ($1, $2, $3)
-           RETURNING id`,
-          [categoryId, obs.canonical_name, obs.base_unit || "unknown"],
-        );
-        observationDefId = newDefResult.rows[0].id as string;
-      }
+      const observationDefId = await resolveObservationDefId(client, obs);
 
       await client.query(
         `INSERT INTO observations (

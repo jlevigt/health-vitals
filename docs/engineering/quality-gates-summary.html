@@ -461,7 +461,7 @@
         <div class="kpi-label">Monorepo workspaces verified</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-value">3</div>
+        <div class="kpi-value">2</div>
         <div class="kpi-label">Observed optional future improvements</div>
       </div>
     </div>
@@ -545,7 +545,8 @@
           <ul>
             <li>Enforces 2-space indent, 100-char line width, double quotes, and organized imports.</li>
             <li><code>recommended</code> rules across complexity, correctness, performance, security, style, suspicious, and a11y.</li>
-            <li>Hard error: <code>noExplicitAny: "error"</code>. Tailwind v4 directives parsed cleanly.</li>
+            <li>Hard errors: <code>noExplicitAny</code>, <code>noExcessiveCognitiveComplexity</code>, <code>noDefaultExport</code>, <code>noConsole</code>, <code>noArrayIndexKey</code>, and <code>useButtonType</code> (0 warnings).</li>
+            <li>Targeted <code>overrides</code> allow default exports in <code>apps/web/vite.config.ts</code> and <code>neon.ts</code>; Tailwind v4 directives parsed cleanly.</li>
           </ul>
           <div class="meta-row">
             <span class="badge badge-active">Active</span>
@@ -599,7 +600,8 @@
           <ul>
             <li>Verifies <code>lab-reports</code> bucket parity across <code>neon.ts</code>, Fly TOMLs, and <code>production.env.example</code>.</li>
             <li>Enforces segregated <code>parseApiEnv</code>/<code>parseWorkerEnv</code>/<code>parseMigratorEnv</code> and alphabetical env templates.</li>
-            <li>Checks CD SHA pinning, <code>--ha=false</code>, ordering, OpenTofu <code>prevent_destroy = true</code>, and zero committed <code>*.tfstate*</code>/<code>*.tfvars</code>.</li>
+            <li>Checks 40-char SHA pinning across all <code>.github/workflows/*.yml</code> files, <code>--ha=false</code>, CD ordering, OpenTofu <code>prevent_destroy = true</code>, and zero committed <code>*.tfstate*</code>/<code>*.tfvars</code>.</li>
+            <li>CI also runs <code>tofu fmt -check -recursive infra/tofu</code>, <code>tofu init -backend=false</code> + <code>tofu validate</code> on both stacks, and advisory <code>bun audit</code>.</li>
           </ul>
           <div class="meta-row">
             <span class="badge badge-active">Active</span>
@@ -699,7 +701,7 @@
           <tbody>
             <tr>
               <td><code>bun run lint</code></td>
-              <td>Biome lint, formatting, import sorting, <code>noExplicitAny: "error"</code></td>
+              <td>Biome lint, formatting, import sorting, zero errors &amp; warnings (promoted rules enforced)</td>
               <td>No</td>
               <td>Yes (PR &amp; push)</td>
             </tr>
@@ -711,7 +713,7 @@
             </tr>
             <tr>
               <td><code>bun run infra:check</code></td>
-              <td>Manifest, env template, CD, and OpenTofu safety parity</td>
+              <td>Manifest, env template, all-workflow SHA pinning, CD, and OpenTofu safety parity</td>
               <td>No</td>
               <td>Yes (PR &amp; push)</td>
             </tr>
@@ -766,13 +768,11 @@
       <div class="gaps-box">
         <h2 id="gaps-heading">Observed Gaps (Informational — Not Enforced Today)</h2>
         <p>
-          Per the current quality-gates baseline, no existing gate behavior was modified. The items below are
-          recorded strictly as optional future improvements discovered during review:
+          Remaining optional improvements tracked outside the current blocking CI gates:
         </p>
         <ul class="gaps-list">
-          <li><strong>Biome warning rules are non-blocking:</strong> <code>noExcessiveCognitiveComplexity</code>, <code>noDefaultExport</code>, <code>noConsole</code>, <code>noArrayIndexKey</code>, and <code>useButtonType</code> are set to <code>"warn"</code> rather than <code>"error"</code>.</li>
-          <li><strong>Unpinned actions in <code>ci.yml</code> &amp; <code>llm-eval.yml</code>:</strong> Unlike <code>deploy-production.yml</code> (40-char SHA-pinned), CI/eval workflows still use mutable major tags (<code>@v4</code>, <code>@v2</code>, <code>@v3</code>, <code>@v6</code>).</li>
-          <li><strong>No automated coverage telemetry or dependency audit gate:</strong> Coverage thresholds, <code>bun audit</code>, and OpenTofu <code>tofu validate</code> in CI are not yet configured.</li>
+          <li><strong><code>bun audit</code> is advisory (non-blocking):</strong> Pre-existing transitive and direct advisories (e.g., <code>express</code>, <code>vite</code>, <code>react-router</code>, <code>@google/genai</code>, <code>zod</code>) are surfaced via <code>continue-on-error: true</code> in <code>ci.yml</code> and tracked separately for dependency upgrades.</li>
+          <li><strong>Coverage telemetry without hard thresholds:</strong> <code>ci.yml</code> emits <code>bun test --coverage</code> telemetry, but minimum percentage thresholds are not yet enforced.</li>
         </ul>
       </div>
     </section>

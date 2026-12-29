@@ -167,6 +167,146 @@ const DeleteFileModal: React.FC<DeleteFileModalProps> = ({
   );
 };
 
+interface FilesTableBodyProps {
+  loading: boolean;
+  hasError: boolean;
+  refreshing: boolean;
+  files: FileItem[];
+  locale: string;
+  onRetry: () => void;
+  onOpenUpload: () => void;
+  onRequestDelete: (file: FileItem) => void;
+}
+
+const FilesTableBody: React.FC<FilesTableBodyProps> = ({
+  loading,
+  hasError,
+  refreshing,
+  files,
+  locale,
+  onRetry,
+  onOpenUpload,
+  onRequestDelete,
+}) => {
+  const { t } = useTranslation(["files", "common"]);
+
+  if (loading) {
+    return (
+      <div
+        role="status"
+        aria-label={t("common:status.loading")}
+        className="divide-y divide-outline-variant"
+      >
+        {SKELETON_ROWS.map((key) => (
+          <div
+            key={key}
+            className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_200px_132px_52px] gap-3 sm:gap-4 px-6 py-4 items-center"
+          >
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-lg skeleton-shimmer shrink-0" />
+              <div className="h-4 w-52 max-w-full rounded-md skeleton-shimmer" />
+            </div>
+            <div className="h-3.5 w-32 rounded-md skeleton-shimmer" />
+            <div className="sm:flex sm:justify-end">
+              <div className="h-6 w-24 rounded-full skeleton-shimmer" />
+            </div>
+            <div className="hidden sm:flex sm:justify-end">
+              <div className="h-8 w-8 rounded-lg skeleton-shimmer" />
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  if (hasError) {
+    return (
+      <div className="p-12 text-center flex flex-col items-center space-y-3">
+        <div className="w-12 h-12 rounded-2xl bg-error-container border border-error-border text-error flex items-center justify-center">
+          <AlertCircle className="w-6 h-6" />
+        </div>
+        <div className="space-y-1">
+          <h2 className="font-display text-base font-bold text-on-surface">
+            {t("files:error.title")}
+          </h2>
+          <p className="text-sm text-on-surface-variant">{t("files:error.message")}</p>
+        </div>
+        <Button onClick={onRetry} disabled={refreshing} className="py-2">
+          <RefreshCw className={`w-4 h-4 ${refreshing ? "animate-spin" : ""}`} />
+          {refreshing ? t("common:status.loading") : t("files:error.retryCta")}
+        </Button>
+      </div>
+    );
+  }
+
+  if (files.length === 0) {
+    return (
+      <div className="p-12 text-center flex flex-col items-center space-y-4">
+        <div className="w-12 h-12 rounded-2xl bg-primary-soft border border-primary-container text-primary flex items-center justify-center">
+          <FileText className="w-6 h-6" />
+        </div>
+        <div className="space-y-1">
+          <h2 className="font-display text-base font-bold text-on-surface">
+            {t("files:empty.title")}
+          </h2>
+          <p className="text-sm text-on-surface-variant max-w-sm">{t("files:empty.subtitle")}</p>
+        </div>
+        <Button onClick={onOpenUpload}>
+          <Upload className="w-4 h-4" />
+          {t("files:empty.uploadCta")}
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className={`divide-y divide-outline-variant transition-opacity duration-200 ${
+        refreshing ? "opacity-55 pointer-events-none" : "opacity-100"
+      }`}
+    >
+      {files.map((file) => (
+        <div
+          key={file.id}
+          className="flex flex-col sm:grid sm:grid-cols-[minmax(0,1fr)_200px_132px_52px] gap-2.5 sm:gap-4 px-5 sm:px-6 py-3.5 sm:items-center even:bg-surface/40 hover:bg-primary-soft/45 transition-colors"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-lg bg-primary-soft border border-primary-container text-primary flex items-center justify-center shrink-0">
+              <FileText className="w-4 h-4" />
+            </div>
+            <span className="text-sm font-medium text-on-surface truncate" title={file.filename}>
+              {file.filename}
+            </span>
+          </div>
+
+          <div className="flex items-center justify-between gap-2 sm:contents pl-12 sm:pl-0">
+            <span className="text-xs text-on-surface-variant tabular-nums">
+              {formatUploadedAt(file.created_at, locale)}
+            </span>
+            <div className="flex items-center gap-2 sm:contents">
+              <div className="sm:flex sm:justify-end">
+                <StatusBadge status={file.status} />
+              </div>
+              <div className="sm:flex sm:justify-end">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => onRequestDelete(file)}
+                  aria-label={`${t("files:delete.button")}: ${file.filename}`}
+                  title={t("files:delete.button")}
+                  className="hover:text-error hover:bg-error-container/70"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </Button>
+              </div>
+            </div>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+};
+
 export const FilesPage: React.FC = () => {
   const { t, i18n } = useTranslation(["files", "common"]);
   const [files, setFiles] = useState<FileItem[]>([]);
@@ -243,6 +383,13 @@ export const FilesPage: React.FC = () => {
     setDeleteError(null);
   }, []);
 
+  const handleRequestDelete = useCallback((file: FileItem) => {
+    setDeleteError(null);
+    setFileToDelete(file);
+  }, []);
+
+  const showMobileSort = !loading && !hasError && files.length > 1;
+
   return (
     <div className="flex flex-col space-y-6 pb-6">
       {/* Header */}
@@ -273,7 +420,7 @@ export const FilesPage: React.FC = () => {
       </div>
 
       {/* Mobile Sort Controls */}
-      {!loading && !hasError && files.length > 1 && (
+      {showMobileSort && (
         <div className="flex sm:hidden items-center gap-2">
           <div className="inline-flex items-center gap-1 p-1 bg-surface-elevated border border-outline-variant rounded-xl">
             <SortButton
@@ -319,117 +466,16 @@ export const FilesPage: React.FC = () => {
         </div>
 
         {/* Body */}
-        {loading ? (
-          <div
-            role="status"
-            aria-label={t("common:status.loading")}
-            className="divide-y divide-outline-variant"
-          >
-            {SKELETON_ROWS.map((key) => (
-              <div
-                key={key}
-                className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_200px_132px_52px] gap-3 sm:gap-4 px-6 py-4 items-center"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-lg skeleton-shimmer shrink-0" />
-                  <div className="h-4 w-52 max-w-full rounded-md skeleton-shimmer" />
-                </div>
-                <div className="h-3.5 w-32 rounded-md skeleton-shimmer" />
-                <div className="sm:flex sm:justify-end">
-                  <div className="h-6 w-24 rounded-full skeleton-shimmer" />
-                </div>
-                <div className="hidden sm:flex sm:justify-end">
-                  <div className="h-8 w-8 rounded-lg skeleton-shimmer" />
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : hasError ? (
-          <div className="p-12 text-center flex flex-col items-center space-y-3">
-            <div className="w-12 h-12 rounded-2xl bg-error-container border border-error-border text-error flex items-center justify-center">
-              <AlertCircle className="w-6 h-6" />
-            </div>
-            <div className="space-y-1">
-              <h2 className="font-display text-base font-bold text-on-surface">
-                {t("files:error.title")}
-              </h2>
-              <p className="text-sm text-on-surface-variant">{t("files:error.message")}</p>
-            </div>
-            <Button onClick={() => fetchFiles(true)} disabled={refreshing} className="py-2">
-              <RefreshCw className={`w-4 h-4 ${refreshing ? "animate-spin" : ""}`} />
-              {refreshing ? t("common:status.loading") : t("files:error.retryCta")}
-            </Button>
-          </div>
-        ) : files.length === 0 ? (
-          <div className="p-12 text-center flex flex-col items-center space-y-4">
-            <div className="w-12 h-12 rounded-2xl bg-primary-soft border border-primary-container text-primary flex items-center justify-center">
-              <FileText className="w-6 h-6" />
-            </div>
-            <div className="space-y-1">
-              <h2 className="font-display text-base font-bold text-on-surface">
-                {t("files:empty.title")}
-              </h2>
-              <p className="text-sm text-on-surface-variant max-w-sm">
-                {t("files:empty.subtitle")}
-              </p>
-            </div>
-            <Button onClick={() => setIsUploadModalOpen(true)}>
-              <Upload className="w-4 h-4" />
-              {t("files:empty.uploadCta")}
-            </Button>
-          </div>
-        ) : (
-          <div
-            className={`divide-y divide-outline-variant transition-opacity duration-200 ${
-              refreshing ? "opacity-55 pointer-events-none" : "opacity-100"
-            }`}
-          >
-            {sortedFiles.map((file) => (
-              <div
-                key={file.id}
-                className="flex flex-col sm:grid sm:grid-cols-[minmax(0,1fr)_200px_132px_52px] gap-2.5 sm:gap-4 px-5 sm:px-6 py-3.5 sm:items-center even:bg-surface/40 hover:bg-primary-soft/45 transition-colors"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-9 h-9 rounded-lg bg-primary-soft border border-primary-container text-primary flex items-center justify-center shrink-0">
-                    <FileText className="w-4 h-4" />
-                  </div>
-                  <span
-                    className="text-sm font-medium text-on-surface truncate"
-                    title={file.filename}
-                  >
-                    {file.filename}
-                  </span>
-                </div>
-
-                <div className="flex items-center justify-between gap-2 sm:contents pl-12 sm:pl-0">
-                  <span className="text-xs text-on-surface-variant tabular-nums">
-                    {formatUploadedAt(file.created_at, locale)}
-                  </span>
-                  <div className="flex items-center gap-2 sm:contents">
-                    <div className="sm:flex sm:justify-end">
-                      <StatusBadge status={file.status} />
-                    </div>
-                    <div className="sm:flex sm:justify-end">
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => {
-                          setDeleteError(null);
-                          setFileToDelete(file);
-                        }}
-                        aria-label={`${t("files:delete.button")}: ${file.filename}`}
-                        title={t("files:delete.button")}
-                        className="hover:text-error hover:bg-error-container/70"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </Button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
+        <FilesTableBody
+          loading={loading}
+          hasError={hasError}
+          refreshing={refreshing}
+          files={sortedFiles}
+          locale={locale}
+          onRetry={() => fetchFiles(true)}
+          onOpenUpload={() => setIsUploadModalOpen(true)}
+          onRequestDelete={handleRequestDelete}
+        />
       </div>
 
       <UploadModal

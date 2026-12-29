@@ -38,21 +38,33 @@ const processQueue = (error: Error | null, token: string | null = null) => {
   failedQueue = [];
 };
 
-async function request<T = unknown>(
-  path: string,
-  options: RequestOptions = {},
-): Promise<{ data: T; status: number; headers: Headers }> {
-  const { params, data, ...fetchOptions } = options;
+const PUBLIC_AUTH_PREFIXES = [
+  "/auth/login",
+  "/auth/register",
+  "/auth/verify-email",
+  "/auth/refresh",
+  "/auth/password",
+] as const;
 
-  // Construct URL
+function isPublicAuthEndpoint(path: string): boolean {
+  return PUBLIC_AUTH_PREFIXES.some((prefix) => path.startsWith(prefix));
+}
+
+function buildRequestUrl(path: string, params?: Record<string, string>): string {
   const url = new URL(`${API_BASE_URL}${path}`);
   if (params) {
     for (const key of Object.keys(params)) {
       url.searchParams.append(key, params[key]);
     }
   }
+  return url.toString();
+}
 
-  // Set default headers
+function prepareRequestInit(options: RequestOptions): {
+  headers: Headers;
+  fetchOptions: RequestInit;
+} {
+  const { params: _params, data, ...fetchOptions } = options;
   const headers = new Headers(fetchOptions.headers);
   const token = localStorage.getItem("accessToken");
   if (token && !headers.has("Authorization")) {
@@ -69,70 +81,83 @@ async function request<T = unknown>(
     }
   }
 
+  return { headers, fetchOptions };
+}
+
+function clearAuthAndRedirectToLogin(): void {
+  localStorage.removeItem("accessToken");
+  localStorage.removeItem("user");
+  if (typeof window !== "undefined" && window.location.pathname !== "/login") {
+    window.location.href = "/login";
+  }
+}
+
+async function refreshAccessToken(): Promise<string> {
+  const refreshResponse = await fetch(`${API_BASE_URL}/auth/refresh`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+  });
+
+  if (!refreshResponse.ok) {
+    throw new Error("Refresh failed");
+  }
+
+  const refreshPayload = (await refreshResponse.json()) as { accessToken: string };
+  localStorage.setItem("accessToken", refreshPayload.accessToken);
+  return refreshPayload.accessToken;
+}
+
+async function retryAfterTokenRefresh<T>(
+  performFetch: () => Promise<Response>,
+  headers: Headers,
+): Promise<{ data: T; status: number; headers: Headers }> {
+  if (isRefreshing) {
+    const refreshedToken = await new Promise<string | null>((resolve, reject) => {
+      failedQueue.push({ resolve, reject });
+    });
+    headers.set("Authorization", `Bearer ${refreshedToken}`);
+    const retryResponse = await performFetch();
+    return handleResponse<T>(retryResponse);
+  }
+
+  isRefreshing = true;
+
+  try {
+    const accessToken = await refreshAccessToken();
+    processQueue(null, accessToken);
+    headers.set("Authorization", `Bearer ${accessToken}`);
+    const retryResponse = await performFetch();
+    return handleResponse<T>(retryResponse);
+  } catch (refreshError: unknown) {
+    const err = refreshError instanceof Error ? refreshError : new Error(String(refreshError));
+    processQueue(err, null);
+    clearAuthAndRedirectToLogin();
+    return Promise.reject(err);
+  } finally {
+    isRefreshing = false;
+  }
+}
+
+async function request<T = unknown>(
+  path: string,
+  options: RequestOptions = {},
+): Promise<{ data: T; status: number; headers: Headers }> {
+  const requestUrl = buildRequestUrl(path, options.params);
+  const { headers, fetchOptions } = prepareRequestInit(options);
+
   const performFetch = () =>
-    fetch(url.toString(), {
+    fetch(requestUrl, {
       credentials: "include",
       ...fetchOptions,
       headers,
     });
 
-  let response = await performFetch();
+  const response = await performFetch();
 
   // Skip token-refresh & redirect on public auth endpoints (e.g. invalid login credentials)
-  const isPublicAuthPath =
-    path.startsWith("/auth/login") ||
-    path.startsWith("/auth/register") ||
-    path.startsWith("/auth/verify-email") ||
-    path.startsWith("/auth/refresh") ||
-    path.startsWith("/auth/password");
-
-  // Handle 401 Unauthorized (Token Refresh)
-  if (response.status === 401 && !isPublicAuthPath) {
-    if (isRefreshing) {
-      return new Promise<string | null>((resolve, reject) => {
-        failedQueue.push({ resolve, reject });
-      })
-        .then((refreshedToken) => {
-          headers.set("Authorization", `Bearer ${refreshedToken}`);
-          return performFetch().then((res) => handleResponse<T>(res));
-        })
-        .catch((err) => Promise.reject(err));
-    }
-
-    isRefreshing = true;
-
-    try {
-      const refreshResponse = await fetch(`${API_BASE_URL}/auth/refresh`, {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-      });
-
-      if (!refreshResponse.ok) {
-        throw new Error("Refresh failed");
-      }
-
-      const refreshPayload = (await refreshResponse.json()) as { accessToken: string };
-      const { accessToken } = refreshPayload;
-      localStorage.setItem("accessToken", accessToken);
-
-      processQueue(null, accessToken);
-
-      // Retry original request
-      headers.set("Authorization", `Bearer ${accessToken}`);
-      response = await performFetch();
-    } catch (refreshError: unknown) {
-      const err = refreshError instanceof Error ? refreshError : new Error(String(refreshError));
-      processQueue(err, null);
-      localStorage.removeItem("accessToken");
-      localStorage.removeItem("user");
-      if (typeof window !== "undefined" && window.location.pathname !== "/login") {
-        window.location.href = "/login";
-      }
-      return Promise.reject(err);
-    } finally {
-      isRefreshing = false;
-    }
+  if (response.status === 401 && !isPublicAuthEndpoint(path)) {
+    return retryAfterTokenRefresh<T>(performFetch, headers);
   }
 
   return handleResponse<T>(response);

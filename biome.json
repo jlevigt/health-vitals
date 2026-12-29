@@ -20,9 +20,8 @@
       "recommended": true,
       "complexity": {
         "recommended": true,
-        "noExcessiveCognitiveComplexity": "warn"
+        "noExcessiveCognitiveComplexity": "error"
       },
-
       "correctness": {
         "recommended": true
       },
@@ -34,20 +33,32 @@
       },
       "style": {
         "recommended": true,
-        "noDefaultExport": "warn"
+        "noDefaultExport": "error"
       },
       "suspicious": {
         "recommended": true,
         "noExplicitAny": "error",
-        "noConsole": "warn",
-        "noArrayIndexKey": "warn"
+        "noConsole": "error",
+        "noArrayIndexKey": "error"
       },
       "a11y": {
         "recommended": true,
-        "useButtonType": "warn"
+        "useButtonType": "error"
       }
     }
   },
+  "overrides": [
+    {
+      "includes": ["apps/web/vite.config.ts", "neon.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noDefaultExport": "off"
+          }
+        }
+      }
+    }
+  ],
   "javascript": {
     "formatter": {
       "quoteStyle": "double"

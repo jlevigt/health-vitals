@@ -60,6 +60,105 @@ const InterpretationPill: React.FC<{ interpretation: string | null }> = ({ inter
   return <Badge tone="neutral">{interpretation}</Badge>;
 };
 
+interface ReportsListBodyProps {
+  loading: boolean;
+  hasError: boolean;
+  reports: Report[];
+  expandedReportId: string | null;
+  onRetry: () => void;
+  onToggleReport: (reportId: string) => void;
+}
+
+const ReportsListBody: React.FC<ReportsListBodyProps> = ({
+  loading,
+  hasError,
+  reports,
+  expandedReportId,
+  onRetry,
+  onToggleReport,
+}) => {
+  const { t } = useTranslation(["reports", "common"]);
+
+  if (loading) {
+    return (
+      <div
+        role="status"
+        aria-label={t("common:status.loading")}
+        className="divide-y divide-outline-variant"
+      >
+        {SKELETON_ROWS.map((key) => (
+          <div
+            key={key}
+            className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_120px_180px_150px_32px] gap-3 md:gap-4 px-6 py-4 items-center"
+          >
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-lg skeleton-shimmer shrink-0" />
+              <div className="h-4 w-48 max-w-full rounded-md skeleton-shimmer" />
+            </div>
+            <div className="h-3.5 w-20 rounded-md skeleton-shimmer" />
+            <div className="h-3.5 w-28 rounded-md skeleton-shimmer" />
+            <div className="h-6 w-24 rounded-full skeleton-shimmer" />
+            <div className="hidden md:block h-4 w-4 rounded skeleton-shimmer" />
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  if (hasError) {
+    return (
+      <div className="p-12 text-center flex flex-col items-center space-y-3">
+        <div className="w-12 h-12 rounded-2xl bg-error-container border border-error-border text-error flex items-center justify-center">
+          <AlertCircle className="w-6 h-6" />
+        </div>
+        <div className="space-y-1">
+          <h2 className="font-display text-base font-bold text-on-surface">
+            {t("reports:error.title")}
+          </h2>
+          <p className="text-sm text-on-surface-variant max-w-md">{t("reports:error.message")}</p>
+        </div>
+        <Button onClick={onRetry} disabled={loading} className="py-2">
+          <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
+          {loading ? t("common:status.loading") : t("reports:error.retryCta")}
+        </Button>
+      </div>
+    );
+  }
+
+  if (reports.length === 0) {
+    return (
+      <div className="p-12 text-center flex flex-col items-center space-y-4">
+        <div className="w-12 h-12 rounded-2xl bg-primary-soft border border-primary-container text-primary flex items-center justify-center">
+          <FileText className="w-6 h-6" />
+        </div>
+        <div className="space-y-1">
+          <h2 className="font-display text-base font-bold text-on-surface">
+            {t("reports:empty.title")}
+          </h2>
+          <p className="text-sm text-on-surface-variant max-w-sm">{t("reports:empty.subtitle")}</p>
+        </div>
+        <Link to="/files" className={buttonVariants()}>
+          <FolderUp className="w-4 h-4" />
+          {t("reports:empty.uploadCta")}
+        </Link>
+      </div>
+    );
+  }
+
+  return (
+    <div className="divide-y divide-outline-variant">
+      {reports.map((report) => (
+        <ReportRow
+          key={report.id}
+          report={report}
+          isExpanded={expandedReportId === report.id}
+          onToggle={() => onToggleReport(report.id)}
+        />
+      ))}
+    </div>
+  );
+};
+
 export const ReportsPage: React.FC = () => {
   const { t, i18n } = useTranslation(["reports", "common"]);
   const [reports, setReports] = useState<Report[]>([]);
@@ -113,6 +212,10 @@ export const ReportsPage: React.FC = () => {
     (currentPage - 1) * ITEMS_PER_PAGE,
     currentPage * ITEMS_PER_PAGE,
   );
+  const hasLoadedReports = !loading && !hasError;
+  const showTotalCount = hasLoadedReports && reports.length > 0;
+  const showMobileSort = hasLoadedReports && reports.length > 1;
+  const showPagination = hasLoadedReports && totalPages > 1;
 
   return (
     <div className="flex flex-col space-y-6 pb-6">
@@ -125,7 +228,7 @@ export const ReportsPage: React.FC = () => {
           <p className="text-sm text-on-surface-variant">{t("reports:subtitle")}</p>
         </div>
 
-        {!loading && !hasError && reports.length > 0 && (
+        {showTotalCount && (
           <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-surface-elevated border border-outline-variant text-xs text-on-surface-variant self-start sm:self-auto">
             <span>{t("reports:totalReports")}</span>
             <span className="font-bold text-on-surface tabular-nums">{reports.length}</span>
@@ -134,7 +237,7 @@ export const ReportsPage: React.FC = () => {
       </div>
 
       {/* Mobile Sort Controls */}
-      {!loading && !hasError && reports.length > 1 && (
+      {showMobileSort && (
         <div className="flex md:hidden items-center flex-wrap gap-1.5">
           <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-surface-elevated border border-outline-variant rounded-xl">
             <SortButton
@@ -209,79 +312,17 @@ export const ReportsPage: React.FC = () => {
         </div>
 
         {/* Body */}
-        {loading ? (
-          <div
-            role="status"
-            aria-label={t("common:status.loading")}
-            className="divide-y divide-outline-variant"
-          >
-            {SKELETON_ROWS.map((key) => (
-              <div
-                key={key}
-                className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_120px_180px_150px_32px] gap-3 md:gap-4 px-6 py-4 items-center"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-lg skeleton-shimmer shrink-0" />
-                  <div className="h-4 w-48 max-w-full rounded-md skeleton-shimmer" />
-                </div>
-                <div className="h-3.5 w-20 rounded-md skeleton-shimmer" />
-                <div className="h-3.5 w-28 rounded-md skeleton-shimmer" />
-                <div className="h-6 w-24 rounded-full skeleton-shimmer" />
-                <div className="hidden md:block h-4 w-4 rounded skeleton-shimmer" />
-              </div>
-            ))}
-          </div>
-        ) : hasError ? (
-          <div className="p-12 text-center flex flex-col items-center space-y-3">
-            <div className="w-12 h-12 rounded-2xl bg-error-container border border-error-border text-error flex items-center justify-center">
-              <AlertCircle className="w-6 h-6" />
-            </div>
-            <div className="space-y-1">
-              <h2 className="font-display text-base font-bold text-on-surface">
-                {t("reports:error.title")}
-              </h2>
-              <p className="text-sm text-on-surface-variant max-w-md">
-                {t("reports:error.message")}
-              </p>
-            </div>
-            <Button onClick={fetchReports} disabled={loading} className="py-2">
-              <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
-              {loading ? t("common:status.loading") : t("reports:error.retryCta")}
-            </Button>
-          </div>
-        ) : reports.length === 0 ? (
-          <div className="p-12 text-center flex flex-col items-center space-y-4">
-            <div className="w-12 h-12 rounded-2xl bg-primary-soft border border-primary-container text-primary flex items-center justify-center">
-              <FileText className="w-6 h-6" />
-            </div>
-            <div className="space-y-1">
-              <h2 className="font-display text-base font-bold text-on-surface">
-                {t("reports:empty.title")}
-              </h2>
-              <p className="text-sm text-on-surface-variant max-w-sm">
-                {t("reports:empty.subtitle")}
-              </p>
-            </div>
-            <Link to="/files" className={buttonVariants()}>
-              <FolderUp className="w-4 h-4" />
-              {t("reports:empty.uploadCta")}
-            </Link>
-          </div>
-        ) : (
-          <div className="divide-y divide-outline-variant">
-            {currentReports.map((report) => (
-              <ReportRow
-                key={report.id}
-                report={report}
-                isExpanded={expandedReportId === report.id}
-                onToggle={() => toggleReport(report.id)}
-              />
-            ))}
-          </div>
-        )}
+        <ReportsListBody
+          loading={loading}
+          hasError={hasError}
+          reports={currentReports}
+          expandedReportId={expandedReportId}
+          onRetry={fetchReports}
+          onToggleReport={toggleReport}
+        />
 
         {/* Pagination */}
-        {!loading && !hasError && totalPages > 1 && (
+        {showPagination && (
           <div className="px-6 py-3.5 border-t border-outline-variant flex items-center justify-between bg-surface">
             <Button
               variant="secondary"
@@ -308,6 +349,147 @@ export const ReportsPage: React.FC = () => {
             </Button>
           </div>
         )}
+      </div>
+    </div>
+  );
+};
+
+interface ReportObservationsPanelProps {
+  observations: Observation[];
+  obsLoading: boolean;
+  hasObsError: boolean;
+  fetched: boolean;
+  obsPage: number;
+  onRetry: () => void;
+  onPageChange: (nextPage: number) => void;
+}
+
+const ReportObservationsPanel: React.FC<ReportObservationsPanelProps> = ({
+  observations,
+  obsLoading,
+  hasObsError,
+  fetched,
+  obsPage,
+  onRetry,
+  onPageChange,
+}) => {
+  const { t } = useTranslation(["reports", "common"]);
+  const totalObsPages = Math.max(1, Math.ceil(observations.length / OBS_PER_PAGE));
+  const currentObs = observations.slice((obsPage - 1) * OBS_PER_PAGE, obsPage * OBS_PER_PAGE);
+
+  const renderBody = () => {
+    if (obsLoading) {
+      return (
+        <div className="p-4 space-y-2.5">
+          <div className="h-8 w-full rounded-lg skeleton-shimmer" />
+          <div className="h-8 w-full rounded-lg skeleton-shimmer" />
+          <div className="h-8 w-full rounded-lg skeleton-shimmer" />
+        </div>
+      );
+    }
+
+    if (hasObsError) {
+      return (
+        <div className="p-6 text-center space-y-2.5">
+          <p className="text-sm text-on-error-container">{t("reports:expanded.errorLoading")}</p>
+          <Button size="sm" onClick={onRetry} disabled={obsLoading}>
+            <RefreshCw className={`w-3.5 h-3.5 ${obsLoading ? "animate-spin" : ""}`} />
+            {obsLoading ? t("common:status.loading") : t("common:actions.retry")}
+          </Button>
+        </div>
+      );
+    }
+
+    if (observations.length === 0) {
+      return (
+        <div className="p-6 text-center text-xs text-on-surface-variant">
+          {t("reports:expanded.noObservations")}
+        </div>
+      );
+    }
+
+    return (
+      <>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm text-left">
+            <thead className="text-caption font-semibold text-on-surface-variant uppercase tracking-wider bg-surface border-b border-outline-variant">
+              <tr>
+                <th className="px-4 py-2.5">{t("reports:expanded.testName")}</th>
+                <th className="px-4 py-2.5 text-right">{t("reports:expanded.value")}</th>
+                <th className="px-4 py-2.5">{t("reports:expanded.unit")}</th>
+                <th className="px-4 py-2.5">{t("reports:expanded.reference")}</th>
+                <th className="px-4 py-2.5">{t("reports:expanded.interpretation")}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-outline-variant/70">
+              {currentObs.map((obs) => (
+                <tr key={obs.id} className="hover:bg-surface/60 transition-colors">
+                  <td className="px-4 py-2.5 font-medium text-on-surface">{obs.name}</td>
+                  <td className="px-4 py-2.5 text-right font-semibold text-on-surface tabular-nums">
+                    {obs.value}
+                  </td>
+                  <td className="px-4 py-2.5 text-xs text-on-surface-variant">{obs.unit || "—"}</td>
+                  <td className="px-4 py-2.5 text-xs text-on-surface-variant tabular-nums">
+                    {formatReferenceRange(obs.reference_low, obs.reference_high, {
+                      emptyFallback: "—",
+                      formatNumbers: false,
+                    })}
+                  </td>
+                  <td className="px-4 py-2.5">
+                    <InterpretationPill interpretation={obs.interpretation} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        {totalObsPages > 1 && (
+          <div className="px-4 py-2.5 border-t border-outline-variant flex items-center justify-end gap-2 bg-surface/60">
+            <Button
+              variant="secondary"
+              size="icon"
+              onClick={() => onPageChange(Math.max(1, obsPage - 1))}
+              disabled={obsPage === 1}
+              aria-label={t("common:pagination.previous")}
+              className="p-1.5"
+            >
+              <ChevronLeft className="w-3.5 h-3.5" />
+            </Button>
+            <span className="text-xs font-medium text-on-surface-variant tabular-nums px-1">
+              {obsPage} / {totalObsPages}
+            </span>
+            <Button
+              variant="secondary"
+              size="icon"
+              onClick={() => onPageChange(Math.min(totalObsPages, obsPage + 1))}
+              disabled={obsPage === totalObsPages}
+              aria-label={t("common:pagination.next")}
+              className="p-1.5"
+            >
+              <ChevronRight className="w-3.5 h-3.5" />
+            </Button>
+          </div>
+        )}
+      </>
+    );
+  };
+
+  return (
+    <div className="bg-surface px-4 sm:px-6 py-4 border-t border-outline-variant">
+      <div className="bg-surface-elevated rounded-xl border border-outline-variant overflow-hidden">
+        <div className="px-4 py-2.5 border-b border-outline-variant bg-surface/60 flex items-center justify-between">
+          <span className="text-xs font-semibold text-primary uppercase tracking-wider flex items-center gap-2">
+            <Activity className="w-3.5 h-3.5" />
+            {t("reports:expanded.extractedObservations")}
+          </span>
+          {fetched && !hasObsError && (
+            <span className="text-caption font-medium text-on-surface-variant tabular-nums">
+              {t("reports:expanded.totalCount", { count: observations.length })}
+            </span>
+          )}
+        </div>
+        {renderBody()}
       </div>
     </div>
   );
@@ -346,9 +528,6 @@ const ReportRow: React.FC<ReportRowProps> = ({ report, isExpanded, onToggle }) =
       loadObservations();
     }
   }, [isExpanded, fetched, obsLoading, loadObservations]);
-
-  const totalObsPages = Math.max(1, Math.ceil(observations.length / OBS_PER_PAGE));
-  const currentObs = observations.slice((obsPage - 1) * OBS_PER_PAGE, obsPage * OBS_PER_PAGE);
 
   return (
     <div>
@@ -413,109 +592,15 @@ const ReportRow: React.FC<ReportRowProps> = ({ report, isExpanded, onToggle }) =
       </button>
 
       {isExpanded && (
-        <div className="bg-surface px-4 sm:px-6 py-4 border-t border-outline-variant">
-          <div className="bg-surface-elevated rounded-xl border border-outline-variant overflow-hidden">
-            <div className="px-4 py-2.5 border-b border-outline-variant bg-surface/60 flex items-center justify-between">
-              <span className="text-xs font-semibold text-primary uppercase tracking-wider flex items-center gap-2">
-                <Activity className="w-3.5 h-3.5" />
-                {t("reports:expanded.extractedObservations")}
-              </span>
-              {fetched && !hasObsError && (
-                <span className="text-caption font-medium text-on-surface-variant tabular-nums">
-                  {t("reports:expanded.totalCount", { count: observations.length })}
-                </span>
-              )}
-            </div>
-
-            {obsLoading ? (
-              <div className="p-4 space-y-2.5">
-                <div className="h-8 w-full rounded-lg skeleton-shimmer" />
-                <div className="h-8 w-full rounded-lg skeleton-shimmer" />
-                <div className="h-8 w-full rounded-lg skeleton-shimmer" />
-              </div>
-            ) : hasObsError ? (
-              <div className="p-6 text-center space-y-2.5">
-                <p className="text-sm text-on-error-container">
-                  {t("reports:expanded.errorLoading")}
-                </p>
-                <Button size="sm" onClick={loadObservations} disabled={obsLoading}>
-                  <RefreshCw className={`w-3.5 h-3.5 ${obsLoading ? "animate-spin" : ""}`} />
-                  {obsLoading ? t("common:status.loading") : t("common:actions.retry")}
-                </Button>
-              </div>
-            ) : observations.length > 0 ? (
-              <>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm text-left">
-                    <thead className="text-caption font-semibold text-on-surface-variant uppercase tracking-wider bg-surface border-b border-outline-variant">
-                      <tr>
-                        <th className="px-4 py-2.5">{t("reports:expanded.testName")}</th>
-                        <th className="px-4 py-2.5 text-right">{t("reports:expanded.value")}</th>
-                        <th className="px-4 py-2.5">{t("reports:expanded.unit")}</th>
-                        <th className="px-4 py-2.5">{t("reports:expanded.reference")}</th>
-                        <th className="px-4 py-2.5">{t("reports:expanded.interpretation")}</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-outline-variant/70">
-                      {currentObs.map((obs) => (
-                        <tr key={obs.id} className="hover:bg-surface/60 transition-colors">
-                          <td className="px-4 py-2.5 font-medium text-on-surface">{obs.name}</td>
-                          <td className="px-4 py-2.5 text-right font-semibold text-on-surface tabular-nums">
-                            {obs.value}
-                          </td>
-                          <td className="px-4 py-2.5 text-xs text-on-surface-variant">
-                            {obs.unit || "—"}
-                          </td>
-                          <td className="px-4 py-2.5 text-xs text-on-surface-variant tabular-nums">
-                            {formatReferenceRange(obs.reference_low, obs.reference_high, {
-                              emptyFallback: "—",
-                              formatNumbers: false,
-                            })}
-                          </td>
-                          <td className="px-4 py-2.5">
-                            <InterpretationPill interpretation={obs.interpretation} />
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-
-                {totalObsPages > 1 && (
-                  <div className="px-4 py-2.5 border-t border-outline-variant flex items-center justify-end gap-2 bg-surface/60">
-                    <Button
-                      variant="secondary"
-                      size="icon"
-                      onClick={() => setObsPage((p) => Math.max(1, p - 1))}
-                      disabled={obsPage === 1}
-                      aria-label={t("common:pagination.previous")}
-                      className="p-1.5"
-                    >
-                      <ChevronLeft className="w-3.5 h-3.5" />
-                    </Button>
-                    <span className="text-xs font-medium text-on-surface-variant tabular-nums px-1">
-                      {obsPage} / {totalObsPages}
-                    </span>
-                    <Button
-                      variant="secondary"
-                      size="icon"
-                      onClick={() => setObsPage((p) => Math.min(totalObsPages, p + 1))}
-                      disabled={obsPage === totalObsPages}
-                      aria-label={t("common:pagination.next")}
-                      className="p-1.5"
-                    >
-                      <ChevronRight className="w-3.5 h-3.5" />
-                    </Button>
-                  </div>
-                )}
-              </>
-            ) : (
-              <div className="p-6 text-center text-xs text-on-surface-variant">
-                {t("reports:expanded.noObservations")}
-              </div>
-            )}
-          </div>
-        </div>
+        <ReportObservationsPanel
+          observations={observations}
+          obsLoading={obsLoading}
+          hasObsError={hasObsError}
+          fetched={fetched}
+          obsPage={obsPage}
+          onRetry={loadObservations}
+          onPageChange={setObsPage}
+        />
       )}
     </div>
   );

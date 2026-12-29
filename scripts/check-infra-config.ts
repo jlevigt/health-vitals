@@ -270,15 +270,29 @@ check(
   ".github/workflows/deploy-production.yml must run migrations with MIGRATOR_INIT_STORAGE=false and DATABASE_URL_DIRECT",
 );
 
-const usesLines = cdYml
-  .split("\n")
-  .map((line) => line.trim())
-  .filter((line) => line.startsWith("uses:"));
-for (const line of usesLines) {
-  check(
-    /@[0-9a-f]{40}\b/.test(line),
-    `.github/workflows/deploy-production.yml must pin action to a 40-char commit SHA: ${line}`,
-  );
+const workflowsDir = path.join(rootDir, ".github/workflows");
+const workflowFiles = fs.existsSync(workflowsDir)
+  ? fs
+      .readdirSync(workflowsDir)
+      .filter((name) => name.endsWith(".yml") || name.endsWith(".yaml"))
+      .sort()
+  : [];
+
+check(workflowFiles.length > 0, ".github/workflows must contain at least one workflow file");
+
+for (const fileName of workflowFiles) {
+  const relPath = `.github/workflows/${fileName}`;
+  const workflowContent = contents.get(relPath) ?? readRepoFile(relPath);
+  const usesLines = workflowContent
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line.startsWith("uses:"));
+  for (const line of usesLines) {
+    check(
+      /@[0-9a-f]{40}\b/.test(line),
+      `${relPath} must pin action to a 40-char commit SHA: ${line}`,
+    );
+  }
 }
 
 // 10. Verify OpenTofu stateful deletion protection and zero committed state/secret variable files

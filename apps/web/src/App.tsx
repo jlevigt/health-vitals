@@ -34,4 +34,5 @@ function App() {
   );
 }
 
+// biome-ignore lint/style/noDefaultExport: Root App is default-imported by apps/web/src/main.tsx
 export default App;
