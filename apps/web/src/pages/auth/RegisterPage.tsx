@@ -35,7 +35,7 @@ export const RegisterPage: React.FC = () => {
     setLoading(true);
 
     try {
-      await api.post("/auth/register", { email, password });
+      await api.post("/v1/auth/register", { email, password });
       setRegisteredEmail(email.trim());
     } catch (err: unknown) {
       setError(extractErrorMessage(err, t("register.genericError")));

@@ -50,7 +50,7 @@ export const LoginPage: React.FC = () => {
     setLoading(true);
 
     try {
-      const response = await api.post<LoginResponse>("/auth/login", { email, password });
+      const response = await api.post<LoginResponse>("/v1/auth/login", { email, password });
       const { accessToken, user } = response.data;
       login(accessToken, user);
       navigate("/dashboard");

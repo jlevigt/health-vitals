@@ -94,7 +94,7 @@ describeE2E("Full-Stack System E2E (Live API + Postgres + RabbitMQ + MinIO)", ()
   });
 
   it("registers user, activates account, and logs in with JWT + HttpOnly refresh cookie", async () => {
-    const regRes = await fetch(`${API_URL}/auth/register`, {
+    const regRes = await fetch(`${API_URL}/v1/auth/register`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email: testEmail, password: testPassword }),
@@ -115,7 +115,7 @@ describeE2E("Full-Stack System E2E (Live API + Postgres + RabbitMQ + MinIO)", ()
     // Activate user (simulating email link click) and login
     await db.query("UPDATE users SET is_active = true WHERE id = $1", [userRes.rows[0].id]);
 
-    const loginRes = await fetch(`${API_URL}/auth/login`, {
+    const loginRes = await fetch(`${API_URL}/v1/auth/login`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email: testEmail, password: testPassword }),
@@ -132,12 +132,13 @@ describeE2E("Full-Stack System E2E (Live API + Postgres + RabbitMQ + MinIO)", ()
     const setCookie = loginRes.headers.get("set-cookie") || "";
     expect(setCookie).toContain("refreshToken=");
     expect(setCookie).toContain("HttpOnly");
+    expect(setCookie).toContain("Path=/v1/auth");
     refreshCookie = setCookie.split(";")[0] ?? "";
   });
 
   it("requests presigned URL, uploads real PDF to MinIO, confirms upload, and lists file cleanly", async () => {
     // 1. Request presigned S3 upload URL
-    const reqUploadRes = await fetch(`${API_URL}/files/uploads`, {
+    const reqUploadRes = await fetch(`${API_URL}/v1/files/uploads`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -170,7 +171,7 @@ describeE2E("Full-Stack System E2E (Live API + Postgres + RabbitMQ + MinIO)", ()
     expect(putRes.ok).toBe(true);
 
     // 3. Confirm upload (verifies object in MinIO + publishes job to RabbitMQ)
-    const completeRes = await fetch(`${API_URL}/files/${uploadedFileId}/upload-complete`, {
+    const completeRes = await fetch(`${API_URL}/v1/files/${uploadedFileId}/upload-complete`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -184,7 +185,7 @@ describeE2E("Full-Stack System E2E (Live API + Postgres + RabbitMQ + MinIO)", ()
     expect(completeBody.status).toBe("QUEUED");
 
     // 4. List files — verifies non-double-wrapped { files: [...] } contract
-    const listRes = await fetch(`${API_URL}/files`, {
+    const listRes = await fetch(`${API_URL}/v1/files`, {
       headers: { Authorization: `Bearer ${accessToken}` },
     });
     expect(listRes.status).toBe(200);
@@ -196,7 +197,7 @@ describeE2E("Full-Stack System E2E (Live API + Postgres + RabbitMQ + MinIO)", ()
   });
 
   it("serves dashboard trends, lab reports, token refresh, and logout cleanly", async () => {
-    const dashRes = await fetch(`${API_URL}/dashboard/lipid_panel`, {
+    const dashRes = await fetch(`${API_URL}/v1/dashboard/lipid_panel`, {
       headers: { Authorization: `Bearer ${accessToken}` },
     });
     expect(dashRes.status).toBe(200);
@@ -204,13 +205,13 @@ describeE2E("Full-Stack System E2E (Live API + Postgres + RabbitMQ + MinIO)", ()
     expect(dashBody.category).toBe("lipid_panel");
     expect(Array.isArray(dashBody.series)).toBe(true);
 
-    const reportsRes = await fetch(`${API_URL}/reports`, {
+    const reportsRes = await fetch(`${API_URL}/v1/reports`, {
       headers: { Authorization: `Bearer ${accessToken}` },
     });
     expect(reportsRes.status).toBe(200);
     expect(Array.isArray(await reportsRes.json())).toBe(true);
 
-    const refreshRes = await fetch(`${API_URL}/auth/refresh`, {
+    const refreshRes = await fetch(`${API_URL}/v1/auth/refresh`, {
       method: "POST",
       headers: { Cookie: refreshCookie },
     });
@@ -218,7 +219,7 @@ describeE2E("Full-Stack System E2E (Live API + Postgres + RabbitMQ + MinIO)", ()
     const refreshBody = (await refreshRes.json()) as { accessToken: string };
     expect(refreshBody.accessToken).toBeTruthy();
 
-    const logoutRes = await fetch(`${API_URL}/auth/logout`, {
+    const logoutRes = await fetch(`${API_URL}/v1/auth/logout`, {
       method: "POST",
       headers: { Cookie: refreshCookie },
     });

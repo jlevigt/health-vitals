@@ -52,13 +52,25 @@ export const createApp = () => {
     enabled: rateLimitEnabled,
   });
 
-  app.use("/auth/login", strictAuthRateLimiter);
-  app.use("/auth/register", strictAuthRateLimiter);
-  app.use("/auth/password", strictAuthRateLimiter);
+  const strictAuthPaths = [
+    "/v1/auth/login",
+    "/v1/auth/register",
+    "/v1/auth/password",
+    "/auth/login",
+    "/auth/register",
+    "/auth/password",
+  ];
+  const sessionAuthPaths = [
+    "/v1/auth/refresh",
+    "/v1/auth/verify-email",
+    "/v1/auth/logout",
+    "/auth/refresh",
+    "/auth/verify-email",
+    "/auth/logout",
+  ];
 
-  app.use("/auth/refresh", sessionAuthRateLimiter);
-  app.use("/auth/verify-email", sessionAuthRateLimiter);
-  app.use("/auth/logout", sessionAuthRateLimiter);
+  app.use(strictAuthPaths, strictAuthRateLimiter);
+  app.use(sessionAuthPaths, sessionAuthRateLimiter);
 
   app.use(routes);
 

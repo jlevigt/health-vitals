@@ -31,7 +31,7 @@ describe("Auth Integration Tests", () => {
   });
 
   it("should register a new user and send verification email", async () => {
-    const res = await agent.post("/auth/register").send({
+    const res = await agent.post("/v1/auth/register").send({
       email: testEmail,
       password: testPassword,
     });
@@ -40,7 +40,7 @@ describe("Auth Integration Tests", () => {
   });
 
   it("should verify email with valid token", async () => {
-    const res = await agent.get("/auth/verify-email").query({
+    const res = await agent.get("/v1/auth/verify-email").query({
       token: verificationToken,
       email: testEmail,
     });
@@ -48,7 +48,7 @@ describe("Auth Integration Tests", () => {
   });
 
   it("should login successfully and return accessToken in body with refreshToken in HttpOnly cookie", async () => {
-    const res = await agent.post("/auth/login").send({
+    const res = await agent.post("/v1/auth/login").send({
       email: testEmail,
       password: testPassword,
     });
@@ -64,11 +64,12 @@ describe("Auth Integration Tests", () => {
     const cookieArray = Array.isArray(cookies) ? cookies : cookies ? [cookies] : [];
     expect(cookieArray.some((c: string) => c.includes("refreshToken"))).toBe(true);
     expect(cookieArray.some((c: string) => c.includes("HttpOnly"))).toBe(true);
+    expect(cookieArray.some((c: string) => c.includes("Path=/v1/auth"))).toBe(true);
   });
 
   it("should refresh token successfully using refreshToken from cookie", async () => {
     // Agent sends cookies automatically
-    const res = await agent.post("/auth/refresh").send();
+    const res = await agent.post("/v1/auth/refresh").send();
 
     expect(res.status).toBe(200);
     expect(res.body).toHaveProperty("accessToken");
@@ -79,11 +80,12 @@ describe("Auth Integration Tests", () => {
     expect(cookies).toBeDefined();
     const cookieArray = Array.isArray(cookies) ? cookies : cookies ? [cookies] : [];
     expect(cookieArray.some((c: string) => c.includes("refreshToken"))).toBe(true);
+    expect(cookieArray.some((c: string) => c.includes("Path=/v1/auth"))).toBe(true);
   });
 
   it("should logout successfully", async () => {
     // Agent sends cookies automatically
-    const res = await agent.post("/auth/logout").send();
+    const res = await agent.post("/v1/auth/logout").send();
 
     expect(res.status).toBe(200);
     expect(res.body).toHaveProperty("message", "Logged out successfully");
@@ -92,11 +94,12 @@ describe("Auth Integration Tests", () => {
     const cookies = res.headers["set-cookie"] as string[] | string | undefined;
     const cookieArray = Array.isArray(cookies) ? cookies : cookies ? [cookies] : [];
     expect(cookieArray.some((c: string) => c.includes("refreshToken=;"))).toBe(true);
+    expect(cookieArray.some((c: string) => c.includes("Path=/v1/auth"))).toBe(true);
   });
 
   it("should fail to refresh after logout", async () => {
     // Agent should have cleared cookies after logout
-    const res = await agent.post("/auth/refresh").send();
+    const res = await agent.post("/v1/auth/refresh").send();
 
     // Should be 401 because refreshToken cookie is missing or invalid
     expect(res.status).toBe(401);
@@ -115,7 +118,7 @@ describe("Auth Integration Tests", () => {
     it("registers with mixed-case email, rejects duplicate with different casing, verifies lowercase, and logs in uppercase", async () => {
       verificationToken = undefined;
 
-      const regRes = await caseAgent.post("/auth/register").send({
+      const regRes = await caseAgent.post("/v1/auth/register").send({
         email: mixedCaseEmail,
         password: testPassword,
       });
@@ -123,21 +126,21 @@ describe("Auth Integration Tests", () => {
       expect(verificationToken).toBeDefined();
 
       // Duplicate registration with lowercase email must be rejected
-      const dupRes = await caseAgent.post("/auth/register").send({
+      const dupRes = await caseAgent.post("/v1/auth/register").send({
         email: lowerEmail,
         password: testPassword,
       });
       expect(dupRes.status).toBe(400);
 
       // Verify email using lowercase variant
-      const verifyRes = await caseAgent.get("/auth/verify-email").query({
+      const verifyRes = await caseAgent.get("/v1/auth/verify-email").query({
         token: verificationToken,
         email: lowerEmail,
       });
       expect(verifyRes.status).toBe(200);
 
       // Login using uppercase variant
-      const loginRes = await caseAgent.post("/auth/login").send({
+      const loginRes = await caseAgent.post("/v1/auth/login").send({
         email: upperEmail,
         password: testPassword,
       });

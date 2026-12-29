@@ -36,22 +36,22 @@ describe("OpenAPI & Swagger UI Docs", () => {
     const expectedOperations: Array<[string, string]> = [
       ["/health", "get"],
       ["/health/live", "get"],
-      ["/auth/register", "post"],
-      ["/auth/login", "post"],
-      ["/auth/verify-email", "get"],
-      ["/auth/verify-email", "post"],
-      ["/auth/refresh", "post"],
-      ["/auth/logout", "post"],
-      ["/auth/password/recovery/request", "post"],
-      ["/auth/password/reset", "post"],
-      ["/auth/password/change", "post"],
-      ["/files/uploads", "post"],
-      ["/files/{file_id}/upload-complete", "post"],
-      ["/files", "get"],
-      ["/files/{file_id}", "delete"],
-      ["/reports", "get"],
-      ["/reports/{id}/observations", "get"],
-      ["/dashboard/{category}", "get"],
+      ["/v1/auth/register", "post"],
+      ["/v1/auth/login", "post"],
+      ["/v1/auth/verify-email", "get"],
+      ["/v1/auth/verify-email", "post"],
+      ["/v1/auth/refresh", "post"],
+      ["/v1/auth/logout", "post"],
+      ["/v1/auth/password/recovery/request", "post"],
+      ["/v1/auth/password/reset", "post"],
+      ["/v1/auth/password/change", "post"],
+      ["/v1/files/uploads", "post"],
+      ["/v1/files/{file_id}/upload-complete", "post"],
+      ["/v1/files", "get"],
+      ["/v1/files/{file_id}", "delete"],
+      ["/v1/reports", "get"],
+      ["/v1/reports/{id}/observations", "get"],
+      ["/v1/dashboard/{category}", "get"],
     ];
 
     for (const [pathKey, method] of expectedOperations) {
@@ -65,13 +65,14 @@ describe("OpenAPI & Swagger UI Docs", () => {
   it("generates component schemas directly from @health-vitals/contracts Zod schemas", () => {
     const doc = buildOpenApiDocument() as {
       components: {
-        securitySchemes: Record<string, unknown>;
+        securitySchemes: Record<string, { description?: string }>;
         schemas: Record<string, Record<string, unknown>>;
       };
     };
 
     expect(doc.components.securitySchemes.bearerAuth).toBeDefined();
     expect(doc.components.securitySchemes.refreshCookie).toBeDefined();
+    expect(doc.components.securitySchemes.refreshCookie?.description).toContain("/v1/auth");
 
     // Verify FileStatus enum values match @health-vitals/contracts exactly
     expect(doc.components.schemas.FileStatus?.enum).toEqual(Object.values(FileStatus));
@@ -104,7 +105,7 @@ describe("OpenAPI & Swagger UI Docs", () => {
     }
   });
 
-  it("documents 429 rate-limit responses on all /auth/* endpoints and 413 quota response on POST /files/uploads", () => {
+  it("documents 429 rate-limit responses on all /v1/auth/* endpoints and 413 quota response on POST /v1/files/uploads", () => {
     const doc = buildOpenApiDocument() as {
       paths: Record<
         string,
@@ -118,15 +119,15 @@ describe("OpenAPI & Swagger UI Docs", () => {
     };
 
     const authOperations: Array<[string, string]> = [
-      ["/auth/register", "post"],
-      ["/auth/login", "post"],
-      ["/auth/verify-email", "get"],
-      ["/auth/verify-email", "post"],
-      ["/auth/refresh", "post"],
-      ["/auth/logout", "post"],
-      ["/auth/password/recovery/request", "post"],
-      ["/auth/password/reset", "post"],
-      ["/auth/password/change", "post"],
+      ["/v1/auth/register", "post"],
+      ["/v1/auth/login", "post"],
+      ["/v1/auth/verify-email", "get"],
+      ["/v1/auth/verify-email", "post"],
+      ["/v1/auth/refresh", "post"],
+      ["/v1/auth/logout", "post"],
+      ["/v1/auth/password/recovery/request", "post"],
+      ["/v1/auth/password/reset", "post"],
+      ["/v1/auth/password/change", "post"],
     ];
 
     for (const [pathKey, method] of authOperations) {
@@ -135,7 +136,7 @@ describe("OpenAPI & Swagger UI Docs", () => {
       expect(rateLimitResp?.headers?.["Retry-After"]).toBeDefined();
     }
 
-    const quotaResp = doc.paths["/files/uploads"]?.post?.responses["413"];
+    const quotaResp = doc.paths["/v1/files/uploads"]?.post?.responses["413"];
     expect(quotaResp).toBeDefined();
     expect(quotaResp?.description).toContain("Storage quota exceeded");
   });

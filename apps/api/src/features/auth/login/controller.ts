@@ -17,7 +17,7 @@ export class AuthenticateUserController {
       httpOnly: true,
       secure: isProductionEnv(),
       sameSite: "strict",
-      path: "/auth", // Limit scope
+      path: "/v1/auth", // Limit scope
       maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
     });
 

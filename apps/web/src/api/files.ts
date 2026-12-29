@@ -17,7 +17,7 @@ export interface UploadResponse {
 export const filesApi = {
   listFiles: async (): Promise<FileListItem[]> => {
     try {
-      const response = await api.get<{ files?: FileListItem[] }>("/files");
+      const response = await api.get<{ files?: FileListItem[] }>("/v1/files");
       return response.data?.files ?? [];
     } catch (err: unknown) {
       if (getErrorStatus(err) === 404) {
@@ -29,7 +29,7 @@ export const filesApi = {
 
   getUploadUrls: async (files: FileUploadRequest[]) => {
     // API response is { files: UploadResponse[] }
-    const response = await api.post<{ files: UploadResponse[] }>("/files/uploads", { files });
+    const response = await api.post<{ files: UploadResponse[] }>("/v1/files/uploads", { files });
     return response.data;
   },
 
@@ -52,14 +52,14 @@ export const filesApi = {
   completeUpload: async (fileId: string) => {
     // API returns { file_id: string; status: string }
     const response = await api.post<{ file_id: string; status: string }>(
-      `/files/${fileId}/upload-complete`,
+      `/v1/files/${fileId}/upload-complete`,
       {},
     );
     return response.data;
   },
 
   deleteFile: async (fileId: string) => {
-    const response = await api.delete<{ file_id: string; deleted: boolean }>(`/files/${fileId}`);
+    const response = await api.delete<{ file_id: string; deleted: boolean }>(`/v1/files/${fileId}`);
     return response.data;
   },
 };

@@ -27,7 +27,7 @@ let inFlightBootstrapRefresh: Promise<RefreshResponse> | null = null;
 function requestBootstrapRefresh(): Promise<RefreshResponse> {
   if (!inFlightBootstrapRefresh) {
     inFlightBootstrapRefresh = api
-      .post<RefreshResponse>("/auth/refresh")
+      .post<RefreshResponse>("/v1/auth/refresh")
       .then((response) => response.data)
       .finally(() => {
         inFlightBootstrapRefresh = null;
@@ -147,7 +147,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const logout = async () => {
     try {
-      await api.post("/auth/logout");
+      await api.post("/v1/auth/logout");
     } catch (_e) {
       // Always clear local auth state even if logout endpoint fails
     } finally {

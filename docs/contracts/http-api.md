@@ -4,10 +4,24 @@ Health Vitals exposes an OpenAPI 3.0.3 contract generated directly from [`@healt
 
 ## Endpoints
 
+All domain endpoints are canonically served under the `/v1` prefix (`/v1/auth/*`, `/v1/files/*`, `/v1/reports/*`, `/v1/dashboard/*`). Operational and contract endpoints remain unversioned at root:
+
 | URI | Purpose | Consumer |
 | :--- | :--- | :--- |
+| `/health` | Deep readiness probe (DB, storage, queue) | Orchestrators, ops checks |
+| `/health/live` | Fast process liveness probe | Fly.io HTTP routing checks |
 | `/docs` | Interactive **Swagger UI** | Humans exploring or testing endpoints |
 | `/openapi.json` | Canonical **OpenAPI 3.0.3 JSON** document | Code generators, SDK tools, API clients, contract tests |
+| `/asyncapi.json` | Canonical **AsyncAPI** document | Queue consumers, contract tests |
+
+### Legacy Unversioned Aliases
+
+During the backward-compatible rollout, unversioned domain routes (`/auth/*`, `/files/*`, `/reports/*`, `/dashboard/*`) remain temporarily mounted as aliases to `/v1/*` and return deprecation headers:
+
+- `Deprecation: true`
+- `Link: </v1/...>; rel="successor-version"`
+
+Both `/v1/auth/*` and legacy `/auth/*` share the same per-IP rate-limit buckets. New integrations must target `/v1/*`.
 
 ### Base URLs
 
@@ -27,8 +41,8 @@ Swagger UI is bundled locally via `swagger-ui-express` and fetches `/openapi.jso
 
 ## Authentication Schemes
 
-- **`bearerAuth` (JWT Access Token):** Returned by `POST /auth/login` and `POST /auth/refresh` (15-minute TTL). Pass as `Authorization: Bearer <token>` on protected routes (`/auth/password/change`, `/files/*`, `/reports/*`, `/dashboard/*`).
-- **`refreshCookie` (Session Refresh Token):** Set as an `HttpOnly`, `SameSite=Strict` cookie named `refreshToken` scoped to `/auth` (7-day TTL) and rotated on `POST /auth/refresh`.
+- **`bearerAuth` (JWT Access Token):** Returned by `POST /v1/auth/login` and `POST /v1/auth/refresh` (15-minute TTL). Pass as `Authorization: Bearer <token>` on protected routes (`/v1/auth/password/change`, `/v1/files/*`, `/v1/reports/*`, `/v1/dashboard/*`).
+- **`refreshCookie` (Session Refresh Token):** Set as an `HttpOnly`, `SameSite=Strict` cookie named `refreshToken` scoped to `/v1/auth` (7-day TTL) and rotated on `POST /v1/auth/refresh`.
 
 ## Consuming `/openapi.json` with External Tooling
 

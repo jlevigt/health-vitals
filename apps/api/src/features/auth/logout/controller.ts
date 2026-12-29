@@ -12,7 +12,7 @@ export class LogoutController {
     }
 
     // Clear refreshToken cookie
-    res.clearCookie("refreshToken", { path: "/auth" });
+    res.clearCookie("refreshToken", { path: "/v1/auth" });
 
     return res.status(200).json({ message: "Logged out successfully" });
   };

@@ -39,7 +39,7 @@ describe("web api client", () => {
     globalThis.window = originalWindow;
   });
 
-  it("does not trigger /auth/refresh or reload /login when POST /auth/login returns 401", async () => {
+  it("does not trigger /v1/auth/refresh or reload /login when POST /v1/auth/login returns 401", async () => {
     const calledUrls: string[] = [];
     globalThis.fetch = mock(async (input: string | URL | Request) => {
       calledUrls.push(String(input));
@@ -52,10 +52,10 @@ describe("web api client", () => {
     const { api } = await import("./client.ts");
 
     await expect(
-      api.post("/auth/login", { email: "bad@example.com", password: "wrong" }),
+      api.post("/v1/auth/login", { email: "bad@example.com", password: "wrong" }),
     ).rejects.toThrow("Invalid credentials");
 
-    expect(calledUrls).toEqual(["http://localhost:3000/auth/login"]);
+    expect(calledUrls).toEqual(["http://localhost:3000/v1/auth/login"]);
     expect(globalThis.window.location.href).toBe("http://localhost:5173/login");
   });
 
@@ -77,7 +77,7 @@ describe("web api client", () => {
     expect(getAccessToken()).toBe("in-memory-jwt-1");
     expect(store.has("accessToken")).toBe(false);
 
-    await api.get("/reports");
+    await api.get("/v1/reports");
     expect(capturedAuthHeaders).toEqual(["Bearer in-memory-jwt-1"]);
     expect(store.has("accessToken")).toBe(false);
 
@@ -94,7 +94,7 @@ describe("web api client", () => {
       const headers = new Headers(init?.headers);
       calls.push({ url, auth: headers.get("Authorization"), credentials: init?.credentials });
 
-      if (url === "http://localhost:3000/reports") {
+      if (url === "http://localhost:3000/v1/reports") {
         reportAttempts += 1;
         if (reportAttempts === 1) {
           return new Response(JSON.stringify({ message: "Token expired" }), {
@@ -108,7 +108,7 @@ describe("web api client", () => {
         });
       }
 
-      if (url === "http://localhost:3000/auth/refresh") {
+      if (url === "http://localhost:3000/v1/auth/refresh") {
         return new Response(JSON.stringify({ accessToken: "refreshed-jwt-2" }), {
           status: 200,
           headers: { "content-type": "application/json" },
@@ -121,24 +121,24 @@ describe("web api client", () => {
     const { api, getAccessToken, setAccessToken } = await import("./client.ts");
     setAccessToken("expired-jwt-1");
 
-    const result = await api.get<Array<{ id: string }>>("/reports");
+    const result = await api.get<Array<{ id: string }>>("/v1/reports");
 
     expect(result.data).toEqual([{ id: "report-1" }]);
     expect(getAccessToken()).toBe("refreshed-jwt-2");
     expect(store.has("accessToken")).toBe(false);
     expect(calls).toEqual([
       {
-        url: "http://localhost:3000/reports",
+        url: "http://localhost:3000/v1/reports",
         auth: "Bearer expired-jwt-1",
         credentials: "include",
       },
       {
-        url: "http://localhost:3000/auth/refresh",
+        url: "http://localhost:3000/v1/auth/refresh",
         auth: null,
         credentials: "include",
       },
       {
-        url: "http://localhost:3000/reports",
+        url: "http://localhost:3000/v1/reports",
         auth: "Bearer refreshed-jwt-2",
         credentials: "include",
       },
@@ -153,7 +153,7 @@ describe("web api client", () => {
 
     globalThis.fetch = mock(async (input: string | URL | Request) => {
       const url = String(input);
-      if (url === "http://localhost:3000/reports") {
+      if (url === "http://localhost:3000/v1/reports") {
         return new Response(JSON.stringify({ message: "Unauthorized" }), {
           status: 401,
           headers: { "content-type": "application/json" },
@@ -168,14 +168,14 @@ describe("web api client", () => {
     const { api, getAccessToken, setAccessToken } = await import("./client.ts");
     setAccessToken("expired-jwt");
 
-    await expect(api.get("/reports")).rejects.toThrow("Refresh failed");
+    await expect(api.get("/v1/reports")).rejects.toThrow("Refresh failed");
     expect(getAccessToken()).toBeNull();
     expect(store.has("accessToken")).toBe(false);
     expect(store.has("user")).toBe(false);
     expect(globalThis.window.location.href).toBe("/login");
   });
 
-  it("coalesces concurrent 401 refreshes into a single POST /auth/refresh request", async () => {
+  it("coalesces concurrent 401 refreshes into a single POST /v1/auth/refresh request", async () => {
     let refreshCount = 0;
     const seenRetriedTokens: Array<string | null> = [];
 
@@ -183,7 +183,7 @@ describe("web api client", () => {
       const url = String(input);
       const auth = new Headers(init?.headers).get("Authorization");
 
-      if (url === "http://localhost:3000/auth/refresh") {
+      if (url === "http://localhost:3000/v1/auth/refresh") {
         refreshCount += 1;
         await new Promise((resolve) => setTimeout(resolve, 10));
         return new Response(JSON.stringify({ accessToken: "shared-fresh-jwt" }), {
@@ -209,7 +209,7 @@ describe("web api client", () => {
     const { api, setAccessToken } = await import("./client.ts");
     setAccessToken("stale-jwt");
 
-    const [first, second] = await Promise.all([api.get("/reports"), api.get("/files")]);
+    const [first, second] = await Promise.all([api.get("/v1/reports"), api.get("/v1/files")]);
     expect(first.status).toBe(200);
     expect(second.status).toBe(200);
     expect(refreshCount).toBe(1);

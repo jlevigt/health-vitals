@@ -58,7 +58,7 @@ describe("AuthContext", () => {
     localStorage.clear();
   });
 
-  it("bootstraps session via POST /auth/refresh with credentials and hydrates user when response includes user", async () => {
+  it("bootstraps session via POST /v1/auth/refresh with credentials and hydrates user when response includes user", async () => {
     localStorage.setItem("accessToken", "legacy-local-jwt");
     let capturedUrl = "";
     let capturedCredentials: RequestCredentials | undefined;
@@ -85,13 +85,13 @@ describe("AuthContext", () => {
       expect(getByTestId("user-state").textContent).toBe("u-1|user@example.com|Grace");
     });
 
-    expect(capturedUrl).toBe("http://localhost:3000/auth/refresh");
+    expect(capturedUrl).toBe("http://localhost:3000/v1/auth/refresh");
     expect(capturedCredentials).toBe("include");
     expect(getAccessToken()).toBe("fresh-jwt-1");
     expect(localStorage.getItem("accessToken")).toBeNull();
   });
 
-  it("hydrates cached matching user when /auth/refresh returns only accessToken", async () => {
+  it("hydrates cached matching user when /v1/auth/refresh returns only accessToken", async () => {
     const userId = "11111111-2222-3333-4444-555555555555";
     const token = buildFakeJwt(userId);
     localStorage.setItem(
@@ -120,7 +120,7 @@ describe("AuthContext", () => {
     expect(localStorage.getItem("accessToken")).toBeNull();
   });
 
-  it("falls back to JWT subject when /auth/refresh returns only accessToken and localStorage is empty", async () => {
+  it("falls back to JWT subject when /v1/auth/refresh returns only accessToken and localStorage is empty", async () => {
     const userId = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
     const token = buildFakeJwt(userId);
 
@@ -207,7 +207,7 @@ describe("AuthContext", () => {
     globalThis.fetch = mock(async (input: string | URL | Request) => {
       const url = String(input);
       calledUrls.push(url);
-      if (url.endsWith("/auth/refresh")) {
+      if (url.endsWith("/v1/auth/refresh")) {
         return new Response(JSON.stringify({ message: "No cookie" }), {
           status: 401,
           headers: { "content-type": "application/json" },
@@ -239,7 +239,7 @@ describe("AuthContext", () => {
     await waitFor(() => {
       expect(getByTestId("user-state").textContent).toBe("anon");
     });
-    expect(calledUrls).toContain("http://localhost:3000/auth/logout");
+    expect(calledUrls).toContain("http://localhost:3000/v1/auth/logout");
     expect(getAccessToken()).toBeNull();
     expect(localStorage.getItem("accessToken")).toBeNull();
     expect(localStorage.getItem("user")).toBeNull();

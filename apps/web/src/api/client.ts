@@ -52,11 +52,11 @@ const processQueue = (error: Error | null, token: string | null = null) => {
 };
 
 const PUBLIC_AUTH_PREFIXES = [
-  "/auth/login",
-  "/auth/register",
-  "/auth/verify-email",
-  "/auth/refresh",
-  "/auth/password",
+  "/v1/auth/login",
+  "/v1/auth/register",
+  "/v1/auth/verify-email",
+  "/v1/auth/refresh",
+  "/v1/auth/password",
 ] as const;
 
 function isPublicAuthEndpoint(path: string): boolean {
@@ -107,7 +107,7 @@ function clearAuthAndRedirectToLogin(): void {
 }
 
 async function refreshAccessToken(): Promise<string> {
-  const refreshResponse = await fetch(`${API_BASE_URL}/auth/refresh`, {
+  const refreshResponse = await fetch(`${API_BASE_URL}/v1/auth/refresh`, {
     method: "POST",
     credentials: "include",
     headers: { "Content-Type": "application/json" },

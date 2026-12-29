@@ -71,7 +71,7 @@ const mockTrendData = (category: string) => {
 
 export const handlers = [
   // Reports Handlers
-  http.get(`${API_URL}/reports`, async () => {
+  http.get(`${API_URL}/v1/reports`, async () => {
     await delay(500);
     // Generate 25 mock reports
     const reports = Array.from({ length: 25 }).map((_, i) => ({
@@ -84,7 +84,7 @@ export const handlers = [
     return HttpResponse.json(reports);
   }),
 
-  http.get(`${API_URL}/reports/:id/observations`, async () => {
+  http.get(`${API_URL}/v1/reports/:id/observations`, async () => {
     await delay(300);
     const catalog = [
       { name: "Total Cholesterol", unit: "mg/dL", low: 125, high: 200 },
@@ -115,7 +115,7 @@ export const handlers = [
   }),
 
   // Files Handlers
-  http.get(`${API_URL}/files`, async () => {
+  http.get(`${API_URL}/v1/files`, async () => {
     await delay(450);
     return HttpResponse.json({
       files: [
@@ -151,7 +151,7 @@ export const handlers = [
     });
   }),
 
-  http.post(`${API_URL}/files/uploads`, async ({ request }) => {
+  http.post(`${API_URL}/v1/files/uploads`, async ({ request }) => {
     await delay(300);
     const body = (await request.json()) as {
       files?: Array<{ original_filename: string }>;
@@ -171,7 +171,7 @@ export const handlers = [
     return new HttpResponse(null, { status: 200 });
   }),
 
-  http.post(`${API_URL}/files/:fileId/upload-complete`, async ({ params }) => {
+  http.post(`${API_URL}/v1/files/:fileId/upload-complete`, async ({ params }) => {
     await delay(250);
     return HttpResponse.json({
       file_id: String(params.fileId),
@@ -179,7 +179,7 @@ export const handlers = [
     });
   }),
 
-  http.delete(`${API_URL}/files/:fileId`, async ({ params }) => {
+  http.delete(`${API_URL}/v1/files/:fileId`, async ({ params }) => {
     await delay(300);
     return HttpResponse.json({
       file_id: String(params.fileId),
@@ -187,7 +187,7 @@ export const handlers = [
     });
   }),
 
-  http.post(`${API_URL}/reports/upload`, async () => {
+  http.post(`${API_URL}/v1/reports/upload`, async () => {
     await delay(2000); // Simulate large file processing
     return HttpResponse.json({
       id: "report-new",
@@ -196,7 +196,7 @@ export const handlers = [
   }),
 
   // Auth Handlers
-  http.post(`${API_URL}/auth/login`, async () => {
+  http.post(`${API_URL}/v1/auth/login`, async () => {
     await delay(500);
     return HttpResponse.json({
       accessToken: "mock-access-token",
@@ -204,14 +204,14 @@ export const handlers = [
     });
   }),
 
-  http.post(`${API_URL}/auth/refresh`, async () => {
+  http.post(`${API_URL}/v1/auth/refresh`, async () => {
     return HttpResponse.json({
       accessToken: "mock-new-access-token",
     });
   }),
 
   // New Dashboards
-  http.get(`${API_URL}/dashboard/:category`, async ({ params }) => {
+  http.get(`${API_URL}/v1/dashboard/:category`, async ({ params }) => {
     await delay(600);
     const { category } = params;
 
@@ -223,7 +223,7 @@ export const handlers = [
   }),
 
   // Legacy/Default Login/Register for simplicity
-  http.post(`${API_URL}/auth/register`, async () => {
+  http.post(`${API_URL}/v1/auth/register`, async () => {
     await delay(500);
     return HttpResponse.json({
       accessToken: "mock-access-token",

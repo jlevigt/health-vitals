@@ -22,7 +22,7 @@ export class RefreshTokenController {
       httpOnly: true,
       secure: isProductionEnv(),
       sameSite: "strict",
-      path: "/auth",
+      path: "/v1/auth",
       maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
     });
 

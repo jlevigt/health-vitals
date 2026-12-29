@@ -148,13 +148,13 @@ export function buildOpenApiDocument(): JsonObject {
           scheme: "bearer",
           bearerFormat: "JWT",
           description:
-            "Short-lived JWT access token returned by POST /auth/login or POST /auth/refresh.",
+            "Short-lived JWT access token returned by POST /v1/auth/login or POST /v1/auth/refresh.",
         },
         refreshCookie: {
           type: "apiKey",
           in: "cookie",
           name: "refreshToken",
-          description: "HttpOnly SameSite=Strict session refresh token scoped to /auth.",
+          description: "HttpOnly SameSite=Strict session refresh token scoped to /v1/auth.",
         },
       },
       schemas: {
@@ -254,7 +254,7 @@ export function buildOpenApiDocument(): JsonObject {
         },
       },
 
-      "/auth/register": {
+      "/v1/auth/register": {
         post: {
           tags: ["Auth"],
           summary: "Register a new user",
@@ -282,12 +282,12 @@ export function buildOpenApiDocument(): JsonObject {
         },
       },
 
-      "/auth/login": {
+      "/v1/auth/login": {
         post: {
           tags: ["Auth"],
           summary: "Authenticate user",
           description:
-            "Validates credentials via Argon2, issues a 15-minute JWT access token in the response body, and sets a 7-day HttpOnly refreshToken cookie scoped to /auth.",
+            "Validates credentials via Argon2, issues a 15-minute JWT access token in the response body, and sets a 7-day HttpOnly refreshToken cookie scoped to /v1/auth.",
           requestBody: {
             required: true,
             content: jsonContent(schemaRef("AuthenticateUserRequest"), {
@@ -301,7 +301,7 @@ export function buildOpenApiDocument(): JsonObject {
               headers: {
                 "Set-Cookie": {
                   description:
-                    "HttpOnly SameSite=Strict refreshToken cookie (path=/auth, maxAge=7d)",
+                    "HttpOnly SameSite=Strict refreshToken cookie (path=/v1/auth, maxAge=7d)",
                   schema: { type: "string" },
                 },
               },
@@ -315,7 +315,7 @@ export function buildOpenApiDocument(): JsonObject {
         },
       },
 
-      "/auth/verify-email": {
+      "/v1/auth/verify-email": {
         get: {
           tags: ["Auth"],
           summary: "Verify email address (query parameters)",
@@ -371,7 +371,7 @@ export function buildOpenApiDocument(): JsonObject {
         },
       },
 
-      "/auth/refresh": {
+      "/v1/auth/refresh": {
         post: {
           tags: ["Auth"],
           summary: "Rotate refresh token and issue new access token",
@@ -389,7 +389,7 @@ export function buildOpenApiDocument(): JsonObject {
         },
       },
 
-      "/auth/logout": {
+      "/v1/auth/logout": {
         post: {
           tags: ["Auth"],
           summary: "Invalidate current session and clear cookie",
@@ -406,7 +406,7 @@ export function buildOpenApiDocument(): JsonObject {
         },
       },
 
-      "/auth/password/recovery/request": {
+      "/v1/auth/password/recovery/request": {
         post: {
           tags: ["Auth"],
           summary: "Request password recovery email",
@@ -431,7 +431,7 @@ export function buildOpenApiDocument(): JsonObject {
         },
       },
 
-      "/auth/password/reset": {
+      "/v1/auth/password/reset": {
         post: {
           tags: ["Auth"],
           summary: "Reset password with recovery token",
@@ -454,7 +454,7 @@ export function buildOpenApiDocument(): JsonObject {
         },
       },
 
-      "/auth/password/change": {
+      "/v1/auth/password/change": {
         post: {
           tags: ["Auth"],
           summary: "Change password for authenticated user",
@@ -477,7 +477,7 @@ export function buildOpenApiDocument(): JsonObject {
         },
       },
 
-      "/files/uploads": {
+      "/v1/files/uploads": {
         post: {
           tags: ["Files"],
           summary: "Request presigned upload URLs",
@@ -508,7 +508,7 @@ export function buildOpenApiDocument(): JsonObject {
         },
       },
 
-      "/files/{file_id}/upload-complete": {
+      "/v1/files/{file_id}/upload-complete": {
         post: {
           tags: ["Files"],
           summary: "Confirm direct upload and enqueue extraction",
@@ -547,7 +547,7 @@ export function buildOpenApiDocument(): JsonObject {
         },
       },
 
-      "/files": {
+      "/v1/files": {
         get: {
           tags: ["Files"],
           summary: "List authenticated user's uploaded files",
@@ -572,7 +572,7 @@ export function buildOpenApiDocument(): JsonObject {
         },
       },
 
-      "/files/{file_id}": {
+      "/v1/files/{file_id}": {
         delete: {
           tags: ["Files"],
           summary: "Delete an uploaded file and cascaded clinical records",
@@ -602,7 +602,7 @@ export function buildOpenApiDocument(): JsonObject {
         },
       },
 
-      "/reports": {
+      "/v1/reports": {
         get: {
           tags: ["Reports"],
           summary: "List extracted clinical reports",
@@ -617,7 +617,7 @@ export function buildOpenApiDocument(): JsonObject {
         },
       },
 
-      "/reports/{id}/observations": {
+      "/v1/reports/{id}/observations": {
         get: {
           tags: ["Reports"],
           summary: "List biomarker observations for a report",
@@ -642,7 +642,7 @@ export function buildOpenApiDocument(): JsonObject {
         },
       },
 
-      "/dashboard/{category}": {
+      "/v1/dashboard/{category}": {
         get: {
           tags: ["Dashboard"],
           summary: "Get biomarker time-series trends for a category",

@@ -44,7 +44,7 @@ export default function () {
 
   // 1. Request presigned S3 upload URL
   const reqRes = http.post(
-    `${API_URL}/files/uploads`,
+    `${API_URL}/v1/files/uploads`,
     JSON.stringify({
       files: [
         {
@@ -83,7 +83,7 @@ export default function () {
 
   // 3. Confirm upload (locks DB row + publishes job to RabbitMQ file_processing)
   const confirmRes = http.post(
-    `${API_URL}/files/${fileEntry.file_id}/upload-complete`,
+    `${API_URL}/v1/files/${fileEntry.file_id}/upload-complete`,
     JSON.stringify({}),
     { headers: authHeaders, tags: { endpoint: "confirm_upload" } },
   );

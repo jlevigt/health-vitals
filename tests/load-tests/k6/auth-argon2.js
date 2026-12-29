@@ -58,7 +58,7 @@ export const options = {
 export function loginFlow() {
   const user = manifest.authUsers[(__VU - 1) % manifest.authUsers.length];
   const res = http.post(
-    `${API_URL}/auth/login`,
+    `${API_URL}/v1/auth/login`,
     JSON.stringify({ email: user.email, password: user.password }),
     {
       headers: { "Content-Type": "application/json" },
@@ -91,7 +91,7 @@ export function refreshFlow() {
     vuRefreshCookie = manifest.authUsers[userIdx].refreshCookie;
   }
 
-  const res = http.post(`${API_URL}/auth/refresh`, null, {
+  const res = http.post(`${API_URL}/v1/auth/refresh`, null, {
     headers: { Cookie: vuRefreshCookie },
     jar: new http.CookieJar(),
     tags: { endpoint: "auth_refresh" },
@@ -120,7 +120,7 @@ export function refreshFlow() {
 export function registerFlow() {
   const email = `loadtest_${manifest.runId}_reg_${__VU}_${__ITER}@binderlex.com`;
   const res = http.post(
-    `${API_URL}/auth/register`,
+    `${API_URL}/v1/auth/register`,
     JSON.stringify({ email, password: "LoadTestPassword123!" }),
     {
       headers: { "Content-Type": "application/json" },

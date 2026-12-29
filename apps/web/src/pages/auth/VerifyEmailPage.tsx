@@ -37,7 +37,7 @@ export const VerifyEmailPage: React.FC = () => {
 
     const verify = async () => {
       try {
-        await api.post("/auth/verify-email", { token, email });
+        await api.post("/v1/auth/verify-email", { token, email });
         setStatus("success");
 
         redirectTimerRef.current = window.setTimeout(() => {

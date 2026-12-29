@@ -25,7 +25,7 @@ describe("File Upload Integration Tests", () => {
     ]);
 
     // 2. Login
-    const loginRes = await agent.post("/auth/login").send({
+    const loginRes = await agent.post("/v1/auth/login").send({
       email: testEmail,
       password: testPassword,
     });
@@ -44,10 +44,10 @@ describe("File Upload Integration Tests", () => {
     await db.query("DELETE FROM users WHERE email = $1", [testEmail]);
   });
 
-  describe("POST /files/uploads - Request Upload URLs", () => {
+  describe("POST /v1/files/uploads - Request Upload URLs", () => {
     it("should return signed upload URLs for requested files", async () => {
       const res = await agent
-        .post("/files/uploads")
+        .post("/v1/files/uploads")
         .set("Authorization", `Bearer ${accessToken}`)
         .send({
           files: [
@@ -82,7 +82,7 @@ describe("File Upload Integration Tests", () => {
 
     it("should support multiple files in a single request", async () => {
       const res = await agent
-        .post("/files/uploads")
+        .post("/v1/files/uploads")
         .set("Authorization", `Bearer ${accessToken}`)
         .send({
           files: [
@@ -106,7 +106,7 @@ describe("File Upload Integration Tests", () => {
 
     it("should fail without authentication", async () => {
       const res = await request(app)
-        .post("/files/uploads")
+        .post("/v1/files/uploads")
         .send({
           files: [
             { original_filename: "test.pdf", size_bytes: 1024, content_type: "application/pdf" },
@@ -118,7 +118,7 @@ describe("File Upload Integration Tests", () => {
 
     it("should reject files exceeding the 15 MB size limit", async () => {
       const res = await agent
-        .post("/files/uploads")
+        .post("/v1/files/uploads")
         .set("Authorization", `Bearer ${accessToken}`)
         .send({
           files: [
@@ -160,7 +160,7 @@ describe("File Upload Integration Tests", () => {
         );
 
         const res = await agent
-          .post("/files/uploads")
+          .post("/v1/files/uploads")
           .set("Authorization", `Bearer ${accessToken}`)
           .send({
             files: [
@@ -186,13 +186,13 @@ describe("File Upload Integration Tests", () => {
     });
   });
 
-  describe("POST /files/:file_id/upload-complete - Confirm Upload", () => {
+  describe("POST /v1/files/:file_id/upload-complete - Confirm Upload", () => {
     let confirmFileId: string;
 
     beforeAll(async () => {
       // Create a fresh file for confirm tests
       const res = await agent
-        .post("/files/uploads")
+        .post("/v1/files/uploads")
         .set("Authorization", `Bearer ${accessToken}`)
         .send({
           files: [
@@ -212,7 +212,7 @@ describe("File Upload Integration Tests", () => {
       spyOn(queue.channel, "sendToQueue").mockImplementation(() => true);
 
       const res = await agent
-        .post(`/files/${confirmFileId}/upload-complete`)
+        .post(`/v1/files/${confirmFileId}/upload-complete`)
         .set("Authorization", `Bearer ${accessToken}`)
         .send({ etag: "abc123" });
 
@@ -230,7 +230,7 @@ describe("File Upload Integration Tests", () => {
 
     it("should fail to confirm a non-existent file", async () => {
       const res = await agent
-        .post("/files/00000000-0000-0000-0000-000000000000/upload-complete")
+        .post("/v1/files/00000000-0000-0000-0000-000000000000/upload-complete")
         .set("Authorization", `Bearer ${accessToken}`)
         .send({});
 
@@ -239,7 +239,7 @@ describe("File Upload Integration Tests", () => {
 
     it("should fail to confirm an already confirmed file", async () => {
       const res = await agent
-        .post(`/files/${confirmFileId}/upload-complete`)
+        .post(`/v1/files/${confirmFileId}/upload-complete`)
         .set("Authorization", `Bearer ${accessToken}`)
         .send({});
 
@@ -248,15 +248,15 @@ describe("File Upload Integration Tests", () => {
     });
 
     it("should fail without authentication", async () => {
-      const res = await request(app).post(`/files/${confirmFileId}/upload-complete`).send({});
+      const res = await request(app).post(`/v1/files/${confirmFileId}/upload-complete`).send({});
 
       expect(res.status).toBe(401);
     });
   });
 
-  describe("GET /files - List Files", () => {
+  describe("GET /v1/files - List Files", () => {
     it("should list user's files", async () => {
-      const res = await agent.get("/files").set("Authorization", `Bearer ${accessToken}`);
+      const res = await agent.get("/v1/files").set("Authorization", `Bearer ${accessToken}`);
 
       expect(res.status).toBe(200);
       expect(Array.isArray(res.body.files)).toBe(true);
@@ -266,7 +266,7 @@ describe("File Upload Integration Tests", () => {
 
     it("should filter files by status", async () => {
       const res = await agent
-        .get("/files")
+        .get("/v1/files")
         .query({ status: FileStatus.QUEUED })
         .set("Authorization", `Bearer ${accessToken}`);
 
@@ -279,7 +279,7 @@ describe("File Upload Integration Tests", () => {
     });
 
     it("should fail without authentication", async () => {
-      const res = await request(app).get("/files");
+      const res = await request(app).get("/v1/files");
 
       expect(res.status).toBe(401);
     });

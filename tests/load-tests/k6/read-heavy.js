@@ -47,7 +47,7 @@ export default function () {
 
   if (roll < 40) {
     const category = manifest.categories[__ITER % manifest.categories.length];
-    const res = http.get(`${API_URL}/dashboard/${category}`, {
+    const res = http.get(`${API_URL}/v1/dashboard/${category}`, {
       headers,
       tags: { endpoint: "dashboard" },
     });
@@ -57,7 +57,7 @@ export default function () {
   }
 
   if (roll < 65) {
-    const res = http.get(`${API_URL}/reports`, {
+    const res = http.get(`${API_URL}/v1/reports`, {
       headers,
       tags: { endpoint: "reports" },
     });
@@ -68,7 +68,7 @@ export default function () {
 
   if (roll < 85) {
     const reportId = user.reportIds[__ITER % user.reportIds.length];
-    const res = http.get(`${API_URL}/reports/${reportId}/observations`, {
+    const res = http.get(`${API_URL}/v1/reports/${reportId}/observations`, {
       headers,
       tags: { endpoint: "observations" },
     });
@@ -77,7 +77,7 @@ export default function () {
     return;
   }
 
-  const res = http.get(`${API_URL}/files`, {
+  const res = http.get(`${API_URL}/v1/files`, {
     headers,
     tags: { endpoint: "files" },
   });
