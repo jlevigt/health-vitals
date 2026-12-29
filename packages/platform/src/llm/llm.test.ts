@@ -10,7 +10,7 @@ import {
 import { AppError } from "../errors/index.ts";
 import { createLogger } from "../logger/index.ts";
 import { createLLMProvider } from "./factory.ts";
-import { type GeminiClientLike, GeminiProvider } from "./gemini.ts";
+import { type GeminiClientLike, GeminiProvider, parseExtractionResponse } from "./gemini.ts";
 import { MockLLMProvider } from "./mock.ts";
 import { OllamaProvider } from "./ollama.ts";
 import { computeClinicalInterpretation } from "./unit-normalizer.ts";
@@ -165,6 +165,23 @@ describe("Platform LLM Providers & Factory", () => {
       expect(config?.seed).toBe(DEFAULT_EXTRACTION_SEED);
       expect(config?.responseMimeType).toBe("application/json");
       expect(config?.responseSchema).toBeDefined();
+      const responseSchema = config?.responseSchema as {
+        propertyOrdering?: string[];
+        properties?: {
+          observations?: {
+            items?: { propertyOrdering?: string[] };
+          };
+        };
+      };
+      expect(responseSchema.propertyOrdering).toEqual([
+        "collection_date",
+        "lab_name",
+        "observations",
+      ]);
+      const itemOrder = responseSchema.properties?.observations?.items?.propertyOrdering ?? [];
+      expect(itemOrder.indexOf("raw_value")).toBeGreaterThanOrEqual(0);
+      expect(itemOrder.indexOf("raw_unit")).toBeGreaterThan(itemOrder.indexOf("raw_value"));
+      expect(itemOrder.indexOf("normalized_value")).toBeGreaterThan(itemOrder.indexOf("raw_unit"));
       expect(capturedRequest?.responseSchema).toBeUndefined();
 
       expect(result.prompt_version).toBe(EXTRACTION_PROMPT_VERSION);
@@ -186,6 +203,108 @@ describe("Platform LLM Providers & Factory", () => {
       expect(
         computeClinicalInterpretation(rbc.normalized_value, rbc.reference_low, rbc.reference_high),
       ).toBe("Normal");
+    });
+
+    it("should strip non-finite JSON numbers (Infinity / -Infinity) while preserving finite bounds", () => {
+      const rawJson =
+        '{"collection_date":"2026-12-15","lab_name":"Binderlex Diagnostics","observations":[{"category":"lipid_panel","canonical_name":"total_cholesterol","raw_name":"Colesterol Total","raw_value":"182.0","raw_unit":"mg/dL","normalized_value":182,"base_unit":"mg_dl","reference_low":-1e309,"reference_high":200},{"category":"lipid_panel","canonical_name":"hdl_cholesterol","raw_name":"HDL Colesterol","raw_value":"52.0","raw_unit":"mg/dL","normalized_value":52,"base_unit":"mg_dl","reference_low":40,"reference_high":1e309}]}';
+
+      const result = parseExtractionResponse(rawJson, "test prompt", silentLogger);
+      expect(result.observations).toHaveLength(2);
+
+      const total = result.observations[0];
+      expect(total.reference_low).toBeUndefined();
+      expect(total.reference_high).toBe(200);
+      expect(total.normalized_value).toBe(182);
+
+      const hdl = result.observations[1];
+      expect(hdl.reference_low).toBe(40);
+      expect(hdl.reference_high).toBeUndefined();
+      expect(hdl.normalized_value).toBe(52);
+    });
+
+    it("should deterministically parse missing normalized_value from numeric raw_value and leave qualitative text undefined", () => {
+      const rawJson = JSON.stringify({
+        collection_date: "2026-11-08",
+        lab_name: "Laboratorio Sintetico Central",
+        observations: [
+          {
+            category: "hematology",
+            canonical_name: "leukocytes",
+            raw_name: "Leucocitos Totais",
+            raw_value: "6.420",
+            raw_unit: "/mm3",
+            base_unit: "per_mm3",
+            reference_low: 3600,
+            reference_high: 11000,
+          },
+          {
+            category: "hematology",
+            canonical_name: "platelets",
+            raw_name: "Plaquetas Totais",
+            raw_value: "245.000",
+            raw_unit: "/mm3",
+            base_unit: "per_mm3",
+            reference_low: 140000,
+            reference_high: 450000,
+          },
+          {
+            category: "liver_function",
+            canonical_name: "albumin",
+            raw_name: "Albumina Serica",
+            raw_value: "3,67",
+            raw_unit: "g/dL",
+            base_unit: "g_dl",
+            reference_low: 3.5,
+            reference_high: 5.2,
+          },
+          {
+            category: "liver_function",
+            canonical_name: "ast",
+            raw_name: "AST (TGO)",
+            raw_value: "24",
+            raw_unit: "U/L",
+            base_unit: "ui_l",
+            reference_high: 40,
+          },
+          {
+            category: "other",
+            canonical_name: "qualitative_marker",
+            raw_name: "Marcador Qualitativo",
+            raw_value: "Negativo",
+          },
+          {
+            category: "other",
+            canonical_name: "below_limit_marker",
+            raw_name: "Marcador Abaixo Limite",
+            raw_value: "< 0.5",
+            raw_unit: "mg/L",
+          },
+        ],
+      });
+
+      const result = parseExtractionResponse(rawJson, "test prompt", silentLogger);
+
+      expect(
+        result.observations.find((o) => o.canonical_name === "leukocytes")?.normalized_value,
+      ).toBe(6420);
+      expect(
+        result.observations.find((o) => o.canonical_name === "platelets")?.normalized_value,
+      ).toBe(245000);
+      expect(
+        result.observations.find((o) => o.canonical_name === "albumin")?.normalized_value,
+      ).toBe(3.67);
+      expect(result.observations.find((o) => o.canonical_name === "ast")?.normalized_value).toBe(
+        24,
+      );
+      expect(
+        result.observations.find((o) => o.canonical_name === "qualitative_marker")
+          ?.normalized_value,
+      ).toBeUndefined();
+      expect(
+        result.observations.find((o) => o.canonical_name === "below_limit_marker")
+          ?.normalized_value,
+      ).toBeUndefined();
     });
   });
 

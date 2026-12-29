@@ -386,10 +386,11 @@ function reconcileLeukocytePerMm3Guards(obs: LLMObservation): {
   }
 
   const val = obs.normalized_value;
+  const low = obs.reference_low;
   const high = obs.reference_high;
 
   if (val !== undefined && val >= 500 && high !== undefined && high > 0 && high <= 50) {
-    const l = scaleOptional(obs.reference_low, (n) => n > 0 && n <= 50, 1_000);
+    const l = scaleOptional(low, (n) => n > 0 && n <= 50, 1_000);
     return {
       value: val,
       low: l.value,
@@ -398,16 +399,17 @@ function reconcileLeukocytePerMm3Guards(obs: LLMObservation): {
     };
   }
 
-  if (val !== undefined && val > 0 && val <= 50 && high !== undefined && high >= 500) {
+  const boundsInPerMm3 = (low !== undefined && low >= 500) || (high !== undefined && high >= 500);
+  if (val !== undefined && val > 0 && val <= 50 && boundsInPerMm3) {
     return {
       value: roundClinicalValue(val * 1_000),
-      low: obs.reference_low,
+      low,
       high,
       changed: true,
     };
   }
 
-  return { value: val, low: obs.reference_low, high, changed: false };
+  return { value: val, low, high, changed: false };
 }
 
 function reconcileLeukocyteSeries(obs: LLMObservation, logger?: Logger): LLMObservation {

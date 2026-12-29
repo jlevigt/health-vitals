@@ -39,10 +39,10 @@ export function buildExtractionPrompt(extractedText: string, fileName: string): 
     "- raw_name: Clear clinical name as it appears in the text. CRITICAL: If a row label is generic or ambiguous (such as 'TOTAL' under 'Contagem de Leucócitos' / 'LEUCOGRAMA' or 'PLAQUETAS'), qualify it with its parent section context (e.g. 'Leucócitos Totais', 'Plaquetas Totais', never bare 'TOTAL').",
     "- raw_value: The measured value as text.",
     "- raw_unit: The unit as text (e.g. 'milhões/mm³', '/mm³', 'mg/dL', 'g/dL', '%', 'U/L', 'mEq/L', 'µg/dL', 'ng/mL', 'pg/mL', 'µUI/mL', 'mg/L').",
-    "- normalized_value: The numeric value.",
+    "- normalized_value: REQUIRED for all numeric measurements as a standard JSON number using '.' as decimal separator (e.g. '6.420' -> 6420, '3,67' -> 3.67). Omit only for non-numeric qualitative results (e.g. 'Negativo').",
     `- base_unit: One of [${baseUnitsList}].`,
-    "- reference_low: Lower bound numeric value (if available and in the EXACT same unit and magnitude scale as normalized_value).",
-    "- reference_high: Upper bound numeric value (if available and in the EXACT same unit and magnitude scale as normalized_value).",
+    "- reference_low: Lower bound numeric value (if available and in the EXACT same unit and magnitude scale as normalized_value). Omit completely for one-sided bounds (e.g. '< 200' sets only reference_high: 200, never huge/sentinel numbers).",
+    "- reference_high: Upper bound numeric value (if available and in the EXACT same unit and magnitude scale as normalized_value). Omit completely for one-sided bounds (e.g. '> 40' sets only reference_low: 40, never huge/sentinel numbers).",
     "- loinc_code: Standard LOINC code whenever known (e.g. '2093-3' Total Cholesterol, '2085-9' HDL, '2089-1' LDL, '2571-8' Triglycerides, '1558-6' Fasting Glucose, '4548-4' HbA1c, '2160-0' Creatinine, '3094-0' Urea, '62238-1' eGFR, '789-8' Erythrocytes, '6690-2' Leukocytes, '777-3' Platelets).",
     "- material: Specimen material.",
     "CRITICAL CLINICAL EXTRACTION RULES:",
@@ -57,12 +57,76 @@ export function buildExtractionPrompt(extractedText: string, fileName: string): 
   ].join("\n");
 }
 
+const CELL_COUNT_UNIT_PATTERN = /\/mm[³3]|\/[µu]l/i;
+const NUMERIC_CANDIDATE_PATTERN = /^[+-]?\d[\d\s.,]*$/;
+const NUMERIC_COMPACT_PATTERN = /^[+-]?\d+(?:[.,]\d+)*$/;
+const MULTI_COMMA_THOUSAND_PATTERN = /^[+-]?\d{1,3}(?:,\d{3}){2,}$/;
+const SINGLE_COMMA_THOUSAND_PATTERN = /^[+-]?[1-9]\d{0,2},\d{3}$/;
+const MULTI_DOT_THOUSAND_PATTERN = /^[+-]?\d{1,3}(?:\.\d{3}){2,}$/;
+const SINGLE_DOT_THOUSAND_PATTERN = /^[+-]?[1-9]\d{0,2}\.\d{3}$/;
+
+function normalizeCommaOnly(noSpaces: string, isCellCountUnit: boolean): string {
+  const isThousandGroup =
+    MULTI_COMMA_THOUSAND_PATTERN.test(noSpaces) ||
+    (SINGLE_COMMA_THOUSAND_PATTERN.test(noSpaces) && isCellCountUnit);
+  return isThousandGroup ? noSpaces.replaceAll(",", "") : noSpaces.replace(",", ".");
+}
+
+function normalizeDotOnly(noSpaces: string, isCellCountUnit: boolean): string {
+  const integerPart = Math.abs(Number(noSpaces.split(".")[0]));
+  const isThousandGroup =
+    MULTI_DOT_THOUSAND_PATTERN.test(noSpaces) ||
+    (SINGLE_DOT_THOUSAND_PATTERN.test(noSpaces) && (isCellCountUnit || integerPart >= 10));
+  return isThousandGroup ? noSpaces.replaceAll(".", "") : noSpaces;
+}
+
+function normalizeNumericString(noSpaces: string, isCellCountUnit: boolean): string {
+  const hasDot = noSpaces.includes(".");
+  const hasComma = noSpaces.includes(",");
+  if (hasDot && hasComma) {
+    return noSpaces.lastIndexOf(",") > noSpaces.lastIndexOf(".")
+      ? noSpaces.replaceAll(".", "").replace(",", ".")
+      : noSpaces.replaceAll(",", "");
+  }
+  if (hasComma) {
+    return normalizeCommaOnly(noSpaces, isCellCountUnit);
+  }
+  if (hasDot) {
+    return normalizeDotOnly(noSpaces, isCellCountUnit);
+  }
+  return noSpaces;
+}
+
 /**
- * Recursively strips null values from objects so optional Zod fields validate cleanly
+ * Deterministically parses a numeric `raw_value` (supporting PT-BR and EN separators)
+ * when the LLM omits `normalized_value`. Returns `undefined` for qualitative or relational text.
+ */
+export function parseNumericRawValue(rawValue: string, rawUnit?: string): number | undefined {
+  const trimmed = rawValue.trim();
+  if (!trimmed || !NUMERIC_CANDIDATE_PATTERN.test(trimmed)) {
+    return undefined;
+  }
+
+  const noSpaces = trimmed.replace(/\s+/g, "");
+  if (!NUMERIC_COMPACT_PATTERN.test(noSpaces)) {
+    return undefined;
+  }
+
+  const isCellCountUnit = rawUnit !== undefined && CELL_COUNT_UNIT_PATTERN.test(rawUnit);
+  const parsed = Number(normalizeNumericString(noSpaces, isCellCountUnit));
+  return Number.isFinite(parsed) ? parsed : undefined;
+}
+
+/**
+ * Recursively strips null, undefined, and non-finite numeric values from objects
+ * so optional Zod fields validate cleanly.
  */
 function stripNulls(value: unknown): unknown {
   if (value === null || value === undefined) {
     return undefined;
+  }
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? value : undefined;
   }
   if (Array.isArray(value)) {
     return value.map(stripNulls);
@@ -70,8 +134,9 @@ function stripNulls(value: unknown): unknown {
   if (typeof value === "object") {
     const result: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-      if (v !== null && v !== undefined) {
-        result[k] = stripNulls(v);
+      const cleaned = stripNulls(v);
+      if (cleaned !== undefined) {
+        result[k] = cleaned;
       }
     }
     return result;
@@ -169,6 +234,13 @@ export function parseExtractionResponse(
       loinc_code: normalized.loincCode ?? obs.loinc_code,
     };
 
+    if (enriched.normalized_value === undefined) {
+      const parsedValue = parseNumericRawValue(enriched.raw_value, enriched.raw_unit);
+      if (parsedValue !== undefined) {
+        enriched.normalized_value = parsedValue;
+      }
+    }
+
     return reconcileObservationUnits(enriched, logger);
   });
 
@@ -225,6 +297,7 @@ export class GeminiProvider implements LLMProvider {
           responseMimeType: "application/json",
           responseSchema: {
             type: Type.OBJECT,
+            propertyOrdering: ["collection_date", "lab_name", "observations"],
             properties: {
               collection_date: {
                 type: Type.STRING,
@@ -236,6 +309,19 @@ export class GeminiProvider implements LLMProvider {
                 description: "List of all measurements and their results.",
                 items: {
                   type: Type.OBJECT,
+                  propertyOrdering: [
+                    "category",
+                    "canonical_name",
+                    "raw_name",
+                    "raw_value",
+                    "raw_unit",
+                    "normalized_value",
+                    "base_unit",
+                    "reference_low",
+                    "reference_high",
+                    "loinc_code",
+                    "material",
+                  ],
                   properties: {
                     category: {
                       type: Type.STRING,
@@ -255,7 +341,11 @@ export class GeminiProvider implements LLMProvider {
                       type: Type.STRING,
                       description: "Unit of the measurement, if available.",
                     },
-                    normalized_value: { type: Type.NUMBER },
+                    normalized_value: {
+                      type: Type.NUMBER,
+                      description:
+                        "Numeric value of the measurement (required whenever raw_value is numeric; omit only for qualitative text).",
+                    },
                     base_unit: {
                       type: Type.STRING,
                       enum: [...OBSERVATION_BASE_UNITS],
