@@ -1,5 +1,5 @@
 import type { Logger } from "@health-vitals/platform";
-import type { RequestHandler } from "express";
+import type { Request, RequestHandler } from "express";
 
 export interface RateLimiterOptions {
   windowMs: number;
@@ -16,6 +16,29 @@ interface RateLimitEntry {
 }
 
 const DEFAULT_MAX_TRACKED_KEYS = 10_000;
+
+/**
+ * Resolves the client IP for rate limiting.
+ *
+ * Prefers Fly.io's authoritative, proxy-overwritten `Fly-Client-IP` header
+ * when present and non-empty so clients behind shared edge proxies do not
+ * collide into a single rate-limit bucket.
+ */
+export function resolveClientIp(req: {
+  headers: Request["headers"];
+  ip?: string;
+  socket?: { remoteAddress?: string };
+}): string {
+  const flyHeader = req.headers["fly-client-ip"];
+  const rawFlyIp = Array.isArray(flyHeader) ? flyHeader[0] : flyHeader;
+  const flyClientIp = typeof rawFlyIp === "string" ? rawFlyIp.trim() : "";
+
+  if (flyClientIp) {
+    return flyClientIp;
+  }
+
+  return req.ip || req.socket?.remoteAddress || "unknown";
+}
 
 /**
  * Zero-dependency, memory-bounded in-memory fixed-window rate limiter.
@@ -65,7 +88,7 @@ export function createRateLimiter(options: RateLimiterOptions): RequestHandler {
 
   return (req, res, next) => {
     const now = Date.now();
-    const ip = req.ip || req.socket?.remoteAddress || "unknown";
+    const ip = resolveClientIp(req);
     const key = `${keyPrefix}:${ip}`;
 
     const existing = entries.get(key);

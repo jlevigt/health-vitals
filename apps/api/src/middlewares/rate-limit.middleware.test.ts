@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, mock, spyOn } from "bun:test";
 import type { Logger } from "@health-vitals/platform";
 import express from "express";
 import request from "supertest";
-import { createRateLimiter } from "./rate-limit.middleware.ts";
+import { createRateLimiter, resolveClientIp } from "./rate-limit.middleware.ts";
 
 function createLoggerMock() {
   const warn = mock(() => {});
@@ -184,5 +184,144 @@ describe("createRateLimiter middleware", () => {
     expect(res3.status).toBe(200);
     expect(res1.headers["x-ratelimit-limit"]).toBeUndefined();
     expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("uses independent buckets for distinct Fly-Client-IP headers sharing the same req.ip", async () => {
+    const { logger, warn } = createLoggerMock();
+    const app = createTestApp(
+      { windowMs: 60_000, maxRequests: 1, keyPrefix: "auth-strict" },
+      logger,
+    );
+
+    const sharedEdgeIp = "198.51.100.1";
+
+    const clientAFirst = await request(app)
+      .post("/auth/login")
+      .set("X-Forwarded-For", sharedEdgeIp)
+      .set("Fly-Client-IP", "203.0.113.10");
+    expect(clientAFirst.status).toBe(200);
+
+    const clientBFirst = await request(app)
+      .post("/auth/login")
+      .set("X-Forwarded-For", sharedEdgeIp)
+      .set("Fly-Client-IP", "203.0.113.20");
+    expect(clientBFirst.status).toBe(200);
+
+    const clientASecond = await request(app)
+      .post("/auth/login")
+      .set("X-Forwarded-For", sharedEdgeIp)
+      .set("Fly-Client-IP", "203.0.113.10");
+    expect(clientASecond.status).toBe(429);
+
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(
+      "Auth rate limit exceeded",
+      expect.objectContaining({
+        ip: "203.0.113.10",
+      }),
+    );
+  });
+
+  it("falls back to req.ip when Fly-Client-IP is empty or whitespace", async () => {
+    const { logger, warn } = createLoggerMock();
+    const app = createTestApp(
+      { windowMs: 60_000, maxRequests: 1, keyPrefix: "auth-strict" },
+      logger,
+    );
+
+    const first = await request(app)
+      .post("/auth/login")
+      .set("X-Forwarded-For", "198.51.100.77")
+      .set("Fly-Client-IP", "   ");
+    expect(first.status).toBe(200);
+
+    const second = await request(app).post("/auth/login").set("X-Forwarded-For", "198.51.100.77");
+    expect(second.status).toBe(429);
+    expect(warn).toHaveBeenCalledWith(
+      "Auth rate limit exceeded",
+      expect.objectContaining({
+        ip: "198.51.100.77",
+      }),
+    );
+  });
+});
+
+describe("resolveClientIp", () => {
+  it("prefers trimmed Fly-Client-IP string header", () => {
+    expect(
+      resolveClientIp({
+        headers: { "fly-client-ip": "  203.0.113.42  " },
+        ip: "198.51.100.1",
+        socket: { remoteAddress: "127.0.0.1" },
+      }),
+    ).toBe("203.0.113.42");
+  });
+
+  it("uses the first entry when Fly-Client-IP header is an array", () => {
+    expect(
+      resolveClientIp({
+        headers: { "fly-client-ip": [" 203.0.113.43 ", "203.0.113.44"] },
+        ip: "198.51.100.1",
+        socket: { remoteAddress: "127.0.0.1" },
+      }),
+    ).toBe("203.0.113.43");
+  });
+
+  it("falls back to req.ip when Fly-Client-IP is absent, blank, or an empty/blank array", () => {
+    expect(
+      resolveClientIp({
+        headers: {},
+        ip: "198.51.100.10",
+        socket: { remoteAddress: "127.0.0.1" },
+      }),
+    ).toBe("198.51.100.10");
+
+    expect(
+      resolveClientIp({
+        headers: { "fly-client-ip": "   " },
+        ip: "198.51.100.11",
+        socket: { remoteAddress: "127.0.0.1" },
+      }),
+    ).toBe("198.51.100.11");
+
+    expect(
+      resolveClientIp({
+        headers: { "fly-client-ip": [] },
+        ip: "198.51.100.12",
+        socket: { remoteAddress: "127.0.0.1" },
+      }),
+    ).toBe("198.51.100.12");
+
+    expect(
+      resolveClientIp({
+        headers: { "fly-client-ip": ["  ", "203.0.113.99"] },
+        ip: "198.51.100.13",
+        socket: { remoteAddress: "127.0.0.1" },
+      }),
+    ).toBe("198.51.100.13");
+  });
+
+  it("falls back to socket.remoteAddress and then unknown", () => {
+    expect(
+      resolveClientIp({
+        headers: {},
+        ip: undefined,
+        socket: { remoteAddress: "10.0.0.5" },
+      }),
+    ).toBe("10.0.0.5");
+
+    expect(
+      resolveClientIp({
+        headers: {},
+        ip: "",
+        socket: { remoteAddress: undefined },
+      }),
+    ).toBe("unknown");
+
+    expect(
+      resolveClientIp({
+        headers: {},
+      }),
+    ).toBe("unknown");
   });
 });
