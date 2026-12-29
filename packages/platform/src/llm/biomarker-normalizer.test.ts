@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { normalizeBiomarker, slugifyBiomarkerName } from "../biomarker-normalizer.ts";
+import { normalizeBiomarker, slugifyBiomarkerName } from "./biomarker-normalizer.ts";
 
 describe("biomarker-normalizer (LOINC & clinical aliases)", () => {
   it("merges LOINC codes regardless of raw or LLM-invented names", () => {

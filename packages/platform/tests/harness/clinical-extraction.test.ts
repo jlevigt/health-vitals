@@ -1,15 +1,15 @@
 import { describe, expect, it } from "bun:test";
-import type { LLMObservation } from "../packages/contracts/src/llm.ts";
+import type { LLMObservation } from "@health-vitals/contracts";
+import {
+  CLINICAL_EXTRACTION_FIXTURES,
+  type ExpectedCanonicalObservation,
+} from "../../../../tests/fixtures/clinical-extraction/index.ts";
 import {
   buildExtractionPrompt,
   computeClinicalInterpretation,
   createLogger,
   parseExtractionResponse,
-} from "../packages/platform/src/index.ts";
-import {
-  CLINICAL_EXTRACTION_FIXTURES,
-  type ExpectedCanonicalObservation,
-} from "./fixtures/clinical-extraction/index.ts";
+} from "../../src/index.ts";
 
 const silentLogger = createLogger({ name: "clinical-extraction-harness", level: "silent" });
 const CPF_PATTERN = /\b\d{3}\.\d{3}\.\d{3}-\d{2}\b/;

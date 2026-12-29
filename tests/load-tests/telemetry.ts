@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import type { Database } from "../packages/platform/src/index.ts";
+import type { Database } from "../../packages/platform/src/index.ts";
 
 export interface TelemetrySample {
   timestamp: string;

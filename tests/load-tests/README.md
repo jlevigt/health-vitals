@@ -1,6 +1,6 @@
 # Health Vitals Local Load-Test Suite
 
-Reproducible local load tests powered by **Grafana k6** and a **Bun/TypeScript** orchestrator. Designed to empirically validate the production bottlenecks modeled in [`docs/architecture/load-testing.md`](../docs/architecture/load-testing.md) **without ever consuming production Gemini, Resend, or external Ethereal SMTP quotas**.
+Reproducible local load tests powered by **Grafana k6** and a **Bun/TypeScript** orchestrator. Designed to empirically validate the production bottlenecks modeled in [`docs/engineering/capacity-and-load-testing.md`](../../docs/engineering/capacity-and-load-testing.md) **without ever consuming production Gemini, Resend, or external Ethereal SMTP quotas**.
 
 ## Prerequisites
 
@@ -23,7 +23,7 @@ bun run loadtest:reads
 bun run loadtest:uploads
 ```
 
-## CLI Options (`bun loadtests/run.ts`)
+## CLI Options (`bun tests/load-tests/run.ts`)
 
 | Flag | Values | Default | Description |
 | :--- | :--- | :--- | :--- |
@@ -44,7 +44,7 @@ bun run loadtest:uploads
 
 ## Output & Telemetry
 
-Each run writes structured JSON results (gitignored) to `loadtests/results/latest-summary.json` combining k6 latency/error metrics with 500 ms sidecar telemetry:
+Each run writes structured JSON results (gitignored) to `tests/load-tests/results/latest-summary.json` combining k6 latency/error metrics with 500 ms sidecar telemetry:
 - API `/health` memory + Linux `/proc/<pid>` (or `docker stats`) RSS, swap, CPU%, and OOM status
 - Worker RSS/swap/CPU%
 - RabbitMQ `file_processing` `messages_ready` and `messages_unacknowledged` peaks

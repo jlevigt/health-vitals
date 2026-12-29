@@ -1,12 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseApiEnv } from "../packages/platform/src/config/env.ts";
+import { parseApiEnv } from "../../packages/platform/src/config/env.ts";
 import {
   createDbPool,
   createStorageClient,
   type Database,
-} from "../packages/platform/src/index.ts";
+} from "../../packages/platform/src/index.ts";
 import { writeSyntheticLabReportPdf } from "./fixtures/generate-pdf.ts";
 import { cleanupSeedData, type SeedManifest, seedLoadTestData } from "./seed.ts";
 import { TelemetryCollector, type TelemetrySummary } from "./telemetry.ts";
@@ -72,8 +72,8 @@ interface ManagedProcess {
   containerName: string | null;
 }
 
-const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const LOADTESTS_DIR = path.join(ROOT_DIR, "loadtests");
+const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const LOADTESTS_DIR = path.join(ROOT_DIR, "tests/load-tests");
 const RESULTS_DIR = path.join(LOADTESTS_DIR, "results");
 
 function log(message: string): void {

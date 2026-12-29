@@ -4,6 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "test": "bun run test:unit && bun run test:harness",
+    "test:unit": "bun test src",
+    "test:harness": "bun test tests/harness",
     "build": "tsc"
   },
   "exports": {

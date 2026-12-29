@@ -1,16 +1,15 @@
 /**
- * Test Helpers for Worker Tests
+ * Test Helpers for Worker Integration Tests
  *
- * Shared utilities for setting up test data, mocking dependencies,
- * and cleaning up after tests.
+ * Shared utilities for setting up test data, in-memory fakes, and cleanup.
+ * Environment parsing is lazy inside `getTestDb()` so importing pure helpers
+ * never triggers import-time `workerEnv` side effects.
  */
 
 import { randomUUID } from "node:crypto";
 import {
   createDbPool,
-  createLLMProvider,
   createLogger,
-  createStorageClient,
   type Database,
   FileStatus,
   type LLMProvider,
@@ -18,14 +17,15 @@ import {
   MockLLMProvider,
   type StorageClient,
 } from "@health-vitals/platform";
-import { workerEnv as env } from "@health-vitals/platform/config/env";
+import { parseWorkerEnv } from "@health-vitals/platform/config/env";
 import type { JobContext } from "../../src/consumers/ai-extraction/handler.ts";
 
-// === Database ===
+// === Database (lazy env parsing) ===
 let _testDb: Database | null = null;
 
 export function getTestDb(): Database {
   if (!_testDb) {
+    const env = parseWorkerEnv();
     _testDb = createDbPool({
       connectionString: env.DATABASE_URL,
     });
@@ -40,55 +40,66 @@ export async function closeTestDb(): Promise<void> {
   }
 }
 
-// === Storage ===
-let _testStorage: StorageClient | null = null;
+// === In-Memory Storage Fake ===
+export function createInMemoryStorage(): StorageClient {
+  const objects = new Map<string, Buffer>();
+  const toKey = (bucket: string, key: string) => `${bucket}/${key}`;
 
-export function getTestStorage(): StorageClient {
-  if (!_testStorage) {
-    _testStorage = createStorageClient({
-      endpoint: env.STORAGE_ENDPOINT,
-      region: env.STORAGE_REGION,
-      accessKeyId: env.STORAGE_ACCESS_KEY,
-      secretAccessKey: env.STORAGE_SECRET_KEY,
-      forcePathStyle: true,
-      bucket: env.STORAGE_BUCKET,
-    });
-  }
-  return _testStorage;
+  return {
+    async uploadFile(bucket: string, key: string, body: Buffer): Promise<void> {
+      objects.set(toKey(bucket, key), Buffer.from(body));
+    },
+    async getFile(bucket: string, key: string): Promise<Buffer> {
+      const entry = objects.get(toKey(bucket, key));
+      if (!entry) {
+        throw new Error(`Object not found in in-memory storage: ${bucket}/${key}`);
+      }
+      return Buffer.from(entry);
+    },
+    async deleteFile(bucket: string, key: string): Promise<void> {
+      objects.delete(toKey(bucket, key));
+    },
+    async listFiles(bucket: string, prefix = ""): Promise<string[]> {
+      const bucketPrefix = `${bucket}/`;
+      const results: string[] = [];
+      for (const fullKey of objects.keys()) {
+        if (fullKey.startsWith(bucketPrefix)) {
+          const key = fullKey.slice(bucketPrefix.length);
+          if (key.startsWith(prefix)) {
+            results.push(key);
+          }
+        }
+      }
+      return results.sort();
+    },
+    async getSignedUploadUrl(bucket: string, key: string): Promise<string> {
+      return `http://in-memory.storage.test/${bucket}/${key}?op=put`;
+    },
+    async getSignedDownloadUrl(bucket: string, key: string): Promise<string> {
+      return `http://in-memory.storage.test/${bucket}/${key}?op=get`;
+    },
+    async checkConnection(): Promise<boolean> {
+      return true;
+    },
+  };
 }
 
-// === Logger ===
+// === Logger & Mock LLM ===
 export function createMockLogger(): Logger {
   return createLogger({ name: "test", level: "silent" });
 }
 
-// === LLM Providers ===
 export function createMockLlmProvider(): LLMProvider {
   return new MockLLMProvider();
 }
 
-export function createRealLlmProvider(logger: Logger): LLMProvider {
-  return createLLMProvider(
-    {
-      provider: env.LLM_PROVIDER,
-      geminiApiKey: env.GEMINI_API_KEY,
-      geminiModel: env.GEMINI_MODEL,
-      ollamaBaseUrl: env.OLLAMA_BASE_URL,
-      ollamaModel: env.OLLAMA_MODEL,
-    },
-    logger,
-  );
-}
-
 // === Job Context Factory ===
-export function createTestJobContext(options?: { useMockLlm?: boolean }): JobContext {
-  const logger = createMockLogger();
+export function createTestJobContext(storage: StorageClient = createInMemoryStorage()): JobContext {
   return {
     db: getTestDb(),
-    storage: getTestStorage(),
-    logger,
-    llmProvider:
-      options?.useMockLlm !== false ? createMockLlmProvider() : createRealLlmProvider(logger),
+    storage,
+    logger: createMockLogger(),
+    llmProvider: createMockLlmProvider(),
   };
 }
 
@@ -124,7 +135,7 @@ export async function createTestFile(
   },
 ): Promise<TestFile> {
   const filename = options?.filename ?? "test_report.pdf";
-  const objectKey = `${userId}/${Date.now()}_${filename}`;
+  const objectKey = `${userId}/${Date.now()}_${randomUUID().slice(0, 6)}_${filename}`;
   const status = options?.status ?? FileStatus.QUEUED;
 
   const result = await db.query(
@@ -157,6 +168,11 @@ export async function getFileStatus(db: Database, fileId: string): Promise<strin
   return result.rows[0]?.status ?? null;
 }
 
+export async function getFileErrorCode(db: Database, fileId: string): Promise<string | null> {
+  const result = await db.query("SELECT error_code FROM files WHERE id = $1", [fileId]);
+  return result.rows[0]?.error_code ?? null;
+}
+
 export interface TestReportRow {
   id: string;
   file_id: string;
@@ -171,7 +187,6 @@ export interface TestObservationRow {
   observation_id: string;
   raw_name: string;
   raw_value: string;
-  raw_unit: string | null;
   normalized_value: string | null;
   reference_low: string | null;
   reference_high: string | null;
@@ -198,14 +213,3 @@ export async function getObservationsByReportId(
   );
   return result.rows;
 }
-
-// === PDF Fixture Path ===
-// Note: This assumes tests are run from packages/worker directory
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-
-const __dirname = dirname(fileURLToPath(import.meta.url));
-export const PDF_FIXTURE_PATH = resolve(
-  __dirname,
-  "./fixtures/Resultado_LABORATORIO CLEMENTINO FRAGA_70005839058701.pdf",
-);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { FileProcessJobPayloadSchema, FileUploadItemSchema, MAX_FILE_SIZE_BYTES } from "../file.ts";
+import { FileProcessJobPayloadSchema, FileUploadItemSchema, MAX_FILE_SIZE_BYTES } from "./file.ts";
 
 describe("File Contracts — Upload Size Guardrails", () => {
   it("exports MAX_FILE_SIZE_BYTES as 15 MB", () => {

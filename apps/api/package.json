@@ -1,8 +1,9 @@
 {
   "scripts": {
-    "infra:up": "docker compose up -d",
-    "infra:down": "docker compose down",
     "dev": "bun --env-file=../../.env --watch src/server.ts",
+    "test": "bun run test:unit",
+    "test:unit": "bun test src",
+    "test:integration": "bun test --env-file=../../.env tests/integration",
     "build": "tsc",
     "start": "bun src/server.ts"
   },

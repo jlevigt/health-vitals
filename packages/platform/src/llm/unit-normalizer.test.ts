@@ -1,11 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import type { LLMObservation } from "@health-vitals/contracts";
-import { createLogger } from "../../logger/index.ts";
+import { createLogger } from "../logger/index.ts";
 import {
   canonicalizeUnitString,
   computeClinicalInterpretation,
   reconcileObservationUnits,
-} from "../unit-normalizer.ts";
+} from "./unit-normalizer.ts";
 
 const silentLogger = createLogger({ name: "unit-normalizer-test", level: "silent" });
 

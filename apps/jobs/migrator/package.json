@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "start": "bun src/index.ts",
+    "test": "bun run test:unit",
+    "test:unit": "bun test src",
     "build": "tsc"
   },
   "dependencies": {

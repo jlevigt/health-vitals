@@ -2,11 +2,12 @@ import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { type Subprocess, spawn } from "bun";
 import { parseApiEnv } from "../../packages/platform/src/config/env.ts";
 import { createDbPool, type Database } from "../../packages/platform/src/db/index.ts";
+import { buildStandardLabReportPdf } from "../fixtures/pdfs/index.ts";
 
 const API_PORT = Number(process.env.E2E_API_PORT || 3100);
 const API_URL = `http://127.0.0.1:${API_PORT}`;
 
-const MINIMAL_PDF = Buffer.from("%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n", "utf-8");
+const MINIMAL_PDF = buildStandardLabReportPdf("e2e");
 
 async function waitForHealth(url: string, timeoutMs = 15_000): Promise<void> {
   const start = Date.now();

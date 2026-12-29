@@ -67,6 +67,7 @@ const requiredFiles = [
   "infra/tofu/modules/github/main.tf",
   ".github/workflows/ci.yml",
   ".github/workflows/deploy-production.yml",
+  ".github/workflows/llm-eval.yml",
   ".dockerignore",
 ];
 
@@ -220,8 +221,25 @@ check(
 // 8. Verify CI remains independent of production credentials
 const ciYml = contents.get(".github/workflows/ci.yml") ?? "";
 check(
-  !ciYml.includes("FLY_API_TOKEN") && !ciYml.includes("DATABASE_URL_DIRECT"),
-  ".github/workflows/ci.yml must not reference production secrets (FLY_API_TOKEN, DATABASE_URL_DIRECT)",
+  !ciYml.includes("FLY_API_TOKEN") &&
+    !ciYml.includes("DATABASE_URL_DIRECT") &&
+    !ciYml.includes("GEMINI_API_KEY"),
+  ".github/workflows/ci.yml must not reference production secrets (FLY_API_TOKEN, DATABASE_URL_DIRECT, GEMINI_API_KEY)",
+);
+
+// 8b. Verify LLM QA eval workflow is manual-only and uses the qa environment's GEMINI_API_KEY
+const evalYml = contents.get(".github/workflows/llm-eval.yml") ?? "";
+check(
+  evalYml.includes("workflow_dispatch:") &&
+    !evalYml.includes("push:") &&
+    !evalYml.includes("pull_request:"),
+  ".github/workflows/llm-eval.yml must trigger only on workflow_dispatch",
+);
+check(
+  evalYml.includes("environment: qa") &&
+    evalYml.includes("secrets.GEMINI_API_KEY") &&
+    !evalYml.includes("GEMINI_API_KEY_QA"),
+  ".github/workflows/llm-eval.yml must run in environment: qa using secrets.GEMINI_API_KEY",
 );
 
 // 9. Verify deploy-production.yml security, ordering, and cost guardrails

@@ -1,32 +1,30 @@
-x-app-defaults: &app-defaults
+# Local Docker Compose for Health Vitals
+#
+# Hybrid local dev (default — infra dependencies only, zero app conflicts):
+#   bun run infra:up        # starts postgres, rabbitmq, minio
+#   bun run infra:down
+#
+# Full-stack local QA / production-like verification:
+#   bun run stack:up        # starts infra + traefik, migrator, api, worker, web
+#   bun run stack:down
+
+x-infra-env: &infra-env
   env_file:
-    - .env
+    - path: .env
+      required: false
   networks:
     - internal
 
 services:
-  # --- Reverse Proxy (Edge) ---
-  traefik:
-    image: traefik:v3.6
-    container_name: traefik
-    command:
-      - "--api.insecure=true"
-      - "--providers.docker=true"
-      - "--providers.docker.exposedbydefault=false"
-      - "--entrypoints.web.address=:80"
-    ports:
-      - "80:80"
-      - "8080:8080" # Dashboard
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
-    networks:
-      - internal
-
-  # --- Infrastructure ---
+  # --- Default Infrastructure Dependencies (Hybrid Local Dev) ---
   postgres:
     image: postgres:17-alpine
     container_name: postgres
-    <<: *app-defaults
+    <<: *infra-env
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-local_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local_password}
+      POSTGRES_DB: ${POSTGRES_DB:-dev}
     ports:
       - "5432:5432"
     volumes:
@@ -41,10 +39,13 @@ services:
   rabbitmq:
     image: rabbitmq:3-management-alpine
     container_name: rabbitmq
+    <<: *infra-env
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-guest}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:-guest}
     ports:
       - "5672:5672"
       - "15672:15672"
-    <<: *app-defaults
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
     labels:
@@ -61,19 +62,20 @@ services:
   minio:
     image: minio/minio
     container_name: minio
+    <<: *infra-env
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin}
     ports:
       - "9000:9000"
       - "9001:9001"
-    <<: *app-defaults
     command: server /data --console-address ":9001"
     volumes:
       - minio_data:/data
     labels:
       - "traefik.enable=true"
-      # S3 API
       - "traefik.http.routers.minio.rule=Host(`s3.localhost`)"
       - "traefik.http.services.minio.loadbalancer.server.port=9000"
-      # Console
       - "traefik.http.routers.minio-console.rule=Host(`console.s3.localhost`)"
       - "traefik.http.services.minio-console.loadbalancer.server.port=9001"
     healthcheck:
@@ -82,31 +84,54 @@ services:
       timeout: 20s
       retries: 3
 
-  # --- Operational ---
+  # --- Full-Stack QA / Production-like Profile (--profile full-stack) ---
+  traefik:
+    profiles: ["full-stack"]
+    image: traefik:v3.6
+    container_name: traefik
+    command:
+      - "--api.insecure=true"
+      - "--providers.docker=true"
+      - "--providers.docker.exposedbydefault=false"
+      - "--entrypoints.web.address=:80"
+    ports:
+      - "80:80"
+      - "8080:8080"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks:
+      - internal
+
   migrator:
+    profiles: ["full-stack"]
     container_name: migrator
     build:
       context: .
       dockerfile: ./apps/jobs/migrator/Dockerfile
-    <<: *app-defaults
+    <<: *infra-env
     environment:
-      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      DATABASE_URL: postgres://${POSTGRES_USER:-local_user}:${POSTGRES_PASSWORD:-local_password}@postgres:5432/${POSTGRES_DB:-dev}
       STORAGE_ENDPOINT: http://minio:9000
+      STORAGE_REGION: ${STORAGE_REGION:-us-east-1}
+      STORAGE_ACCESS_KEY: ${STORAGE_ACCESS_KEY:-minioadmin}
+      STORAGE_SECRET_KEY: ${STORAGE_SECRET_KEY:-minioadmin}
       MIGRATOR_INIT_STORAGE: "true"
     depends_on:
       postgres:
         condition: service_healthy
+      minio:
+        condition: service_healthy
 
-  # --- Apps ---
   api:
+    profiles: ["full-stack"]
     container_name: api
     build:
       context: .
       dockerfile: ./apps/api/Dockerfile
-    <<: *app-defaults
+    <<: *infra-env
     environment:
-      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
-      RABBITMQ_URL: amqp://${RABBITMQ_DEFAULT_USER}:${RABBITMQ_DEFAULT_PASS}@rabbitmq:5672/
+      DATABASE_URL: postgres://${POSTGRES_USER:-local_user}:${POSTGRES_PASSWORD:-local_password}@postgres:5432/${POSTGRES_DB:-dev}
+      RABBITMQ_URL: amqp://${RABBITMQ_DEFAULT_USER:-guest}:${RABBITMQ_DEFAULT_PASS:-guest}@rabbitmq:5672/
       STORAGE_ENDPOINT: http://minio:9000
     labels:
       - "traefik.enable=true"
@@ -123,14 +148,15 @@ services:
         condition: service_completed_successfully
 
   worker:
+    profiles: ["full-stack"]
     container_name: worker
     build:
       context: .
       dockerfile: ./apps/worker/Dockerfile
-    <<: *app-defaults
+    <<: *infra-env
     environment:
-      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
-      RABBITMQ_URL: amqp://${RABBITMQ_DEFAULT_USER}:${RABBITMQ_DEFAULT_PASS}@rabbitmq:5672/
+      DATABASE_URL: postgres://${POSTGRES_USER:-local_user}:${POSTGRES_PASSWORD:-local_password}@postgres:5432/${POSTGRES_DB:-dev}
+      RABBITMQ_URL: amqp://${RABBITMQ_DEFAULT_USER:-guest}:${RABBITMQ_DEFAULT_PASS:-guest}@rabbitmq:5672/
       STORAGE_ENDPOINT: http://minio:9000
     depends_on:
       postgres:
@@ -143,6 +169,7 @@ services:
         condition: service_completed_successfully
 
   web:
+    profiles: ["full-stack"]
     container_name: web
     build:
       context: .

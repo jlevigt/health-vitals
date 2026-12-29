@@ -13,7 +13,7 @@ import {
   NORMALIZER_VERSION,
   OBSERVATION_BASE_UNITS,
   OBSERVATION_CATEGORIES,
-} from "../llm.ts";
+} from "./llm.ts";
 
 describe("LLM Contracts", () => {
   describe("LLMProviderTypeSchema", () => {

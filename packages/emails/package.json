@@ -12,6 +12,8 @@
     }
   },
   "scripts": {
+    "test": "bun run test:unit",
+    "test:unit": "bun test src",
     "build": "tsc",
     "email:dev": "email dev --dir src/emails --port 3005"
   },

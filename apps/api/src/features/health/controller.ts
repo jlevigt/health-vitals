@@ -1,7 +1,5 @@
 import type { Database, Logger, QueueConnection, StorageClient } from "@health-vitals/platform";
-import { apiEnv as env } from "@health-vitals/platform/config/env";
 import type { Request, Response } from "express";
-import { db, getQueue, logger, storage } from "@/container.ts";
 
 export interface HealthControllerDeps {
   db: Database;
@@ -11,16 +9,8 @@ export interface HealthControllerDeps {
   getVersion: () => string;
 }
 
-const defaultDeps: HealthControllerDeps = {
-  db,
-  storage,
-  getQueue,
-  logger,
-  getVersion: () => env.APP_VERSION,
-};
-
 export class HealthController {
-  constructor(private readonly deps: HealthControllerDeps = defaultDeps) {}
+  constructor(private readonly deps: HealthControllerDeps) {}
 
   live = (_req: Request, res: Response) => {
     res.status(200).json({

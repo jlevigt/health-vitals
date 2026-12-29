@@ -1,5 +1,5 @@
 /**
- * Process File Handler Unit Tests
+ * Process File Handler Integration Tests
  *
  * Tests for the job handler's state machine and error handling.
  */
@@ -7,25 +7,27 @@
 import { afterAll, beforeAll, describe, expect, it, mock } from "bun:test";
 import { FileStatus } from "@health-vitals/contracts";
 import type { StorageClient } from "@health-vitals/platform";
+import { CORRUPTED_PDF_BUFFER } from "../../../../tests/fixtures/pdfs/index.ts";
 import type { JobContext } from "../../src/consumers/ai-extraction/handler.ts";
 import { processFileJob } from "../../src/consumers/ai-extraction/handler.ts";
 import {
   cleanupTestUser,
   closeTestDb,
+  createInMemoryStorage,
   createMockLlmProvider,
   createMockLogger,
   createTestFile,
   createTestUser,
+  getFileErrorCode,
   getFileStatus,
   getTestDb,
-  getTestStorage,
   type TestUser,
 } from "./helpers.ts";
 
 describe("Process File Handler", () => {
   let testUser: TestUser;
   const db = getTestDb();
-  const storage = getTestStorage();
+  const storage = createInMemoryStorage();
   const logger = createMockLogger();
   const llmProvider = createMockLlmProvider();
 
@@ -119,10 +121,10 @@ describe("Process File Handler", () => {
         status: FileStatus.QUEUED,
       });
 
-      // Mock storage to return invalid PDF
+      // Mock storage to return corrupted PDF bytes
       const mockStorage: StorageClient = {
         ...storage,
-        getFile: mock(() => Promise.resolve(Buffer.from("not a pdf"))),
+        getFile: mock(() => Promise.resolve(CORRUPTED_PDF_BUFFER)),
       };
 
       const payload = {
@@ -141,10 +143,8 @@ describe("Process File Handler", () => {
 
       await expect(processFileJob(payload, context)).rejects.toThrow();
 
-      // Status should be failed (either FAILED_RETRYABLE or FAILED_TERMINAL)
-      const status = await getFileStatus(db, file.id);
-      expect(status).toBeTruthy();
-      expect(status?.startsWith("FAILED")).toBe(true);
+      expect(await getFileStatus(db, file.id)).toBe(FileStatus.FAILED_RETRYABLE);
+      expect(await getFileErrorCode(db, file.id)).toBe("PDF_PARSE_ERROR");
     });
   });
 

@@ -30,12 +30,11 @@ dist-ssr
 *.sln
 *.sw?
 
-Resultado_LABORATORIO CLEMENTINO FRAGA_70005839058701.pdf
 .vercel
 .env*
 .neon
 .data/
-loadtests/results/
+tests/load-tests/results/
 
 # OpenTofu / Terraform
 **/.terraform/

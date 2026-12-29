@@ -10,6 +10,8 @@
   "scripts": {
     "infra:up": "docker compose up -d",
     "infra:down": "docker compose down",
+    "stack:up": "docker compose --profile full-stack up -d --build",
+    "stack:down": "docker compose --profile full-stack down",
     "infra:check": "bun scripts/check-infra-config.ts",
     "migration:run": "bun --env-file=.env apps/jobs/migrator/src/index.ts",
     "migration:create": "./scripts/migration-create.sh",
@@ -18,12 +20,16 @@
     "arch:check": "bun scripts/check-architecture.ts",
     "typecheck": "bun run --filter '*' build",
     "build": "bun run --filter '*' build",
-    "test": "bun test --env-file=.env tests apps/*/tests apps/jobs/*/tests packages/*/tests apps/*/src apps/jobs/*/src packages/*/src",
+    "test": "bun run test:unit && bun test tests/architecture packages/platform/tests/harness",
+    "test:unit": "bun test apps/*/src apps/jobs/*/src packages/*/src",
+    "test:integration": "bun test --env-file=.env apps/*/tests/integration",
+    "test:eval": "RUN_LLM_EVALS=true bun test --env-file=.env tests/evals",
     "test:e2e": "RUN_E2E=true bun test tests/e2e/system.e2e.test.ts",
-    "loadtest": "bun loadtests/run.ts --scenario=all",
-    "loadtest:auth": "bun loadtests/run.ts --scenario=auth",
-    "loadtest:reads": "bun loadtests/run.ts --scenario=reads",
-    "loadtest:uploads": "bun loadtests/run.ts --scenario=uploads"
+    "test:ci": "bun run test && bun run test:integration",
+    "loadtest": "bun tests/load-tests/run.ts --scenario=all",
+    "loadtest:auth": "bun tests/load-tests/run.ts --scenario=auth",
+    "loadtest:reads": "bun tests/load-tests/run.ts --scenario=reads",
+    "loadtest:uploads": "bun tests/load-tests/run.ts --scenario=uploads"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.4.14",

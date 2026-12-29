@@ -4,6 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "test": "bun run test:unit",
+    "test:unit": "bun test src",
     "build": "tsc"
   },
   "exports": {

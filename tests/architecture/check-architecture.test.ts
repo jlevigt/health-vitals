@@ -3,9 +3,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { analyzeRepositoryArchitecture } from "../scripts/check-architecture.ts";
+import { analyzeRepositoryArchitecture } from "../../scripts/check-architecture.ts";
 
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const tempDirs: string[] = [];
 
 function writeJson(filePath: string, data: unknown): void {

@@ -7,7 +7,7 @@ import {
   calculateChecksum,
   LEGACY_WRAPPED_MIGRATIONS,
   prepareMigrationSql,
-} from "../src/index.ts";
+} from "./index.ts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoMigrationsDir = path.resolve(__dirname, "../../../../database/migrations");

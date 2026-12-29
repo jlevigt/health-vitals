@@ -1,49 +1,54 @@
 /**
  * Process File Integration Tests
  *
- * End-to-end tests using real PDF fixture with Mock and Real LLM providers.
+ * Deterministic worker pipeline tests using real PostgreSQL, real `pdf-parse`,
+ * in-memory StorageClient fake, MockLLMProvider, and programmatic synthetic PDFs.
+ * Real Gemini model accuracy evaluations live separately in `tests/evals/`.
  */
 
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
 import { FileStatus } from "@health-vitals/contracts";
 import { Buckets } from "@health-vitals/platform";
+import {
+  buildMultiPageNoisyLabReportPdf,
+  buildPasswordProtectedPdf,
+  buildScannedImageOnlyPdf,
+  buildStandardLabReportPdf,
+} from "../../../../tests/fixtures/pdfs/index.ts";
 import type { JobContext } from "../../src/consumers/ai-extraction/handler.ts";
 import { processFileJob } from "../../src/consumers/ai-extraction/handler.ts";
 import {
   cleanupTestUser,
   closeTestDb,
+  createInMemoryStorage,
   createMockLlmProvider,
   createMockLogger,
-  createRealLlmProvider,
   createTestFile,
   createTestUser,
+  getFileErrorCode,
   getFileStatus,
   getObservationsByReportId,
   getReportByFileId,
   getTestDb,
-  getTestStorage,
-  PDF_FIXTURE_PATH,
   type TestUser,
 } from "./helpers.ts";
 
-describe("Process File Integration", () => {
+describe("Process File Integration (Synthetic PDFs + Mock LLM)", () => {
   let testUser: TestUser;
-  let pdfBuffer: Buffer;
-  let fixtureExists: boolean;
 
   const db = getTestDb();
-  const storage = getTestStorage();
-  const mockLogger = createMockLogger();
+  const storage = createInMemoryStorage();
+  const logger = createMockLogger();
+
+  const createContext = (): JobContext => ({
+    db,
+    storage,
+    logger,
+    llmProvider: createMockLlmProvider(),
+  });
 
   beforeAll(async () => {
     testUser = await createTestUser(db);
-
-    fixtureExists = existsSync(PDF_FIXTURE_PATH);
-    if (fixtureExists) {
-      pdfBuffer = readFileSync(PDF_FIXTURE_PATH);
-    } else {
-    }
   });
 
   afterAll(async () => {
@@ -51,113 +56,127 @@ describe("Process File Integration", () => {
     await closeTestDb();
   });
 
-  describe("With Mock LLM Provider", () => {
-    it("should process real PDF end-to-end with mock LLM", async () => {
-      if (!fixtureExists) {
-        return;
-      }
+  it("processes a standard synthetic lab report PDF end-to-end with MockLLMProvider", async () => {
+    const file = await createTestFile(db, testUser.id, {
+      status: FileStatus.QUEUED,
+      filename: "standard-lab-report.pdf",
+    });
 
-      // Create file record
-      const file = await createTestFile(db, testUser.id, {
-        status: FileStatus.QUEUED,
-        filename: "Resultado_LABORATORIO.pdf",
-      });
+    await storage.uploadFile(
+      Buckets.UPLOADS,
+      file.object_key,
+      buildStandardLabReportPdf("integration-standard"),
+      "application/pdf",
+    );
 
-      // Upload PDF to storage
-      await storage.uploadFile(Buckets.UPLOADS, file.object_key, pdfBuffer, "application/pdf");
-
-      const payload = {
+    await processFileJob(
+      {
         file_id: file.id,
         object_key: file.object_key,
         user_id: testUser.id,
         enqueued_at: new Date().toISOString(),
-      };
+      },
+      createContext(),
+    );
 
-      const context: JobContext = {
-        db,
-        storage,
-        logger: mockLogger,
-        llmProvider: createMockLlmProvider(),
-      };
+    expect(await getFileStatus(db, file.id)).toBe(FileStatus.SUCCEEDED);
 
-      // Process the file
-      await processFileJob(payload, context);
+    const report = await getReportByFileId(db, file.id);
+    expect(report).not.toBeNull();
+    if (!report) throw new Error("Expected report");
 
-      // Verify file status is SUCCEEDED
-      const status = await getFileStatus(db, file.id);
-      expect(status).toBe(FileStatus.SUCCEEDED);
-
-      // Verify report was created
-      const report = await getReportByFileId(db, file.id);
-      expect(report).not.toBeNull();
-      if (!report) throw new Error("Expected report");
-
-      // Verify observations were created (from MockLLMProvider)
-      const observations = await getObservationsByReportId(db, report.id);
-      expect(observations.length).toBeGreaterThan(0);
-    });
+    const observations = await getObservationsByReportId(db, report.id);
+    expect(observations.length).toBeGreaterThan(0);
   });
 
-  describe("With Real LLM Provider", () => {
-    const shouldRunRealLlm =
-      process.env.RUN_LLM_TESTS === "true" &&
-      (process.env.LLM_PROVIDER === "local" || Boolean(process.env.GEMINI_API_KEY));
+  it("processes a multi-page noisy clinical PDF end-to-end with MockLLMProvider", async () => {
+    const file = await createTestFile(db, testUser.id, {
+      status: FileStatus.QUEUED,
+      filename: "multipage-noisy-report.pdf",
+    });
 
-    it("should process real PDF with active LLM provider (Gemini or Ollama)", async () => {
-      if (!shouldRunRealLlm) {
-        return;
-      }
+    await storage.uploadFile(
+      Buckets.UPLOADS,
+      file.object_key,
+      buildMultiPageNoisyLabReportPdf(),
+      "application/pdf",
+    );
 
-      if (!fixtureExists) {
-        return;
-      }
-
-      // Create file record
-      const file = await createTestFile(db, testUser.id, {
-        status: FileStatus.QUEUED,
-        filename: "Resultado_LABORATORIO_Real_LLM.pdf",
-      });
-
-      // Upload PDF to storage
-      await storage.uploadFile(Buckets.UPLOADS, file.object_key, pdfBuffer, "application/pdf");
-
-      const realLogger = createMockLogger(); // Use mock logger but could swap for verbose
-      const payload = {
+    await processFileJob(
+      {
         file_id: file.id,
         object_key: file.object_key,
         user_id: testUser.id,
         enqueued_at: new Date().toISOString(),
-      };
+      },
+      createContext(),
+    );
 
-      const context: JobContext = {
-        db,
-        storage,
-        logger: realLogger,
-        llmProvider: createRealLlmProvider(realLogger),
-      };
+    expect(await getFileStatus(db, file.id)).toBe(FileStatus.SUCCEEDED);
 
-      // Process the file with real LLM
-      await processFileJob(payload, context);
+    const report = await getReportByFileId(db, file.id);
+    expect(report).not.toBeNull();
+    if (!report) throw new Error("Expected report");
 
-      // Verify file status is SUCCEEDED
-      const status = await getFileStatus(db, file.id);
-      expect(status).toBe(FileStatus.SUCCEEDED);
+    const observations = await getObservationsByReportId(db, report.id);
+    expect(observations.length).toBeGreaterThan(0);
+  });
 
-      // Verify report was created
-      const report = await getReportByFileId(db, file.id);
-      expect(report).not.toBeNull();
-      if (!report) throw new Error("Expected report");
+  it("marks scanned image-only PDFs as FAILED_TERMINAL with EMPTY_TEXT", async () => {
+    const file = await createTestFile(db, testUser.id, {
+      status: FileStatus.QUEUED,
+      filename: "scanned-image-only.pdf",
+    });
 
-      // Verify observations were created
-      const observations = await getObservationsByReportId(db, report.id);
-      expect(observations.length).toBeGreaterThan(0);
+    await storage.uploadFile(
+      Buckets.UPLOADS,
+      file.object_key,
+      buildScannedImageOnlyPdf(),
+      "application/pdf",
+    );
 
-      for (const obs of observations) {
-        await db.query(
-          "SELECT canonical_name, category_id FROM observation_definitions WHERE id = $1",
-          [obs.observation_id],
-        );
-      }
-    }, 120000); // 120 second timeout for real LLM call
+    await expect(
+      processFileJob(
+        {
+          file_id: file.id,
+          object_key: file.object_key,
+          user_id: testUser.id,
+          enqueued_at: new Date().toISOString(),
+        },
+        createContext(),
+      ),
+    ).rejects.toThrow("No meaningful text extracted from PDF");
+
+    expect(await getFileStatus(db, file.id)).toBe(FileStatus.FAILED_TERMINAL);
+    expect(await getFileErrorCode(db, file.id)).toBe("EMPTY_TEXT");
+  });
+
+  it("marks password-protected PDFs as FAILED_RETRYABLE with PDF_PARSE_ERROR", async () => {
+    const file = await createTestFile(db, testUser.id, {
+      status: FileStatus.QUEUED,
+      filename: "password-protected.pdf",
+    });
+
+    await storage.uploadFile(
+      Buckets.UPLOADS,
+      file.object_key,
+      buildPasswordProtectedPdf(),
+      "application/pdf",
+    );
+
+    await expect(
+      processFileJob(
+        {
+          file_id: file.id,
+          object_key: file.object_key,
+          user_id: testUser.id,
+          enqueued_at: new Date().toISOString(),
+        },
+        createContext(),
+      ),
+    ).rejects.toThrow();
+
+    expect(await getFileStatus(db, file.id)).toBe(FileStatus.FAILED_RETRYABLE);
+    expect(await getFileErrorCode(db, file.id)).toBe("PDF_PARSE_ERROR");
   });
 });

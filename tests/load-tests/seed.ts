@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import type { Database, StorageClient } from "../packages/platform/src/index.ts";
+import type { Database, StorageClient } from "../../packages/platform/src/index.ts";
 
 export interface SeededAuthUser {
   id: string;

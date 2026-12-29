@@ -7,13 +7,13 @@ import {
   LLMProviderType,
   NORMALIZER_VERSION,
 } from "@health-vitals/contracts";
-import { AppError } from "../../errors/index.ts";
-import { createLogger } from "../../logger/index.ts";
-import { createLLMProvider } from "../factory.ts";
-import { type GeminiClientLike, GeminiProvider } from "../gemini.ts";
-import { MockLLMProvider } from "../mock.ts";
-import { OllamaProvider } from "../ollama.ts";
-import { computeClinicalInterpretation } from "../unit-normalizer.ts";
+import { AppError } from "../errors/index.ts";
+import { createLogger } from "../logger/index.ts";
+import { createLLMProvider } from "./factory.ts";
+import { type GeminiClientLike, GeminiProvider } from "./gemini.ts";
+import { MockLLMProvider } from "./mock.ts";
+import { OllamaProvider } from "./ollama.ts";
+import { computeClinicalInterpretation } from "./unit-normalizer.ts";
 
 const silentLogger = createLogger({ name: "llm-test", level: "silent" });
 
