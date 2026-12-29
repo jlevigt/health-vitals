@@ -94,7 +94,7 @@ jobs:
           --health-retries 5
 
     env:
-      DATABASE_URL: postgres://local_user:local_password@localhost:5432/dev
+      DATABASE_URL: postgres://local_user:local_password@localhost:5432/dev?sslmode=disable
       NODE_ENV: test
       RABBITMQ_URL: amqp://localhost:5672
       SECRET_JWT_KEY: test_secret

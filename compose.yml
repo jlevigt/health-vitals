@@ -110,7 +110,7 @@ services:
       dockerfile: ./apps/jobs/migrator/Dockerfile
     <<: *infra-env
     environment:
-      DATABASE_URL: postgres://${POSTGRES_USER:-local_user}:${POSTGRES_PASSWORD:-local_password}@postgres:5432/${POSTGRES_DB:-dev}
+      DATABASE_URL: postgres://${POSTGRES_USER:-local_user}:${POSTGRES_PASSWORD:-local_password}@postgres:5432/${POSTGRES_DB:-dev}?sslmode=disable
       STORAGE_ENDPOINT: http://minio:9000
       STORAGE_REGION: ${STORAGE_REGION:-us-east-1}
       STORAGE_ACCESS_KEY: ${STORAGE_ACCESS_KEY:-minioadmin}
@@ -130,7 +130,7 @@ services:
       dockerfile: ./apps/api/Dockerfile
     <<: *infra-env
     environment:
-      DATABASE_URL: postgres://${POSTGRES_USER:-local_user}:${POSTGRES_PASSWORD:-local_password}@postgres:5432/${POSTGRES_DB:-dev}
+      DATABASE_URL: postgres://${POSTGRES_USER:-local_user}:${POSTGRES_PASSWORD:-local_password}@postgres:5432/${POSTGRES_DB:-dev}?sslmode=disable
       RABBITMQ_URL: amqp://${RABBITMQ_DEFAULT_USER:-guest}:${RABBITMQ_DEFAULT_PASS:-guest}@rabbitmq:5672/
       STORAGE_ENDPOINT: http://minio:9000
     labels:
@@ -155,7 +155,7 @@ services:
       dockerfile: ./apps/worker/Dockerfile
     <<: *infra-env
     environment:
-      DATABASE_URL: postgres://${POSTGRES_USER:-local_user}:${POSTGRES_PASSWORD:-local_password}@postgres:5432/${POSTGRES_DB:-dev}
+      DATABASE_URL: postgres://${POSTGRES_USER:-local_user}:${POSTGRES_PASSWORD:-local_password}@postgres:5432/${POSTGRES_DB:-dev}?sslmode=disable
       RABBITMQ_URL: amqp://${RABBITMQ_DEFAULT_USER:-guest}:${RABBITMQ_DEFAULT_PASS:-guest}@rabbitmq:5672/
       STORAGE_ENDPOINT: http://minio:9000
     depends_on:

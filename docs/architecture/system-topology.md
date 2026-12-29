@@ -84,7 +84,7 @@ flowchart LR
 | Concern | Local (`compose.yml`) | Production (Split Managed Stack) |
 | :--- | :--- | :--- |
 | **Ingress / TLS** | Traefik v3.6 HTTP (`*.localhost`) | Cloudflare DNS + Vercel TLS (`binderlex.com`) + Fly.io TLS (`api.binderlex.com`) |
-| **PostgreSQL** | `postgres:17-alpine` | Neon Serverless PostgreSQL (`sslmode=require`, `0.25–2 CU`, 7d preview branch TTL) |
+| **PostgreSQL** | `postgres:17-alpine` (`sslmode=disable`) | Neon Serverless PostgreSQL (`sslmode=verify-full`, `0.25–2 CU`, 7d preview branch TTL) |
 | **Object Storage** | `minio/minio` | Neon Object Storage (`lab-reports` private bucket, [`neon.ts`](../../neon.ts)) |
 | **Message Broker** | `rabbitmq:3-management-alpine` (`amqp://`) | CloudAMQP Little Lemur, `us-east-1` (`amqps://`, durable `file_processing` queue) |
 | **Backend Compute** | Local Bun watch or Docker Compose | Fly.io `iad`: `health-vitals-api` (`shared-cpu-1x`, 256 MB + 256 MB swap, auto-stop/start, `/health/live` 30s, `SIGTERM` 15s) & `health-vitals-worker` (`shared-cpu-1x`, 256 MB + 512 MB swap, `restart = "always"`, `SIGTERM` 60s) |
