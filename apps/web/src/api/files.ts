@@ -1,3 +1,5 @@
+import type { FileListItem } from "@health-vitals/contracts";
+import { getErrorStatus } from "@/utils/errors";
 import { api } from "./client";
 
 export interface FileUploadRequest {
@@ -13,6 +15,18 @@ export interface UploadResponse {
 }
 
 export const filesApi = {
+  listFiles: async (): Promise<FileListItem[]> => {
+    try {
+      const response = await api.get<{ files?: FileListItem[] }>("/files");
+      return response.data?.files ?? [];
+    } catch (err: unknown) {
+      if (getErrorStatus(err) === 404) {
+        return [];
+      }
+      throw err;
+    }
+  },
+
   getUploadUrls: async (files: FileUploadRequest[]) => {
     // API response is { files: UploadResponse[] }
     const response = await api.post<{ files: UploadResponse[] }>("/files/uploads", { files });

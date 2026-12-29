@@ -1,0 +1,103 @@
+import { describe, expect, it, spyOn } from "bun:test";
+import type { FileStatus } from "@health-vitals/contracts";
+import { invalidateFileDependentQueries } from "./queries";
+import { createQueryClient } from "./queryClient";
+import {
+  DEFAULT_STALE_TIME_MS,
+  FILES_POLL_INTERVAL_MS,
+  hasActiveProcessingFiles,
+  queryKeys,
+  shouldPollFiles,
+} from "./queryKeys";
+
+function fileWithStatus(status: FileStatus): { status: FileStatus } {
+  return { status };
+}
+
+describe("queryKeys", () => {
+  it("produces stable hierarchical keys for files, reports, and dashboard", () => {
+    expect(queryKeys.files.all).toEqual(["files"]);
+    expect(queryKeys.files.list()).toEqual(["files", "list"]);
+
+    expect(queryKeys.reports.all).toEqual(["reports"]);
+    expect(queryKeys.reports.list()).toEqual(["reports", "list"]);
+    expect(queryKeys.reports.observations("rep-123")).toEqual([
+      "reports",
+      "observations",
+      "rep-123",
+    ]);
+
+    expect(queryKeys.dashboard.all).toEqual(["dashboard"]);
+    expect(queryKeys.dashboard.category("lipid_panel")).toEqual(["dashboard", "lipid_panel"]);
+    expect(queryKeys.dashboard.category("glucose_metabolism")).toEqual([
+      "dashboard",
+      "glucose_metabolism",
+    ]);
+    expect(queryKeys.dashboard.category("renal_function")).toEqual(["dashboard", "renal_function"]);
+  });
+
+  it("produces distinct keys per report and dashboard category", () => {
+    expect(queryKeys.reports.observations("rep-1")).not.toEqual(
+      queryKeys.reports.observations("rep-2"),
+    );
+    expect(queryKeys.dashboard.category("lipid_panel")).not.toEqual(
+      queryKeys.dashboard.category("renal_function"),
+    );
+  });
+});
+
+describe("hasActiveProcessingFiles and shouldPollFiles", () => {
+  it("returns false when files list is undefined or empty", () => {
+    expect(hasActiveProcessingFiles(undefined)).toBe(false);
+    expect(hasActiveProcessingFiles([])).toBe(false);
+    expect(shouldPollFiles(undefined)).toBe(false);
+    expect(shouldPollFiles([])).toBe(false);
+  });
+
+  it("returns false when all files are idle or terminal", () => {
+    const idleFiles = [
+      fileWithStatus("CREATED"),
+      fileWithStatus("SUCCEEDED"),
+      fileWithStatus("FAILED_RETRYABLE"),
+      fileWithStatus("FAILED_TERMINAL"),
+    ];
+    expect(hasActiveProcessingFiles(idleFiles)).toBe(false);
+    expect(shouldPollFiles(idleFiles)).toBe(false);
+  });
+
+  it("returns polling interval when any file is QUEUED", () => {
+    const files = [fileWithStatus("SUCCEEDED"), fileWithStatus("QUEUED")];
+    expect(hasActiveProcessingFiles(files)).toBe(true);
+    expect(shouldPollFiles(files)).toBe(FILES_POLL_INTERVAL_MS);
+  });
+
+  it("returns polling interval when any file is PROCESSING", () => {
+    const files = [fileWithStatus("FAILED_TERMINAL"), fileWithStatus("PROCESSING")];
+    expect(hasActiveProcessingFiles(files)).toBe(true);
+    expect(shouldPollFiles(files)).toBe(FILES_POLL_INTERVAL_MS);
+  });
+});
+
+describe("createQueryClient", () => {
+  it("configures expected default query options", () => {
+    const client = createQueryClient();
+    const defaults = client.getDefaultOptions().queries;
+    expect(defaults?.staleTime).toBe(DEFAULT_STALE_TIME_MS);
+    expect(defaults?.retry).toBe(1);
+    expect(defaults?.refetchOnWindowFocus).toBe(false);
+  });
+});
+
+describe("invalidateFileDependentQueries", () => {
+  it("invalidates files, reports, and dashboard query prefixes", async () => {
+    const client = createQueryClient();
+    const invalidateSpy = spyOn(client, "invalidateQueries");
+
+    await invalidateFileDependentQueries(client);
+
+    expect(invalidateSpy).toHaveBeenCalledTimes(3);
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: queryKeys.files.all });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: queryKeys.reports.all });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: queryKeys.dashboard.all });
+  });
+});

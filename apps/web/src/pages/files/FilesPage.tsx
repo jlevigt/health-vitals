@@ -1,3 +1,5 @@
+import type { FileListItem } from "@health-vitals/contracts";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
   CheckCircle2,
@@ -8,28 +10,17 @@ import {
   Upload,
 } from "lucide-react";
 import type React from "react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { api } from "@/api/client";
-import { filesApi } from "@/api/files";
+import {
+  invalidateFileDependentQueries,
+  useDeleteFileMutation,
+  useFilesQuery,
+} from "@/api/queries";
 import { SortButton } from "@/components/SortButton";
 import { UploadModal } from "@/components/UploadModal";
 import { Badge, Button, Modal } from "@/components/ui";
-import { getErrorStatus } from "@/utils/errors";
 import { type FileSortField, type SortDirection, sortFiles } from "@/utils/tableSort";
-
-interface FileItem {
-  id: string;
-  filename: string;
-  status:
-    | "CREATED"
-    | "QUEUED"
-    | "PROCESSING"
-    | "SUCCEEDED"
-    | "FAILED_RETRYABLE"
-    | "FAILED_TERMINAL";
-  created_at: string;
-}
 
 const SKELETON_ROWS = ["file-sk-1", "file-sk-2", "file-sk-3", "file-sk-4", "file-sk-5"] as const;
 
@@ -48,7 +39,7 @@ function formatUploadedAt(isoDate: string, locale: string): string {
   })}`;
 }
 
-const StatusBadge: React.FC<{ status: FileItem["status"] }> = ({ status }) => {
+const StatusBadge: React.FC<{ status: FileListItem["status"] }> = ({ status }) => {
   const { t } = useTranslation("files");
 
   switch (status) {
@@ -94,7 +85,7 @@ const StatusBadge: React.FC<{ status: FileItem["status"] }> = ({ status }) => {
 };
 
 interface DeleteFileModalProps {
-  file: FileItem | null;
+  file: FileListItem | null;
   deleting: boolean;
   error: string | null;
   onCancel: () => void;
@@ -171,11 +162,11 @@ interface FilesTableBodyProps {
   loading: boolean;
   hasError: boolean;
   refreshing: boolean;
-  files: FileItem[];
+  files: FileListItem[];
   locale: string;
   onRetry: () => void;
   onOpenUpload: () => void;
-  onRequestDelete: (file: FileItem) => void;
+  onRequestDelete: (file: FileListItem) => void;
 }
 
 const FilesTableBody: React.FC<FilesTableBodyProps> = ({
@@ -309,43 +300,31 @@ const FilesTableBody: React.FC<FilesTableBodyProps> = ({
 
 export const FilesPage: React.FC = () => {
   const { t, i18n } = useTranslation(["files", "common"]);
-  const [files, setFiles] = useState<FileItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [hasError, setHasError] = useState(false);
+  const queryClient = useQueryClient();
+  const filesQuery = useFilesQuery();
+  const deleteFileMutation = useDeleteFileMutation();
+  const [manualRefreshing, setManualRefreshing] = useState(false);
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
   const [sortField, setSortField] = useState<FileSortField>("created_at");
   const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
-  const [fileToDelete, setFileToDelete] = useState<FileItem | null>(null);
-  const [deleting, setDeleting] = useState(false);
+  const [fileToDelete, setFileToDelete] = useState<FileListItem | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const locale = i18n.language || "pt-BR";
+  const files = filesQuery.data ?? [];
+  const loading = filesQuery.isPending;
+  const hasError = filesQuery.isError;
+  const deleting = deleteFileMutation.isPending;
+  const isFetching = filesQuery.isFetching;
 
-  const fetchFiles = useCallback(async (isManualRefresh = false) => {
-    if (isManualRefresh) {
-      setRefreshing(true);
-    }
+  const handleRefresh = useCallback(async () => {
+    setManualRefreshing(true);
     try {
-      const response = await api.get<{ files: FileItem[] }>("/files");
-      setFiles(response.data?.files || []);
-      setHasError(false);
-    } catch (err: unknown) {
-      if (getErrorStatus(err) === 404) {
-        setFiles([]);
-        setHasError(false);
-      } else {
-        setHasError(true);
-      }
+      await filesQuery.refetch();
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      setManualRefreshing(false);
     }
-  }, []);
-
-  useEffect(() => {
-    fetchFiles(false);
-  }, [fetchFiles]);
+  }, [filesQuery]);
 
   const handleSort = (field: FileSortField) => {
     if (sortField === field) {
@@ -365,16 +344,12 @@ export const FilesPage: React.FC = () => {
     if (!fileToDelete) {
       return;
     }
-    setDeleting(true);
     setDeleteError(null);
     try {
-      await filesApi.deleteFile(fileToDelete.id);
-      setFiles((prev) => prev.filter((item) => item.id !== fileToDelete.id));
+      await deleteFileMutation.mutateAsync(fileToDelete.id);
       setFileToDelete(null);
     } catch (_err: unknown) {
       setDeleteError(t("files:delete.error"));
-    } finally {
-      setDeleting(false);
     }
   };
 
@@ -383,7 +358,7 @@ export const FilesPage: React.FC = () => {
     setDeleteError(null);
   }, []);
 
-  const handleRequestDelete = useCallback((file: FileItem) => {
+  const handleRequestDelete = useCallback((file: FileListItem) => {
     setDeleteError(null);
     setFileToDelete(file);
   }, []);
@@ -404,11 +379,13 @@ export const FilesPage: React.FC = () => {
         <div className="flex items-center gap-2.5 self-start sm:self-auto">
           <Button
             variant="secondary"
-            onClick={() => fetchFiles(true)}
-            disabled={loading || refreshing}
+            onClick={() => void handleRefresh()}
+            disabled={loading || manualRefreshing}
             className="px-3.5"
           >
-            <RefreshCw className={`w-4 h-4 ${refreshing ? "animate-spin text-primary" : ""}`} />
+            <RefreshCw
+              className={`w-4 h-4 ${manualRefreshing || (isFetching && !loading) ? "animate-spin text-primary" : ""}`}
+            />
             {t("files:refreshButton")}
           </Button>
 
@@ -469,10 +446,10 @@ export const FilesPage: React.FC = () => {
         <FilesTableBody
           loading={loading}
           hasError={hasError}
-          refreshing={refreshing}
+          refreshing={manualRefreshing}
           files={sortedFiles}
           locale={locale}
-          onRetry={() => fetchFiles(true)}
+          onRetry={() => void handleRefresh()}
           onOpenUpload={() => setIsUploadModalOpen(true)}
           onRequestDelete={handleRequestDelete}
         />
@@ -482,7 +459,7 @@ export const FilesPage: React.FC = () => {
         isOpen={isUploadModalOpen}
         onClose={() => setIsUploadModalOpen(false)}
         onUploadComplete={() => {
-          fetchFiles(true);
+          void invalidateFileDependentQueries(queryClient);
         }}
       />
 

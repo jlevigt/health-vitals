@@ -12,10 +12,10 @@ import {
   RefreshCw,
 } from "lucide-react";
 import type React from "react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
-import { api } from "@/api/client";
+import { useReportObservationsQuery, useReportsQuery } from "@/api/queries";
 import { SortButton } from "@/components/SortButton";
 import { Badge, Button, buttonVariants } from "@/components/ui";
 import { cn } from "@/utils/cn";
@@ -161,32 +161,16 @@ const ReportsListBody: React.FC<ReportsListBodyProps> = ({
 
 export const ReportsPage: React.FC = () => {
   const { t, i18n } = useTranslation(["reports", "common"]);
-  const [reports, setReports] = useState<Report[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [hasError, setHasError] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [expandedReportId, setExpandedReportId] = useState<string | null>(null);
   const [sortField, setSortField] = useState<ReportSortField>("date");
   const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
 
   const locale = i18n.language || "pt-BR";
-
-  const fetchReports = useCallback(async () => {
-    setLoading(true);
-    setHasError(false);
-    try {
-      const response = await api.get<Report[]>("/reports");
-      setReports(response.data);
-    } catch (_err: unknown) {
-      setHasError(true);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchReports();
-  }, [fetchReports]);
+  const reportsQuery = useReportsQuery();
+  const reports = reportsQuery.data ?? [];
+  const loading = reportsQuery.isPending;
+  const hasError = reportsQuery.isError;
 
   const toggleReport = (reportId: string) => {
     setExpandedReportId((prev) => (prev === reportId ? null : reportId));
@@ -317,7 +301,7 @@ export const ReportsPage: React.FC = () => {
           hasError={hasError}
           reports={currentReports}
           expandedReportId={expandedReportId}
-          onRetry={fetchReports}
+          onRetry={() => void reportsQuery.refetch()}
           onToggleReport={toggleReport}
         />
 
@@ -503,31 +487,13 @@ interface ReportRowProps {
 
 const ReportRow: React.FC<ReportRowProps> = ({ report, isExpanded, onToggle }) => {
   const { t } = useTranslation(["reports", "common"]);
-  const [observations, setObservations] = useState<Observation[]>([]);
-  const [obsLoading, setObsLoading] = useState(false);
-  const [hasObsError, setHasObsError] = useState(false);
   const [obsPage, setObsPage] = useState(1);
-  const [fetched, setFetched] = useState(false);
 
-  const loadObservations = useCallback(async () => {
-    setObsLoading(true);
-    setHasObsError(false);
-    try {
-      const res = await api.get<Observation[]>(`/reports/${report.id}/observations`);
-      setObservations(res.data);
-      setFetched(true);
-    } catch (_err: unknown) {
-      setHasObsError(true);
-    } finally {
-      setObsLoading(false);
-    }
-  }, [report.id]);
-
-  useEffect(() => {
-    if (isExpanded && !fetched && !obsLoading) {
-      loadObservations();
-    }
-  }, [isExpanded, fetched, obsLoading, loadObservations]);
+  const observationsQuery = useReportObservationsQuery(report.id, isExpanded);
+  const observations = observationsQuery.data ?? [];
+  const obsLoading = observationsQuery.isPending;
+  const hasObsError = observationsQuery.isError;
+  const fetched = observationsQuery.isSuccess;
 
   return (
     <div>
@@ -598,7 +564,7 @@ const ReportRow: React.FC<ReportRowProps> = ({ report, isExpanded, onToggle }) =
           hasObsError={hasObsError}
           fetched={fetched}
           obsPage={obsPage}
-          onRetry={loadObservations}
+          onRetry={() => void observationsQuery.refetch()}
           onPageChange={setObsPage}
         />
       )}

@@ -1,4 +1,4 @@
-import type { DashboardResponse, TrendSeries } from "@health-vitals/contracts";
+import type { DashboardCategory, TrendSeries } from "@health-vitals/contracts";
 import {
   Activity,
   AlertTriangle,
@@ -8,16 +8,14 @@ import {
   TrendingUp,
 } from "lucide-react";
 import type React from "react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
-import { api } from "@/api/client";
+import { useDashboardQuery } from "@/api/queries";
 import { ChartFocusModal } from "@/components/ChartFocusModal";
 import { evaluatePointStatus, TrendChart } from "@/components/TrendChart";
 import { Button, buttonVariants } from "@/components/ui";
 import { cn } from "@/utils/cn";
-
-type DashboardCategory = "lipid_panel" | "glucose_metabolism" | "renal_function";
 
 const CATEGORIES: readonly DashboardCategory[] = [
   "lipid_panel",
@@ -57,31 +55,116 @@ function summarizePanel(seriesList: TrendSeries[]): PanelSummary {
   };
 }
 
+interface DashboardContentProps {
+  loading: boolean;
+  hasError: boolean;
+  isRetrying: boolean;
+  data: TrendSeries[];
+  onRetry: () => void;
+  onExpandSeries: (series: TrendSeries) => void;
+}
+
+const DashboardContent: React.FC<DashboardContentProps> = ({
+  loading,
+  hasError,
+  isRetrying,
+  data,
+  onRetry,
+  onExpandSeries,
+}) => {
+  const { t } = useTranslation("dashboard");
+
+  if (loading) {
+    return (
+      <div
+        role="status"
+        aria-label={t("loading")}
+        className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"
+      >
+        {SKELETON_KEYS.map((key) => (
+          <div
+            key={key}
+            className="h-[270px] bg-surface-elevated p-5 rounded-2xl border border-outline-variant flex flex-col justify-between"
+          >
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <div className="h-4 w-32 rounded-md skeleton-shimmer" />
+                <div className="h-5 w-16 rounded-full skeleton-shimmer" />
+              </div>
+              <div className="flex items-baseline justify-between gap-3">
+                <div className="h-7 w-24 rounded-md skeleton-shimmer" />
+                <div className="h-3.5 w-28 rounded-md skeleton-shimmer" />
+              </div>
+            </div>
+            <div className="h-[145px] w-full rounded-xl skeleton-shimmer" />
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  if (hasError) {
+    return (
+      <div className="bg-surface-elevated rounded-2xl border border-outline-variant p-10 text-center flex flex-col items-center justify-center space-y-4">
+        <div className="w-12 h-12 rounded-2xl bg-error-container border border-error-border text-error flex items-center justify-center">
+          <Activity className="w-6 h-6" />
+        </div>
+        <div className="space-y-1">
+          <h2 className="font-display text-lg font-bold text-on-surface">{t("error.title")}</h2>
+          <p className="text-sm text-on-surface-variant max-w-md">{t("error.message")}</p>
+        </div>
+        <Button onClick={onRetry} disabled={isRetrying}>
+          <RefreshCw className={`w-4 h-4 ${isRetrying ? "animate-spin" : ""}`} />
+          {isRetrying ? t("loading") : t("error.retryCta")}
+        </Button>
+      </div>
+    );
+  }
+
+  if (data.length > 0) {
+    return (
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+        {data.map((series) => (
+          <div key={series.canonical_name} className="h-[270px]">
+            <TrendChart series={series} onExpand={() => onExpandSeries(series)} />
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  return (
+    <div className="bg-surface-elevated rounded-2xl border border-outline-variant p-12 text-center flex flex-col items-center justify-center space-y-4">
+      <div className="w-12 h-12 rounded-2xl bg-primary-soft border border-primary-container text-primary flex items-center justify-center">
+        <Activity className="w-6 h-6" />
+      </div>
+      <div className="space-y-1">
+        <h2 className="font-display text-lg font-bold text-on-surface">{t("empty.title")}</h2>
+        <p className="text-sm text-on-surface-variant max-w-md">{t("empty.subtitle")}</p>
+      </div>
+      <Link to="/files" className={buttonVariants()}>
+        <FolderUp className="w-4 h-4" />
+        {t("empty.uploadCta")}
+      </Link>
+    </div>
+  );
+};
+
 export const DashboardPage: React.FC = () => {
   const { t } = useTranslation("dashboard");
   const [category, setCategory] = useState<DashboardCategory>("lipid_panel");
-  const [data, setData] = useState<TrendSeries[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [hasError, setHasError] = useState(false);
   const [focusedSeries, setFocusedSeries] = useState<TrendSeries | null>(null);
 
-  const fetchData = useCallback(async (cat: DashboardCategory) => {
-    setLoading(true);
-    setHasError(false);
-    setFocusedSeries(null);
-    try {
-      const response = await api.get<DashboardResponse>(`/dashboard/${cat}`);
-      setData(response.data.series);
-    } catch (_err: unknown) {
-      setHasError(true);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const dashboardQuery = useDashboardQuery(category);
+  const data = dashboardQuery.data ?? [];
+  const loading = dashboardQuery.isPending;
+  const hasError = dashboardQuery.isError;
+  const isRetrying = dashboardQuery.isFetching;
 
-  useEffect(() => {
-    fetchData(category);
-  }, [category, fetchData]);
+  const handleCategoryChange = (nextCategory: DashboardCategory) => {
+    setCategory(nextCategory);
+    setFocusedSeries(null);
+  };
 
   const summary = useMemo(() => summarizePanel(data), [data]);
 
@@ -109,7 +192,7 @@ export const DashboardPage: React.FC = () => {
                 type="button"
                 role="tab"
                 aria-selected={isActive}
-                onClick={() => setCategory(catId)}
+                onClick={() => handleCategoryChange(catId)}
                 className={cn(
                   "px-3.5 py-2 rounded-lg text-xs sm:text-sm transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30",
                   isActive
@@ -184,68 +267,14 @@ export const DashboardPage: React.FC = () => {
       )}
 
       {/* Main Panel Content */}
-      {loading ? (
-        <div
-          role="status"
-          aria-label={t("loading")}
-          className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"
-        >
-          {SKELETON_KEYS.map((key) => (
-            <div
-              key={key}
-              className="h-[270px] bg-surface-elevated p-5 rounded-2xl border border-outline-variant flex flex-col justify-between"
-            >
-              <div className="space-y-3">
-                <div className="flex items-center justify-between gap-3">
-                  <div className="h-4 w-32 rounded-md skeleton-shimmer" />
-                  <div className="h-5 w-16 rounded-full skeleton-shimmer" />
-                </div>
-                <div className="flex items-baseline justify-between gap-3">
-                  <div className="h-7 w-24 rounded-md skeleton-shimmer" />
-                  <div className="h-3.5 w-28 rounded-md skeleton-shimmer" />
-                </div>
-              </div>
-              <div className="h-[145px] w-full rounded-xl skeleton-shimmer" />
-            </div>
-          ))}
-        </div>
-      ) : hasError ? (
-        <div className="bg-surface-elevated rounded-2xl border border-outline-variant p-10 text-center flex flex-col items-center justify-center space-y-4">
-          <div className="w-12 h-12 rounded-2xl bg-error-container border border-error-border text-error flex items-center justify-center">
-            <Activity className="w-6 h-6" />
-          </div>
-          <div className="space-y-1">
-            <h2 className="font-display text-lg font-bold text-on-surface">{t("error.title")}</h2>
-            <p className="text-sm text-on-surface-variant max-w-md">{t("error.message")}</p>
-          </div>
-          <Button onClick={() => fetchData(category)} disabled={loading}>
-            <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
-            {loading ? t("loading") : t("error.retryCta")}
-          </Button>
-        </div>
-      ) : data.length > 0 ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-          {data.map((series) => (
-            <div key={series.canonical_name} className="h-[270px]">
-              <TrendChart series={series} onExpand={() => setFocusedSeries(series)} />
-            </div>
-          ))}
-        </div>
-      ) : (
-        <div className="bg-surface-elevated rounded-2xl border border-outline-variant p-12 text-center flex flex-col items-center justify-center space-y-4">
-          <div className="w-12 h-12 rounded-2xl bg-primary-soft border border-primary-container text-primary flex items-center justify-center">
-            <Activity className="w-6 h-6" />
-          </div>
-          <div className="space-y-1">
-            <h2 className="font-display text-lg font-bold text-on-surface">{t("empty.title")}</h2>
-            <p className="text-sm text-on-surface-variant max-w-md">{t("empty.subtitle")}</p>
-          </div>
-          <Link to="/files" className={buttonVariants()}>
-            <FolderUp className="w-4 h-4" />
-            {t("empty.uploadCta")}
-          </Link>
-        </div>
-      )}
+      <DashboardContent
+        loading={loading}
+        hasError={hasError}
+        isRetrying={isRetrying}
+        data={data}
+        onRetry={() => void dashboardQuery.refetch()}
+        onExpandSeries={setFocusedSeries}
+      />
 
       <ChartFocusModal series={focusedSeries} onClose={() => setFocusedSeries(null)} />
     </div>

@@ -1,13 +1,28 @@
+import { lazy, Suspense } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { MainLayout } from "@/components/MainLayout";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
+import { LoadingScreen } from "@/components/ui";
 import { AuthProvider } from "@/context/AuthContext";
 import { LoginPage } from "@/pages/auth/LoginPage";
 import { RegisterPage } from "@/pages/auth/RegisterPage";
 import { VerifyEmailPage } from "@/pages/auth/VerifyEmailPage";
-import { DashboardPage } from "@/pages/dashboard/DashboardPage";
-import { FilesPage } from "@/pages/files/FilesPage";
-import { ReportsPage } from "@/pages/reports/ReportsPage";
+
+const DashboardPage = lazy(() =>
+  import("@/pages/dashboard/DashboardPage").then((module) => ({
+    default: module.DashboardPage,
+  })),
+);
+const ReportsPage = lazy(() =>
+  import("@/pages/reports/ReportsPage").then((module) => ({
+    default: module.ReportsPage,
+  })),
+);
+const FilesPage = lazy(() =>
+  import("@/pages/files/FilesPage").then((module) => ({
+    default: module.FilesPage,
+  })),
+);
 
 function App() {
   return (
@@ -20,9 +35,30 @@ function App() {
 
           <Route element={<ProtectedRoute />}>
             <Route element={<MainLayout />}>
-              <Route path="/dashboard" element={<DashboardPage />} />
-              <Route path="/reports" element={<ReportsPage />} />
-              <Route path="/files" element={<FilesPage />} />
+              <Route
+                path="/dashboard"
+                element={
+                  <Suspense fallback={<LoadingScreen />}>
+                    <DashboardPage />
+                  </Suspense>
+                }
+              />
+              <Route
+                path="/reports"
+                element={
+                  <Suspense fallback={<LoadingScreen />}>
+                    <ReportsPage />
+                  </Suspense>
+                }
+              />
+              <Route
+                path="/files"
+                element={
+                  <Suspense fallback={<LoadingScreen />}>
+                    <FilesPage />
+                  </Suspense>
+                }
+              />
               <Route path="/" element={<Navigate to="/dashboard" replace />} />
             </Route>
           </Route>
