@@ -12,7 +12,7 @@ All automated tests run via Bun's native runner (`bun test`). No `bunfig.toml` i
 
 | Test Category | Location | Naming / Convention | Infrastructure Required |
 | :--- | :--- | :--- | :--- |
-| **Unit tests** | Colocated with implementation under `src/` | `*.test.ts` | None (zero `.env`, DB, broker, or network) |
+| **Unit tests** | Colocated with implementation under `src/` | `*.test.ts` / `*.test.tsx` | None (zero `.env`, DB, broker, or network) |
 | **Integration tests** | `<workspace>/tests/integration/` | `*.test.ts` | PostgreSQL, RabbitMQ, and/or S3 storage (`.env`) |
 | **Harness tests** | `<workspace>/tests/harness/` | `*.test.ts` | None (uses checked-in fixtures in `tests/fixtures/`) |
 | **Architecture tests** | Root `tests/architecture/` | `*.test.ts` | None (static analysis & synthetic temp fixtures) |
@@ -23,7 +23,7 @@ All automated tests run via Bun's native runner (`bun test`). No `bunfig.toml` i
 
 ### Conventions & Rules
 
-- **Consistent suffix:** Use `*.test.ts` for unit, integration, harness, and architecture tests. The directory and execution command convey the test category—do not use redundant suffixes like `*.unit.test.ts`.
+- **Consistent suffix:** Use `*.test.ts` (or `*.test.tsx` for React DOM tests) for unit, integration, harness, and architecture tests. The directory and execution command convey the test category—do not use redundant suffixes like `*.unit.test.ts`.
 - **No `__tests__/` directories:** Colocate unit tests directly beside their source file under `src/`.
 - **Owning workspace placement:** Keep tests inside the workspace they verify unless they genuinely exercise cross-workspace behavior (e.g., `tests/architecture/check-architecture.test.ts` and `tests/e2e/system.e2e.test.ts`).
 - **No forced symmetry:** Workspaces only carry directories and scripts for the test layers they actually own (e.g., `apps/web` and `packages/contracts` have unit tests only).
@@ -34,10 +34,10 @@ All automated tests run via Bun's native runner (`bun test`). No `bunfig.toml` i
 
 ## 2. Current Monorepo Test Map
 
-- **Unit (`src/*.test.ts`):**
+- **Unit (`src/*.test.ts`, `src/*.test.tsx`):**
   - `apps/api/src/` — auth services & token hashing, dashboard trends, files controllers/services, health controller (DI-injected), rate-limit middleware, OpenAPI & AsyncAPI specs
   - `apps/worker/src/` — `llm-processor.test.ts`, `pdf-extractor.test.ts`, `recovery.test.ts`, `worker.test.ts`
-  - `apps/web/src/` — API client, UI variants, `i18n.test.ts` (`pt-BR`/`en-US` parity), utility helpers
+  - `apps/web/src/` — API client, UI variants, DOM interaction tests (`components/ui/{Button,Input,Modal}.test.tsx` using `src/test/dom.ts`), `i18n.test.ts` (`pt-BR`/`en-US` parity), utility helpers
   - `apps/jobs/migrator/src/` — `index.test.ts` (direct URL guard, checksums, top-level txn guard, validates `database/migrations/*.sql`)
   - `packages/contracts/src/` — `file.test.ts`, `llm.test.ts`
   - `packages/platform/src/` — `config/env.test.ts`, `llm/{biomarker-normalizer,llm,unit-normalizer}.test.ts`, `mail/mail.test.ts`, `queue/rabbitmq.test.ts`
@@ -83,6 +83,19 @@ All automated tests run via Bun's native runner (`bun test`). No `bunfig.toml` i
 | `@health-vitals/contracts` | `test` (`test:unit`), `test:unit` |
 | `@health-vitals/platform` | `test` (`test:unit && test:harness`), `test:unit`, `test:harness` |
 | `@health-vitals/emails` | `test` (`test:unit`), `test:unit` |
+
+### Web DOM Interaction Tests (`apps/web`)
+
+Interactive React 19 UI tests run under `bun test` with `happy-dom`, `@happy-dom/global-registrator`, `@testing-library/react`, and `@testing-library/user-event` — without a `bunfig.toml` preload so non-DOM unit tests across the monorepo keep clean globals (`window`, `document`, `fetch`).
+
+- Call `setupDom()` from `@/test/dom` at the top of each colocated `*.test.tsx` file to register `happy-dom` in `beforeAll`, run `cleanup()` in `afterEach`, and unregister globals in `afterAll`.
+- Use queries returned by `render(...)` (or `within(document.body)`) instead of the top-level `screen` export, which binds to `document.body` at module import time.
+- Use `createUser()` from `@/test/dom` inside test bodies to create a `userEvent` session bound to the active test document.
+- Run web tests directly with:
+  ```bash
+  bun --filter @health-vitals/web test
+  ```
+  All `*.test.tsx` files are also executed automatically by root `bun run test` and `bun run test:unit`.
 
 ---
 

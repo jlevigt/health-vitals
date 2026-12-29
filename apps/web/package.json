@@ -25,11 +25,15 @@
     "tailwind-merge": "^3.4.0"
   },
   "devDependencies": {
+    "@happy-dom/global-registrator": "^21.0.4",
     "@tailwindcss/vite": "^4.1.18",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.15",
     "@types/bun": "latest",
     "@types/react": "^19.2.5",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.1",
+    "happy-dom": "^21.0.4",
     "msw": "^2.12.7",
     "tailwindcss": "^4.1.18",
     "typescript": "~6.0.3",
