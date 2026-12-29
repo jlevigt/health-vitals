@@ -21,11 +21,24 @@ interface RequestOptions extends RequestInit {
   data?: unknown;
 }
 
+let inMemoryAccessToken: string | null = null;
 let isRefreshing = false;
 let failedQueue: Array<{
   resolve: (value: string | null) => void;
   reject: (reason: Error) => void;
 }> = [];
+
+export function getAccessToken(): string | null {
+  return inMemoryAccessToken;
+}
+
+export function setAccessToken(token: string | null): void {
+  inMemoryAccessToken = token;
+}
+
+export function clearAccessToken(): void {
+  inMemoryAccessToken = null;
+}
 
 const processQueue = (error: Error | null, token: string | null = null) => {
   for (const prom of failedQueue) {
@@ -66,7 +79,7 @@ function prepareRequestInit(options: RequestOptions): {
 } {
   const { params: _params, data, ...fetchOptions } = options;
   const headers = new Headers(fetchOptions.headers);
-  const token = localStorage.getItem("accessToken");
+  const token = getAccessToken();
   if (token && !headers.has("Authorization")) {
     headers.set("Authorization", `Bearer ${token}`);
   }
@@ -85,6 +98,7 @@ function prepareRequestInit(options: RequestOptions): {
 }
 
 function clearAuthAndRedirectToLogin(): void {
+  clearAccessToken();
   localStorage.removeItem("accessToken");
   localStorage.removeItem("user");
   if (typeof window !== "undefined" && window.location.pathname !== "/login") {
@@ -104,7 +118,7 @@ async function refreshAccessToken(): Promise<string> {
   }
 
   const refreshPayload = (await refreshResponse.json()) as { accessToken: string };
-  localStorage.setItem("accessToken", refreshPayload.accessToken);
+  setAccessToken(refreshPayload.accessToken);
   return refreshPayload.accessToken;
 }
 

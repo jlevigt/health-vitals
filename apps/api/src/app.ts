@@ -6,11 +6,14 @@ import { logger } from "@/container.ts";
 import { errorMiddleware } from "@/middlewares/error.middleware";
 import { httpLogger } from "@/middlewares/http.logger";
 import { createRateLimiter } from "@/middlewares/rate-limit.middleware";
+import { securityHeadersMiddleware } from "@/middlewares/security-headers.middleware";
 import { routes } from "@/routes.ts";
 
 export const createApp = () => {
   const app = express();
+  app.disable("x-powered-by");
   app.set("trust proxy", 1);
+  app.use(securityHeadersMiddleware);
 
   const allowedOrigins =
     env.NODE_ENV === "production"

@@ -117,15 +117,36 @@ check(
   'infra/fly/worker.toml must configure kill_signal = "SIGTERM", kill_timeout, and [[restart]] policy = "always"',
 );
 
-// 4. Verify Vercel JSON is valid and configures SPA rewrites
+// 4. Verify Vercel JSON is valid, configures SPA rewrites, and sets security headers
 const vercelRaw = contents.get("apps/web/vercel.json") ?? "";
 if (vercelRaw) {
   try {
-    const parsed = JSON.parse(vercelRaw) as { rewrites?: unknown[] };
+    const parsed = JSON.parse(vercelRaw) as {
+      rewrites?: unknown[];
+      headers?: Array<{
+        source?: string;
+        headers?: Array<{ key?: string; value?: string }>;
+      }>;
+    };
     check(
       Array.isArray(parsed.rewrites) && parsed.rewrites.length > 0,
       "apps/web/vercel.json must define SPA rewrites",
     );
+    const rootHeaderRule = parsed.headers?.find((entry) => entry.source === "/(.*)");
+    const headerKeys = new Set(
+      (rootHeaderRule?.headers ?? []).map((header) => header.key?.toLowerCase()),
+    );
+    for (const requiredHeader of [
+      "content-security-policy",
+      "x-content-type-options",
+      "x-frame-options",
+      "referrer-policy",
+    ]) {
+      check(
+        headerKeys.has(requiredHeader),
+        `apps/web/vercel.json must configure ${requiredHeader} header on /(.*)`,
+      );
+    }
   } catch (err) {
     errors.push(`apps/web/vercel.json is invalid JSON: ${String(err)}`);
   }
