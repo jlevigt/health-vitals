@@ -18,6 +18,7 @@ All automated tests run via Bun's native runner (`bun test`). No `bunfig.toml` i
 | **Architecture tests** | Root `tests/architecture/` | `*.test.ts` | None (static analysis & synthetic temp fixtures) |
 | **LLM / Eval tests (QA)** | Root `tests/evals/` | `*.eval.test.ts` | Opt-in `GEMINI_API_KEY` (`health-vitals-qa` value in `.env` / GitHub `qa` env; zero DB/broker; never Ollama) |
 | **System E2E tests** | Root `tests/e2e/` | `*.e2e.test.ts` | Running full stack (`bun run stack:up` or hybrid dev) |
+| **Browser E2E & A11y tests** | Root `tests/e2e/` | `*.spec.ts` | None by default (MSW mock build & preview); optional `PLAYWRIGHT_BASE_URL` for live stack |
 | **Shared test fixtures** | Root `tests/fixtures/` | Programmatic builders (`pdfs/index.ts`, `clinical-extraction/`) | None |
 | **Load / performance tests** | Root `tests/load-tests/` | Grafana k6 scripts (`tests/load-tests/k6/*.js`) | Local Docker infra + `k6` (or Docker `grafana/k6`) |
 
@@ -53,6 +54,7 @@ All automated tests run via Bun's native runner (`bun test`). No `bunfig.toml` i
   - `check-architecture.test.ts` — verifies workspace DAG, exports, `process.env`, and adapter boundaries on the live repo and synthetic fixtures
 - **E2E (`tests/e2e/`):**
   - `system.e2e.test.ts` — native Bun `fetch` full-stack smoke test (`RUN_E2E=true`)
+  - `playwright.config.ts`, `critical-flows.spec.ts`, `accessibility.spec.ts` — Playwright Chromium browser E2E flows (register/login, PDF upload, reports, dashboard profiles/trends, `pt-BR`/`en-US` switching, mobile drawer) and `@axe-core/playwright` WCAG checks (`critical`/`serious` violations fail)
 - **Load Tests (`tests/load-tests/`):**
   - `run.ts`, `seed.ts`, `telemetry.ts`, `k6/*.js`, `breakscale/production-topology.breakscale`
 
@@ -69,6 +71,7 @@ All automated tests run via Bun's native runner (`bun test`). No `bunfig.toml` i
 | `bun run test:integration` | Integration suites (`apps/*/tests/integration`) with `--env-file=.env` | Postgres, RabbitMQ |
 | `bun run test:eval` | Opt-in Gemini QA extraction evals (`RUN_LLM_EVALS=true bun test --env-file=.env tests/evals`) | `GEMINI_API_KEY` (`health-vitals-qa`) |
 | `bun run test:e2e` | Opt-in system E2E (`RUN_E2E=true bun test tests/e2e/system.e2e.test.ts`) | Full running stack |
+| `bun run test:e2e:browser` | Opt-in Playwright browser E2E + axe-core checks (`tests/e2e/*.spec.ts`) | Chromium (uses MSW mock build by default; set `PLAYWRIGHT_BASE_URL` for live stack) |
 | `bun run test:ci` | Explicit CI orchestration (`bun run test && bun run test:integration`, zero duplication) | Postgres, RabbitMQ |
 | `bun run loadtest` (`:auth`, `:reads`, `:uploads`) | Grafana k6 capacity tests (`tests/load-tests/run.ts`) | Local Docker infra + k6 |
 
@@ -108,4 +111,9 @@ Interactive React 19 UI tests run under `bun test` with `happy-dom`, `@happy-dom
   ```
   Also triggerable manually via `.github/workflows/llm-eval.yml` (`workflow_dispatch`).
 - **System E2E:** Explicitly opt-in via `bun run test:e2e` against a running stack.
+- **Browser E2E & Accessibility (Playwright + axe-core):** Run locally with `bun run test:e2e:browser` (builds and serves `apps/web` in deterministic MSW mock mode via `vite build --mode mock && vite preview`, no Docker required). To target a live Docker or staging deployment, set `PLAYWRIGHT_BASE_URL`:
+  ```bash
+  PLAYWRIGHT_BASE_URL=http://localhost:5173 bun run test:e2e:browser
+  ```
+  Also triggerable manually via `.github/workflows/e2e-browser.yml` (`workflow_dispatch`).
 - **Production Image Hygiene:** `.dockerignore` excludes `tests`, `**/tests`, `**/__tests__`, `**/*.test.ts`, `**/*.test.tsx`, `**/*.spec.ts`, and `.data` so test artifacts (including `tests/load-tests/` and `tests/evals/`) never ship in production containers.

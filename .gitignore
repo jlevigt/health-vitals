@@ -35,6 +35,8 @@ dist-ssr
 .neon
 .data/
 tests/load-tests/results/
+playwright-report/
+test-results/
 
 # OpenTofu / Terraform
 **/.terraform/

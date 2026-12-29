@@ -25,6 +25,7 @@
     "test:integration": "bun test --env-file=.env apps/*/tests/integration",
     "test:eval": "RUN_LLM_EVALS=true bun test --env-file=.env tests/evals",
     "test:e2e": "RUN_E2E=true bun test tests/e2e/system.e2e.test.ts",
+    "test:e2e:browser": "playwright test --config=tests/e2e/playwright.config.ts",
     "test:ci": "bun run test && bun run test:integration",
     "loadtest": "bun tests/load-tests/run.ts --scenario=all",
     "loadtest:auth": "bun tests/load-tests/run.ts --scenario=auth",
@@ -32,9 +33,11 @@
     "loadtest:uploads": "bun tests/load-tests/run.ts --scenario=uploads"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@biomejs/biome": "^2.4.14",
     "@neon/config": "^1.14.8",
     "@neon/env": "^2.1.11",
+    "@playwright/test": "^1.66.1",
     "@types/bun": "^1.3.13"
   }
 }

@@ -49,7 +49,7 @@
   },
   "overrides": [
     {
-      "includes": ["apps/web/vite.config.ts", "neon.ts"],
+      "includes": ["apps/web/vite.config.ts", "neon.ts", "tests/e2e/playwright.config.ts"],
       "linter": {
         "rules": {
           "style": {
