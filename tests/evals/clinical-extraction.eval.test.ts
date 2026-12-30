@@ -8,6 +8,7 @@
 
 import { beforeAll, describe, expect, it } from "bun:test";
 import { extractTextFromPdf } from "../../apps/worker/src/consumers/ai-extraction/pdf-extractor.ts";
+import { DocumentCategory } from "../../packages/contracts/src/file.ts";
 import {
   DEFAULT_EXAM_EXTRACTION_MODEL,
   type ExamExtractionModel,
@@ -18,8 +19,10 @@ import {
   createLogger,
   GeminiProvider,
 } from "../../packages/platform/src/index.ts";
+import { buildSyntheticPngBuffer } from "../fixtures/images/index.ts";
 import {
   buildMultiPageNoisyLabReportPdf,
+  buildScannedImageOnlyPdf,
   buildStandardLabReportPdf,
   MULTIPAGE_NOISY_EXPECTED,
   STANDARD_LAB_REPORT_EXPECTED,
@@ -90,5 +93,31 @@ describeEval("Gemini QA Clinical Extraction Evaluations", () => {
     const response = await provider.processDocument(text, "multipage-noisy-report.pdf");
 
     assertEvalResultMatches(response.data, MULTIPAGE_NOISY_EXPECTED);
+  }, 120_000);
+
+  it("handles multimodal SCANNED_PDF extraction via Gemini vision inlineData", async () => {
+    const response = await provider.processMultimodalDocument({
+      buffer: buildScannedImageOnlyPdf(),
+      mimeType: "application/pdf",
+      fileName: "scanned-report.pdf",
+      documentCategory: DocumentCategory.SCANNED_PDF,
+    });
+
+    const parsed = LLMResultSchema.parse(response.data);
+    expect(typeof parsed.collection_date).toBe("string");
+    expect(Array.isArray(parsed.observations)).toBe(true);
+  }, 120_000);
+
+  it("handles multimodal IMAGE extraction via Gemini vision inlineData", async () => {
+    const response = await provider.processMultimodalDocument({
+      buffer: buildSyntheticPngBuffer(),
+      mimeType: "image/png",
+      fileName: "lab-report.png",
+      documentCategory: DocumentCategory.IMAGE,
+    });
+
+    const parsed = LLMResultSchema.parse(response.data);
+    expect(typeof parsed.collection_date).toBe("string");
+    expect(Array.isArray(parsed.observations)).toBe(true);
   }, 120_000);
 });

@@ -1,5 +1,10 @@
 import { describe, expect, it, mock } from "bun:test";
-import { type FileProcessJobPayload, FileStatus } from "@health-vitals/contracts";
+import {
+  DocumentCategory,
+  type FileProcessJobPayload,
+  FileStatus,
+  LLMProviderType,
+} from "@health-vitals/contracts";
 import type {
   ConsumeMessage,
   Database,
@@ -9,8 +14,22 @@ import type {
   QueueConnection,
   StorageClient,
 } from "@health-vitals/platform";
+import {
+  buildSyntheticPngBuffer,
+  UNSUPPORTED_TEXT_BUFFER,
+} from "../../../../../tests/fixtures/images/index.ts";
+import {
+  buildHybridLabReportPdf,
+  buildScannedImageOnlyPdf,
+  buildStandardLabReportPdf,
+} from "../../../../../tests/fixtures/pdfs/index.ts";
 import { startWorkerRuntime } from "../../runtime.ts";
+import {
+  UNSUPPORTED_FILE_FORMAT_ERROR_CODE,
+  UnsupportedFileFormatError,
+} from "./document-taxonomy.ts";
 import { processFileJob } from "./handler.ts";
+import { VISION_UNSUPPORTED_ERROR_CODE, VisionUnsupportedError } from "./llm-processor.ts";
 
 interface CapturedLog {
   bindings: Record<string, unknown>;
@@ -217,5 +236,235 @@ describe("ai-extraction correlationId propagation", () => {
     expect(processingLogs[1]?.bindings).toEqual({});
 
     await runtime.shutdown("SIGTERM");
+  });
+});
+
+describe("ai-extraction document taxonomy & multimodal routing", () => {
+  const basePayload: FileProcessJobPayload = {
+    file_id: "11111111-1111-4111-8111-111111111111",
+    object_key: "22222222-2222-4222-8222-222222222222/11111111-1111-4111-8111-111111111111.png",
+    user_id: "22222222-2222-4222-8222-222222222222",
+    enqueued_at: "2026-12-30T00:00:00.000Z",
+  };
+
+  function createFullDbMock() {
+    const dbQueries: Array<{ sql: string; params?: unknown[] }> = [];
+    const client = {
+      query: mock(async (sql: string, params?: unknown[]) => {
+        dbQueries.push({ sql, params });
+        if (sql.includes("SELECT id, status, original_filename")) {
+          return {
+            rows: [
+              {
+                id: basePayload.file_id,
+                status: FileStatus.QUEUED,
+                original_filename: "lab-exam",
+                processing_lease_expires_at: null,
+                processing_attempts: 0,
+              },
+            ],
+            rowCount: 1,
+          };
+        }
+        if (sql.includes("RETURNING id")) {
+          return { rows: [{ id: "99999999-9999-4999-8999-999999999999" }], rowCount: 1 };
+        }
+        return { rows: [], rowCount: 1 };
+      }),
+      release: mock(() => {}),
+    };
+
+    const db = {
+      connect: mock(async () => client),
+      query: mock(async (sql: string, params?: unknown[]) => {
+        dbQueries.push({ sql, params });
+        if (sql.includes("INSERT INTO llm_requests")) {
+          return { rows: [{ id: "88888888-8888-4888-8888-888888888888" }], rowCount: 1 };
+        }
+        return { rows: [], rowCount: 1 };
+      }),
+    } as unknown as Database;
+
+    return { db, dbQueries };
+  }
+
+  function createSpyProvider(withVision = true) {
+    const processDocument = mock(async () => ({
+      model: "spy-model",
+      prompt_version: "v1",
+      normalizer_version: "v1",
+      data: { collection_date: "2026-12-15", lab_name: "Binderlex", observations: [] },
+    }));
+    const processMultimodalDocument = mock(async () => ({
+      model: "spy-vision-model",
+      prompt_version: "v1",
+      normalizer_version: "v1",
+      data: { collection_date: "2026-12-15", lab_name: "Binderlex Vision", observations: [] },
+    }));
+    const provider: LLMProvider = {
+      provider: LLMProviderType.MOCK,
+      model: "spy-model",
+      getQuota: () => null,
+      processDocument,
+      ...(withVision ? { processMultimodalDocument } : {}),
+    };
+    return { provider, processDocument, processMultimodalDocument };
+  }
+
+  it("routes DIGITAL_PDF to fast text processDocument and records documentCategory in logs", async () => {
+    const { db } = createFullDbMock();
+    const { provider, processDocument, processMultimodalDocument } = createSpyProvider(true);
+    const { logger, logs } = createRecordingLogger();
+
+    await processFileJob(basePayload, {
+      db,
+      storage: {
+        getFile: mock(async () => buildStandardLabReportPdf()),
+      } as unknown as StorageClient,
+      logger,
+      llmProvider: provider,
+    });
+
+    expect(processDocument).toHaveBeenCalledTimes(1);
+    expect(processMultimodalDocument).not.toHaveBeenCalled();
+
+    const classified = logs.find((entry) => entry.msg === "Document classified for extraction");
+    expect(classified?.data?.documentCategory).toBe(DocumentCategory.DIGITAL_PDF);
+    expect(classified?.data?.mimeType).toBe("application/pdf");
+
+    const completed = logs.find((entry) => entry.msg === "File processing completed successfully");
+    expect(completed?.data?.documentCategory).toBe(DocumentCategory.DIGITAL_PDF);
+  });
+
+  it("routes PNG IMAGE directly to processMultimodalDocument without PDF parsing", async () => {
+    const { db } = createFullDbMock();
+    const { provider, processDocument, processMultimodalDocument } = createSpyProvider(true);
+    const { logger, logs } = createRecordingLogger();
+    const pngBuffer = buildSyntheticPngBuffer();
+
+    await processFileJob(basePayload, {
+      db,
+      storage: { getFile: mock(async () => pngBuffer) } as unknown as StorageClient,
+      logger,
+      llmProvider: provider,
+    });
+
+    expect(processDocument).not.toHaveBeenCalled();
+    expect(processMultimodalDocument).toHaveBeenCalledTimes(1);
+    expect(processMultimodalDocument).toHaveBeenCalledWith({
+      buffer: pngBuffer,
+      mimeType: "image/png",
+      fileName: "lab-exam",
+      extractedText: undefined,
+      documentCategory: DocumentCategory.IMAGE,
+    });
+
+    const classified = logs.find((entry) => entry.msg === "Document classified for extraction");
+    expect(classified?.data?.documentCategory).toBe(DocumentCategory.IMAGE);
+  });
+
+  it("routes SCANNED_PDF to processMultimodalDocument instead of failing EMPTY_TEXT", async () => {
+    const { db } = createFullDbMock();
+    const { provider, processDocument, processMultimodalDocument } = createSpyProvider(true);
+    const { logger, logs } = createRecordingLogger();
+    const scannedPdf = buildScannedImageOnlyPdf();
+
+    await processFileJob(basePayload, {
+      db,
+      storage: { getFile: mock(async () => scannedPdf) } as unknown as StorageClient,
+      logger,
+      llmProvider: provider,
+    });
+
+    expect(processDocument).not.toHaveBeenCalled();
+    expect(processMultimodalDocument).toHaveBeenCalledTimes(1);
+    expect(processMultimodalDocument).toHaveBeenCalledWith(
+      expect.objectContaining({
+        mimeType: "application/pdf",
+        documentCategory: DocumentCategory.SCANNED_PDF,
+      }),
+    );
+
+    const classified = logs.find((entry) => entry.msg === "Document classified for extraction");
+    expect(classified?.data?.documentCategory).toBe(DocumentCategory.SCANNED_PDF);
+  });
+
+  it("routes HYBRID_PDF to processMultimodalDocument with supplementary extracted text", async () => {
+    const { db } = createFullDbMock();
+    const { provider, processDocument, processMultimodalDocument } = createSpyProvider(true);
+    const { logger, logs } = createRecordingLogger();
+    const hybridPdf = buildHybridLabReportPdf();
+
+    await processFileJob(basePayload, {
+      db,
+      storage: { getFile: mock(async () => hybridPdf) } as unknown as StorageClient,
+      logger,
+      llmProvider: provider,
+    });
+
+    expect(processDocument).not.toHaveBeenCalled();
+    expect(processMultimodalDocument).toHaveBeenCalledTimes(1);
+    const callArg = (processMultimodalDocument.mock.calls as unknown[][])[0]?.[0] as {
+      documentCategory: DocumentCategory;
+      extractedText?: string;
+    };
+    expect(callArg.documentCategory).toBe(DocumentCategory.HYBRID_PDF);
+    expect(callArg.extractedText).toContain("BINDERLEX");
+
+    const classified = logs.find((entry) => entry.msg === "Document classified for extraction");
+    expect(classified?.data?.documentCategory).toBe(DocumentCategory.HYBRID_PDF);
+  });
+
+  it("fails terminally with UNSUPPORTED_FILE_FORMAT for invalid magic bytes", async () => {
+    const { db, dbQueries } = createFullDbMock();
+    const { provider, processDocument, processMultimodalDocument } = createSpyProvider(true);
+    const { logger } = createRecordingLogger();
+
+    await expect(
+      processFileJob(basePayload, {
+        db,
+        storage: { getFile: mock(async () => UNSUPPORTED_TEXT_BUFFER) } as unknown as StorageClient,
+        logger,
+        llmProvider: provider,
+      }),
+    ).rejects.toBeInstanceOf(UnsupportedFileFormatError);
+
+    expect(processDocument).not.toHaveBeenCalled();
+    expect(processMultimodalDocument).not.toHaveBeenCalled();
+
+    const terminalUpdate = dbQueries.find(
+      (q) =>
+        q.sql.includes("UPDATE files") &&
+        q.params?.[0] === FileStatus.FAILED_TERMINAL &&
+        q.params?.[1] === UNSUPPORTED_FILE_FORMAT_ERROR_CODE,
+    );
+    expect(terminalUpdate).toBeDefined();
+  });
+
+  it("fails terminally with VISION_UNSUPPORTED when provider lacks multimodal support for an image", async () => {
+    const { db, dbQueries } = createFullDbMock();
+    const { provider, processDocument } = createSpyProvider(false);
+    const { logger } = createRecordingLogger();
+
+    await expect(
+      processFileJob(basePayload, {
+        db,
+        storage: {
+          getFile: mock(async () => buildSyntheticPngBuffer()),
+        } as unknown as StorageClient,
+        logger,
+        llmProvider: provider,
+      }),
+    ).rejects.toBeInstanceOf(VisionUnsupportedError);
+
+    expect(processDocument).not.toHaveBeenCalled();
+
+    const terminalUpdate = dbQueries.find(
+      (q) =>
+        q.sql.includes("UPDATE files") &&
+        q.params?.[0] === FileStatus.FAILED_TERMINAL &&
+        q.params?.[1] === VISION_UNSUPPORTED_ERROR_CODE,
+    );
+    expect(terminalUpdate).toBeDefined();
   });
 });

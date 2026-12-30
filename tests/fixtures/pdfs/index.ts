@@ -288,12 +288,10 @@ export function buildMultiPageNoisyLabReportPdf(): Buffer {
   ]);
 }
 
-/**
- * Generates a valid PDF 1.4 containing a minimal 1x1 raster XObject image and
- * zero selectable text operators (simulates a scanned/image-only lab report).
- */
-export function buildScannedImageOnlyPdf(): Buffer {
+function buildPdfWithImageAndText(lines: string[]): Buffer {
+  const textOps = lines.length > 0 ? `${buildTextStream(lines)}\n` : "";
   const drawImageOps = "q 200 0 0 200 100 500 cm /Im1 Do Q\n";
+  const pageOps = `${textOps}${drawImageOps}`;
   // 1x1 grayscale pixel (0xFF = white)
   const imageStreamBytes = Buffer.from([0xff]);
   const header = "%PDF-1.4\n";
@@ -309,15 +307,16 @@ export function buildScannedImageOnlyPdf(): Buffer {
 
   pushObj(Buffer.from("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n", "utf-8"));
   pushObj(Buffer.from("2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n", "utf-8"));
+  const fontResource = lines.length > 0 ? " /Font << /F1 6 0 R >>" : "";
   pushObj(
     Buffer.from(
-      "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /XObject << /Im1 5 0 R >> >> >>\nendobj\n",
+      `3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /XObject << /Im1 5 0 R >>${fontResource} >> >>\nendobj\n`,
       "utf-8",
     ),
   );
   pushObj(
     Buffer.from(
-      `4 0 obj\n<< /Length ${Buffer.byteLength(drawImageOps, "utf-8")} >>\nstream\n${drawImageOps}endstream\nendobj\n`,
+      `4 0 obj\n<< /Length ${Buffer.byteLength(pageOps, "utf-8")} >>\nstream\n${pageOps}endstream\nendobj\n`,
       "utf-8",
     ),
   );
@@ -331,6 +330,14 @@ export function buildScannedImageOnlyPdf(): Buffer {
       Buffer.from("\nendstream\nendobj\n", "utf-8"),
     ]),
   );
+  if (lines.length > 0) {
+    pushObj(
+      Buffer.from(
+        "6 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n",
+        "utf-8",
+      ),
+    );
+  }
 
   const xrefStart = byteOffset;
   const xrefLines = ["xref", `0 ${offsets.length}`, "0000000000 65535 f "];
@@ -348,6 +355,47 @@ export function buildScannedImageOnlyPdf(): Buffer {
   parts.push(Buffer.from(trailer, "utf-8"));
 
   return Buffer.concat(parts);
+}
+
+/**
+ * Generates a valid PDF 1.4 containing a minimal 1x1 raster XObject image and
+ * zero selectable text operators (simulates a scanned/image-only lab report).
+ */
+export function buildScannedImageOnlyPdf(): Buffer {
+  return buildPdfWithImageAndText([]);
+}
+
+/**
+ * Generates a valid hybrid PDF 1.4 containing short header/footer text (between
+ * 50 and 250 chars) plus an embedded raster XObject image (e.g. scanned table).
+ */
+export function buildHybridLabReportPdf(): Buffer {
+  return buildPdfWithImageAndText([
+    "LABORATORIO BINDERLEX DIAGNOSTICS",
+    "Collection Date: 2026-12-15 | Sample ID: HYB-001",
+    "Results attached as scanned image below.",
+  ]);
+}
+
+/**
+ * Generates a valid digital PDF 1.4 containing rich clinical text (>300 chars)
+ * plus a small embedded logo image XObject (must classify as DIGITAL_PDF, not HYBRID_PDF).
+ */
+export function buildDigitalPdfWithLogo(runTag = "digital-logo"): Buffer {
+  return buildPdfWithImageAndText([
+    "HEALTH VITALS CLINICAL LABORATORY REPORT",
+    `Sample ID: ${runTag} | Collection Date: 2026-12-15`,
+    "Patient: Synthetic Test Subject | Lab: Binderlex Diagnostics",
+    "------------------------------------------------------------",
+    "GLUCOSE METABOLISM:",
+    "  Glicose (Fasting Glucose): 94.0 mg/dL (Ref: 70 - 99 mg/dL)",
+    "  HbA1c (Glycated Hemoglobin): 5.3 % (Ref: 4.0 - 5.6 %)",
+    "LIPID PANEL:",
+    "  Colesterol Total (Total Cholesterol): 182.0 mg/dL (Ref: < 200 mg/dL)",
+    "  HDL Colesterol: 52.0 mg/dL (Ref: 40 - 60 mg/dL)",
+    "  LDL Colesterol: 108.0 mg/dL (Ref: < 130 mg/dL)",
+    "  Triglicerideos: 110.0 mg/dL (Ref: < 150 mg/dL)",
+  ]);
 }
 
 /**

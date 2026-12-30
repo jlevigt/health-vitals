@@ -1,8 +1,11 @@
 import {
   ErrorCode,
+  FILE_MIME_TYPE_EXTENSIONS,
   type FileUploadItem,
   type FileUploadUrlResponse,
+  isSupportedFileMimeType,
   type RequestUploadResponse,
+  SUPPORTED_FILE_MIME_TYPES,
 } from "@health-vitals/contracts";
 import type { Database, Logger, StorageClient } from "@health-vitals/platform";
 import { AppError, Buckets } from "@health-vitals/platform";
@@ -24,6 +27,16 @@ export class RequestUploadService {
     this.logger.info(`Requesting upload URLs for ${files.length} files`, {
       userId,
     });
+
+    for (const file of files) {
+      if (!isSupportedFileMimeType(file.content_type)) {
+        throw new AppError(
+          `Unsupported file type '${file.content_type}'. Allowed MIME types: ${SUPPORTED_FILE_MIME_TYPES.join(", ")}`,
+          400,
+          ErrorCode.INVALID_FILE_TYPE,
+        );
+      }
+    }
 
     const client = await this.db.connect();
     const results: FileUploadUrlResponse[] = [];
@@ -51,7 +64,8 @@ export class RequestUploadService {
 
       for (const file of files) {
         const fileId = uuidv4();
-        const objectKey = `${userId}/${fileId}.pdf`;
+        const extension = FILE_MIME_TYPE_EXTENSIONS[file.content_type];
+        const objectKey = `${userId}/${fileId}${extension}`;
         const expiresAt = new Date(Date.now() + SIGNED_URL_EXPIRES_IN * 1000);
 
         // Insert file record in CREATED state

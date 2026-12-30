@@ -9,6 +9,7 @@
  */
 
 import {
+  DocumentCategory,
   EXTRACTION_PROMPT_VERSION,
   FileStatus,
   type LLMProviderResponse,
@@ -16,8 +17,22 @@ import {
   type LLMResult,
   type ModelQuota,
   NORMALIZER_VERSION,
+  type SupportedFileMimeType,
 } from "@health-vitals/contracts";
 import type { Database, LLMProvider, Logger } from "@health-vitals/platform";
+
+export const VISION_UNSUPPORTED_ERROR_CODE = "VISION_UNSUPPORTED";
+
+export class VisionUnsupportedError extends Error {
+  readonly code = VISION_UNSUPPORTED_ERROR_CODE;
+
+  constructor(provider: LLMProviderType, model: string, documentCategory: DocumentCategory) {
+    super(
+      `LLM provider '${provider}' (model '${model}') does not support multimodal vision extraction for ${documentCategory}`,
+    );
+    this.name = "VisionUnsupportedError";
+  }
+}
 
 export class JobAbortedError extends Error {
   constructor(message = "Job aborted due to worker shutdown") {
@@ -47,15 +62,78 @@ export class LeaseLostError extends Error {
   }
 }
 
+export interface MultimodalExtractionPayload {
+  buffer: Buffer;
+  mimeType: SupportedFileMimeType;
+  documentCategory: DocumentCategory;
+}
+
 export interface ProcessWithLlmOptions {
   attemptId?: string;
   signal?: AbortSignal;
+  documentCategory?: DocumentCategory;
+  multimodal?: MultimodalExtractionPayload;
 }
 
 function assertNotAborted(signal?: AbortSignal): void {
   if (signal?.aborted) {
     throw new JobAbortedError();
   }
+}
+
+async function invokeProvider(
+  llmProvider: LLMProvider,
+  extractedText: string,
+  filename: string,
+  useMultimodal: boolean,
+  multimodal?: MultimodalExtractionPayload,
+): Promise<LLMProviderResponse> {
+  if (!useMultimodal) {
+    return llmProvider.processDocument(extractedText, filename);
+  }
+  if (!llmProvider.processMultimodalDocument || !multimodal) {
+    throw new VisionUnsupportedError(
+      llmProvider.provider,
+      llmProvider.model,
+      multimodal?.documentCategory ?? DocumentCategory.IMAGE,
+    );
+  }
+  return llmProvider.processMultimodalDocument({
+    buffer: multimodal.buffer,
+    mimeType: multimodal.mimeType,
+    fileName: filename,
+    extractedText: extractedText.trim().length > 0 ? extractedText : undefined,
+    documentCategory: multimodal.documentCategory,
+  });
+}
+
+async function ensureVisionSupported(
+  db: Database,
+  fileId: string,
+  llmProvider: LLMProvider,
+  documentCategory: DocumentCategory,
+  logger: Logger,
+  attemptId?: string,
+): Promise<void> {
+  if (documentCategory === DocumentCategory.DIGITAL_PDF || llmProvider.processMultimodalDocument) {
+    return;
+  }
+
+  logger.error("Active LLM provider does not support multimodal vision extraction", {
+    fileId,
+    provider: llmProvider.provider,
+    model: llmProvider.model,
+    documentCategory,
+    errorCode: VISION_UNSUPPORTED_ERROR_CODE,
+  });
+  await markFileFailed(
+    db,
+    fileId,
+    FileStatus.FAILED_TERMINAL,
+    VISION_UNSUPPORTED_ERROR_CODE,
+    attemptId,
+  );
+  throw new VisionUnsupportedError(llmProvider.provider, llmProvider.model, documentCategory);
 }
 
 export async function processWithLlm(
@@ -72,8 +150,14 @@ export async function processWithLlm(
   const quota = llmProvider.getQuota();
   const attemptId = options?.attemptId;
   const signal = options?.signal;
+  const documentCategory =
+    options?.documentCategory ??
+    options?.multimodal?.documentCategory ??
+    DocumentCategory.DIGITAL_PDF;
+  const useMultimodal = documentCategory !== DocumentCategory.DIGITAL_PDF;
 
   assertNotAborted(signal);
+  await ensureVisionSupported(db, fileId, llmProvider, documentCategory, logger, attemptId);
 
   // Check rate limits if provider/model enforces a quota (bypassed for mock and local Ollama)
   if (quota !== null) {
@@ -109,7 +193,13 @@ export async function processWithLlm(
   let providerResponse: LLMProviderResponse;
 
   try {
-    providerResponse = await llmProvider.processDocument(extractedText, filename);
+    providerResponse = await invokeProvider(
+      llmProvider,
+      extractedText,
+      filename,
+      useMultimodal,
+      options?.multimodal,
+    );
   } catch (llmError: unknown) {
     const latency = Date.now() - startTime;
     const errorMessage = llmError instanceof Error ? llmError.message : String(llmError);
@@ -118,6 +208,7 @@ export async function processWithLlm(
       fileId,
       provider,
       model,
+      documentCategory,
       promptVersion: EXTRACTION_PROMPT_VERSION,
       normalizerVersion: NORMALIZER_VERSION,
       latencyMs: latency,
@@ -180,6 +271,7 @@ export async function processWithLlm(
   await persistReportAndObservations(db, fileId, response, logger, attemptId, {
     promptVersion: effectivePromptVersion,
     normalizerVersion: effectiveNormalizerVersion,
+    documentCategory,
   });
 }
 
@@ -247,7 +339,11 @@ async function persistReportAndObservations(
   response: LLMResult,
   logger: Logger,
   attemptId?: string,
-  versionMeta?: { promptVersion: string; normalizerVersion: string },
+  versionMeta?: {
+    promptVersion: string;
+    normalizerVersion: string;
+    documentCategory?: DocumentCategory;
+  },
 ): Promise<void> {
   const client = await db.connect();
   try {
@@ -311,6 +407,7 @@ async function persistReportAndObservations(
       fileId,
       reportId,
       observationsCount: response.observations.length,
+      documentCategory: versionMeta?.documentCategory,
       promptVersion: versionMeta?.promptVersion,
       normalizerVersion: versionMeta?.normalizerVersion,
     });

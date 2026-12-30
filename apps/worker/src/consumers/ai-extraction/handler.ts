@@ -10,9 +10,16 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { type FileProcessJobPayload, FileStatus } from "@health-vitals/contracts";
+import { DocumentCategory, type FileProcessJobPayload, FileStatus } from "@health-vitals/contracts";
 import type { Database, LLMProvider, Logger, StorageClient } from "@health-vitals/platform";
 import { Buckets } from "@health-vitals/platform";
+import {
+  classifyDocument,
+  type DocumentClassification,
+  detectMimeTypeFromMagicBytes,
+  UNSUPPORTED_FILE_FORMAT_ERROR_CODE,
+  UnsupportedFileFormatError,
+} from "./document-taxonomy.ts";
 import { JobAbortedError, processWithLlm } from "./llm-processor.ts";
 import { extractTextFromPdf } from "./pdf-extractor.ts";
 
@@ -216,44 +223,59 @@ async function downloadFileBuffer(
   }
 }
 
-async function parsePdfOrFail(
+async function sniffAndClassifyFile(
   fileBuffer: Buffer,
   db: Database,
   fileId: string,
   attemptId: string,
   logger: Logger,
   signal?: AbortSignal,
-): Promise<string> {
+): Promise<{ classification: DocumentClassification; extractedText: string }> {
   if (signal?.aborted) {
     throw new JobAbortedError();
   }
 
-  try {
-    const extractedText = await extractTextFromPdf(fileBuffer);
-
-    if (!extractedText || extractedText.trim().length < 50) {
-      await setFileFailed(db, fileId, FileStatus.FAILED_TERMINAL, "EMPTY_TEXT", attemptId);
-      throw new Error("No meaningful text extracted from PDF");
-    }
-
-    logger.info("Text extracted from PDF", {
+  const detectedMime = detectMimeTypeFromMagicBytes(fileBuffer);
+  if (!detectedMime) {
+    logger.error("Unsupported file format rejected by magic-byte inspection", {
       fileId,
-      textLength: extractedText.length,
+      errorCode: UNSUPPORTED_FILE_FORMAT_ERROR_CODE,
+      sizeBytes: fileBuffer.length,
     });
-    return extractedText;
+    await setFileFailed(
+      db,
+      fileId,
+      FileStatus.FAILED_TERMINAL,
+      UNSUPPORTED_FILE_FORMAT_ERROR_CODE,
+      attemptId,
+    );
+    throw new UnsupportedFileFormatError();
+  }
+
+  if (detectedMime !== "application/pdf") {
+    const classification = classifyDocument(fileBuffer);
+    return { classification, extractedText: "" };
+  }
+
+  let extractedText: string;
+  try {
+    extractedText = await extractTextFromPdf(fileBuffer);
   } catch (parseError: unknown) {
     if (isAbortError(parseError, signal)) {
       throw new JobAbortedError();
     }
-    if (
-      parseError instanceof Error &&
-      parseError.message === "No meaningful text extracted from PDF"
-    ) {
-      throw parseError;
-    }
     await setFileFailed(db, fileId, FileStatus.FAILED_RETRYABLE, "PDF_PARSE_ERROR", attemptId);
     throw parseError;
   }
+
+  const classification = classifyDocument(fileBuffer, extractedText);
+  logger.info("Text extracted from PDF", {
+    fileId,
+    textLength: extractedText.length,
+    documentCategory: classification.documentCategory,
+  });
+
+  return { classification, extractedText };
 }
 
 export async function processFileJob(
@@ -303,7 +325,7 @@ export async function processFileJob(
       signal,
     );
 
-    const extractedText = await parsePdfOrFail(
+    const { classification, extractedText } = await sniffAndClassifyFile(
       fileBuffer,
       db,
       file_id,
@@ -311,6 +333,16 @@ export async function processFileJob(
       attemptLogger,
       signal,
     );
+
+    attemptLogger.info("Document classified for extraction", {
+      fileId: file_id,
+      documentCategory: classification.documentCategory,
+      mimeType: classification.mimeType,
+      extractedTextLength: classification.extractedTextLength,
+      hasEmbeddedImages: classification.hasEmbeddedImages,
+    });
+
+    const isMultimodal = classification.documentCategory !== DocumentCategory.DIGITAL_PDF;
 
     await processWithLlm(
       db,
@@ -323,12 +355,23 @@ export async function processFileJob(
       {
         attemptId: claim.attemptId,
         signal,
+        documentCategory: classification.documentCategory,
+        ...(isMultimodal
+          ? {
+              multimodal: {
+                buffer: fileBuffer,
+                mimeType: classification.mimeType,
+                documentCategory: classification.documentCategory,
+              },
+            }
+          : {}),
       },
     );
 
     attemptLogger.info("File processing completed successfully", {
       fileId: file_id,
       attemptId: claim.attemptId,
+      documentCategory: classification.documentCategory,
     });
   } finally {
     clearInterval(heartbeat);

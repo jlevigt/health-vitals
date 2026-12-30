@@ -1,4 +1,5 @@
 import { describe, expect, it, mock } from "bun:test";
+import { ErrorCode, type FileUploadItem } from "@health-vitals/contracts";
 import type { Database, Logger, StorageClient } from "@health-vitals/platform";
 import { AppError } from "@health-vitals/platform";
 import { RequestUploadService } from "./service.ts";
@@ -188,5 +189,90 @@ describe("RequestUploadService", () => {
     expect(caughtError).toBeInstanceOf(AppError);
     expect((caughtError as AppError).statusCode).toBe(413);
     expect(client.release).toHaveBeenCalledTimes(1);
+  });
+
+  it("generates matching S3 object key extensions and signed URL content types for PNG, JPEG, and WebP", async () => {
+    const client = {
+      query: mock(async (sql: string) => {
+        if (sql.includes("SUM(size_bytes)")) {
+          return { rows: [{ used_bytes: "0" }], rowCount: 1 };
+        }
+        return { rows: [], rowCount: 1 };
+      }),
+      release: mock(() => {}),
+    };
+    const db = {
+      connect: mock(async () => client),
+    } as unknown as Database;
+
+    const getSignedUploadUrl = mock(
+      async (bucket: string, key: string) => `https://storage.example.com/${bucket}/${key}`,
+    );
+    const storage = { getSignedUploadUrl } as unknown as StorageClient;
+
+    const service = new RequestUploadService(db, storage, createLoggerMock(), "lab-reports");
+    const userId = "dc3bfc69-8a5a-4b85-9ed7-b9eda7dbd5fc";
+    const result = await service.execute(userId, [
+      { original_filename: "lab-photo.png", size_bytes: 1024, content_type: "image/png" },
+      { original_filename: "lab-scan.jpeg", size_bytes: 2048, content_type: "image/jpeg" },
+      { original_filename: "lab-mobile.webp", size_bytes: 512, content_type: "image/webp" },
+    ]);
+
+    expect(result.files).toHaveLength(3);
+    expect(result.files[0]?.object_key).toBe(`${userId}/${result.files[0]?.file_id}.png`);
+    expect(result.files[1]?.object_key).toBe(`${userId}/${result.files[1]?.file_id}.jpg`);
+    expect(result.files[2]?.object_key).toBe(`${userId}/${result.files[2]?.file_id}.webp`);
+
+    expect(getSignedUploadUrl).toHaveBeenNthCalledWith(
+      1,
+      "lab-reports",
+      result.files[0]?.object_key,
+      3600,
+      "image/png",
+    );
+    expect(getSignedUploadUrl).toHaveBeenNthCalledWith(
+      2,
+      "lab-reports",
+      result.files[1]?.object_key,
+      3600,
+      "image/jpeg",
+    );
+    expect(getSignedUploadUrl).toHaveBeenNthCalledWith(
+      3,
+      "lab-reports",
+      result.files[2]?.object_key,
+      3600,
+      "image/webp",
+    );
+  });
+
+  it("rejects unsupported MIME types with ErrorCode.INVALID_FILE_TYPE before opening a DB connection", async () => {
+    const connect = mock(async () => {
+      throw new Error("DB connect should not be called for invalid MIME type");
+    });
+    const db = { connect } as unknown as Database;
+    const getSignedUploadUrl = mock(async () => "");
+    const storage = { getSignedUploadUrl } as unknown as StorageClient;
+
+    const service = new RequestUploadService(db, storage, createLoggerMock(), "lab-reports");
+
+    let caughtError: unknown;
+    try {
+      await service.execute("dc3bfc69-8a5a-4b85-9ed7-b9eda7dbd5fc", [
+        {
+          original_filename: "vector.svg",
+          size_bytes: 100,
+          content_type: "image/svg+xml" as unknown as FileUploadItem["content_type"],
+        },
+      ]);
+    } catch (error) {
+      caughtError = error;
+    }
+
+    expect(caughtError).toBeInstanceOf(AppError);
+    expect((caughtError as AppError).statusCode).toBe(400);
+    expect((caughtError as AppError).code).toBe(ErrorCode.INVALID_FILE_TYPE);
+    expect(connect).not.toHaveBeenCalled();
+    expect(getSignedUploadUrl).not.toHaveBeenCalled();
   });
 });

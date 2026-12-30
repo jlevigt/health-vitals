@@ -1,4 +1,4 @@
-import { GoogleGenAI, Type } from "@google/genai";
+import { GoogleGenAI, type Part, Type } from "@google/genai";
 import {
   DEFAULT_EXAM_EXTRACTION_MODEL,
   DEFAULT_EXTRACTION_SEED,
@@ -28,18 +28,14 @@ import {
   resolveCircuitBreaker,
 } from "../resilience/index.ts";
 import { normalizeBiomarker } from "./biomarker-normalizer.ts";
-import type { LLMProvider } from "./interface.ts";
+import type { LLMProvider, MultimodalDocumentInput } from "./interface.ts";
 import { reconcileObservationUnits } from "./unit-normalizer.ts";
 
-/**
- * Shared prompt builder for clinical exam extraction
- */
-export function buildExtractionPrompt(extractedText: string, fileName: string): string {
+function buildExtractionRulesLines(): string[] {
   const categoriesList = OBSERVATION_CATEGORIES.map((c) => `'${c}'`).join(", ");
   const baseUnitsList = OBSERVATION_BASE_UNITS.map((u) => `'${u}'`).join(", ");
 
   return [
-    "Analyze the entire following lab report text and the provided file name. Return a SINGLE JSON object that represents the whole document.",
     "Do not create multiple objects or an array. The object MUST contain a 'collection_date' in YYYY-MM-DD format. The 'lab_name' is optional.",
     "Aggregate ALL measurements from all sections of the report into a single 'observations' array.",
     "For each measurement, extract:",
@@ -61,10 +57,116 @@ export function buildExtractionPrompt(extractedText: string, fileName: string): 
     "4. AGE/SEX REFERENCE RANGES: When multiple age-stratified reference ranges are listed (e.g. infants, children, 'Adultos'), choose the Adult ('Adultos') reference range unless the report explicitly indicates a pediatric patient.",
     "5. LABORATORY NAME (lab_name): Extract the performing clinical laboratory's name from header, footer, website domain, address, or technical director block (e.g., 'Laboratório Clementino Fraga'). NEVER extract the health insurance / 'Convênio' (such as 'Unimed', 'Unimed Fortaleza', 'Bradesco Saúde', 'Amil', 'SulAmérica') as lab_name.",
     "6. DATES: Ensure 'collection_date' is always valid and in 'YYYY-MM-DD' format. If only a year is found, use 'YYYY-01-01'.",
+  ];
+}
+
+/**
+ * Shared prompt builder for clinical exam extraction from extracted PDF text
+ */
+export function buildExtractionPrompt(extractedText: string, fileName: string): string {
+  return [
+    "Analyze the entire following lab report text and the provided file name. Return a SINGLE JSON object that represents the whole document.",
+    ...buildExtractionRulesLines(),
     `File Name: ${fileName}`,
     `Text: ${extractedText}`,
   ].join("\n");
 }
+
+/**
+ * Shared prompt builder for multimodal vision clinical exam extraction
+ */
+export function buildMultimodalExtractionPrompt(
+  input: Omit<MultimodalDocumentInput, "buffer">,
+): string {
+  const lines = [
+    `Visually inspect the entire attached clinical lab report (${input.documentCategory}, MIME type: ${input.mimeType}) and the provided file name. Return a SINGLE JSON object that represents the whole document.`,
+    ...buildExtractionRulesLines(),
+    `File Name: ${input.fileName}`,
+  ];
+
+  const supplementaryText = input.extractedText?.trim();
+  if (supplementaryText) {
+    lines.push("Supplementary extracted text (use alongside visual inspection):");
+    lines.push(supplementaryText);
+  }
+
+  return lines.join("\n");
+}
+
+const GEMINI_EXTRACTION_RESPONSE_SCHEMA = {
+  type: Type.OBJECT,
+  propertyOrdering: ["collection_date", "lab_name", "observations"],
+  properties: {
+    collection_date: {
+      type: Type.STRING,
+      description: "Date of the exam collection (e.g., YYYY-MM-DD).",
+    },
+    lab_name: { type: Type.STRING, description: "Name of the laboratory." },
+    observations: {
+      type: Type.ARRAY,
+      description: "List of all measurements and their results.",
+      items: {
+        type: Type.OBJECT,
+        propertyOrdering: [
+          "category",
+          "canonical_name",
+          "raw_name",
+          "raw_value",
+          "raw_unit",
+          "normalized_value",
+          "base_unit",
+          "reference_low",
+          "reference_high",
+          "loinc_code",
+          "material",
+        ],
+        properties: {
+          category: {
+            type: Type.STRING,
+            enum: [...OBSERVATION_CATEGORIES],
+          },
+          canonical_name: { type: Type.STRING },
+          raw_name: {
+            type: Type.STRING,
+            description: "Name of the measurement as written in the report.",
+          },
+          loinc_code: { type: Type.STRING, description: "LOINC code, if available." },
+          raw_value: {
+            type: Type.STRING,
+            description: "Value of the measurement, can be numeric or text.",
+          },
+          raw_unit: {
+            type: Type.STRING,
+            description: "Unit of the measurement, if available.",
+          },
+          normalized_value: {
+            type: Type.NUMBER,
+            description:
+              "Numeric value of the measurement (required whenever raw_value is numeric; omit only for qualitative text).",
+          },
+          base_unit: {
+            type: Type.STRING,
+            enum: [...OBSERVATION_BASE_UNITS],
+          },
+          material: {
+            type: Type.STRING,
+            description: "Specimen material (e.g., Blood, Serum).",
+          },
+          reference_low: {
+            type: Type.NUMBER,
+            description: "Lower bound of the reference range.",
+          },
+          reference_high: {
+            type: Type.NUMBER,
+            description: "Upper bound of the reference range.",
+          },
+        },
+        required: ["category", "canonical_name", "raw_name", "raw_value"],
+      },
+    },
+  },
+  required: ["collection_date", "observations"],
+};
 
 const CELL_COUNT_UNIT_PATTERN = /\/mm[³3]|\/[µu]l/i;
 const NUMERIC_CANDIDATE_PATTERN = /^[+-]?\d[\d\s.,]*$/;
@@ -301,93 +403,21 @@ export class GeminiProvider implements LLMProvider {
     return GEMINI_MODEL_QUOTAS[this.model];
   }
 
-  async processDocument(extractedText: string, fileName: string): Promise<LLMProviderResponse> {
-    const prompt = buildExtractionPrompt(extractedText, fileName);
-
+  private async executeGenerateContent(
+    parts: Part[],
+    promptLabel: string,
+  ): Promise<LLMProviderResponse> {
     try {
       const response = await executeWithResilience(
         () =>
           this.ai.models.generateContent({
             model: this.model,
-            contents: [{ role: "user", parts: [{ text: prompt }] }],
+            contents: [{ role: "user", parts }],
             config: {
               temperature: DEFAULT_EXTRACTION_TEMPERATURE,
               seed: DEFAULT_EXTRACTION_SEED,
               responseMimeType: "application/json",
-              responseSchema: {
-                type: Type.OBJECT,
-                propertyOrdering: ["collection_date", "lab_name", "observations"],
-                properties: {
-                  collection_date: {
-                    type: Type.STRING,
-                    description: "Date of the exam collection (e.g., YYYY-MM-DD).",
-                  },
-                  lab_name: { type: Type.STRING, description: "Name of the laboratory." },
-                  observations: {
-                    type: Type.ARRAY,
-                    description: "List of all measurements and their results.",
-                    items: {
-                      type: Type.OBJECT,
-                      propertyOrdering: [
-                        "category",
-                        "canonical_name",
-                        "raw_name",
-                        "raw_value",
-                        "raw_unit",
-                        "normalized_value",
-                        "base_unit",
-                        "reference_low",
-                        "reference_high",
-                        "loinc_code",
-                        "material",
-                      ],
-                      properties: {
-                        category: {
-                          type: Type.STRING,
-                          enum: [...OBSERVATION_CATEGORIES],
-                        },
-                        canonical_name: { type: Type.STRING },
-                        raw_name: {
-                          type: Type.STRING,
-                          description: "Name of the measurement as written in the report.",
-                        },
-                        loinc_code: { type: Type.STRING, description: "LOINC code, if available." },
-                        raw_value: {
-                          type: Type.STRING,
-                          description: "Value of the measurement, can be numeric or text.",
-                        },
-                        raw_unit: {
-                          type: Type.STRING,
-                          description: "Unit of the measurement, if available.",
-                        },
-                        normalized_value: {
-                          type: Type.NUMBER,
-                          description:
-                            "Numeric value of the measurement (required whenever raw_value is numeric; omit only for qualitative text).",
-                        },
-                        base_unit: {
-                          type: Type.STRING,
-                          enum: [...OBSERVATION_BASE_UNITS],
-                        },
-                        material: {
-                          type: Type.STRING,
-                          description: "Specimen material (e.g., Blood, Serum).",
-                        },
-                        reference_low: {
-                          type: Type.NUMBER,
-                          description: "Lower bound of the reference range.",
-                        },
-                        reference_high: {
-                          type: Type.NUMBER,
-                          description: "Upper bound of the reference range.",
-                        },
-                      },
-                      required: ["category", "canonical_name", "raw_name", "raw_value"],
-                    },
-                  },
-                },
-                required: ["collection_date", "observations"],
-              },
+              responseSchema: GEMINI_EXTRACTION_RESPONSE_SCHEMA,
             },
           }),
         {
@@ -405,7 +435,7 @@ export class GeminiProvider implements LLMProvider {
         : undefined;
 
       const jsonText = response.candidates?.[0]?.content?.parts?.[0]?.text;
-      const finalData = parseExtractionResponse(jsonText, prompt, this.logger);
+      const finalData = parseExtractionResponse(jsonText, promptLabel, this.logger);
 
       return {
         data: finalData,
@@ -415,15 +445,36 @@ export class GeminiProvider implements LLMProvider {
         normalizer_version: NORMALIZER_VERSION,
       };
     } catch (error: unknown) {
-      if (error instanceof CircuitOpenError) {
-        throw error;
-      }
-      if (error instanceof AppError) {
+      if (error instanceof CircuitOpenError || error instanceof AppError) {
         throw error;
       }
       const message = error instanceof Error ? error.message : String(error);
       this.logger.error("Error connecting to Gemini API.", { error: message });
       throw new AppError("Error communicating with LLM provider.", 502);
     }
+  }
+
+  async processDocument(extractedText: string, fileName: string): Promise<LLMProviderResponse> {
+    const prompt = buildExtractionPrompt(extractedText, fileName);
+    return this.executeGenerateContent([{ text: prompt }], prompt);
+  }
+
+  async processMultimodalDocument(input: MultimodalDocumentInput): Promise<LLMProviderResponse> {
+    const prompt = buildMultimodalExtractionPrompt({
+      mimeType: input.mimeType,
+      fileName: input.fileName,
+      extractedText: input.extractedText,
+      documentCategory: input.documentCategory,
+    });
+    const parts: Part[] = [
+      {
+        inlineData: {
+          mimeType: input.mimeType,
+          data: input.buffer.toString("base64"),
+        },
+      },
+      { text: prompt },
+    ];
+    return this.executeGenerateContent(parts, prompt);
   }
 }

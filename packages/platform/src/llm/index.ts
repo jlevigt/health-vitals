@@ -7,6 +7,7 @@ export {
 export { createLLMProvider, type LLMProviderConfig } from "./factory.ts";
 export {
   buildExtractionPrompt,
+  buildMultimodalExtractionPrompt,
   type GeminiClientLike,
   GeminiProvider,
   parseExtractionResponse,

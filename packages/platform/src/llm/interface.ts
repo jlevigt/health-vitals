@@ -1,4 +1,21 @@
-import type { LLMProviderResponse, LLMProviderType, ModelQuota } from "@health-vitals/contracts";
+import type {
+  DocumentCategory,
+  LLMProviderResponse,
+  LLMProviderType,
+  ModelQuota,
+  SupportedFileMimeType,
+} from "@health-vitals/contracts";
+
+/**
+ * Input payload for multimodal vision-based document extraction
+ */
+export interface MultimodalDocumentInput {
+  buffer: Buffer;
+  mimeType: SupportedFileMimeType;
+  fileName: string;
+  extractedText?: string;
+  documentCategory: DocumentCategory;
+}
 
 /**
  * LLM provider interface for dependency injection
@@ -26,4 +43,10 @@ export interface LLMProvider {
    * @returns Structured health data and technical usage metrics
    */
   processDocument(extractedText: string, fileName: string): Promise<LLMProviderResponse>;
+
+  /**
+   * Optionally process a document or image via multimodal vision extraction.
+   * Providers without vision support may omit this method.
+   */
+  processMultimodalDocument?(input: MultimodalDocumentInput): Promise<LLMProviderResponse>;
 }

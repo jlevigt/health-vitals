@@ -1,5 +1,10 @@
 import { describe, expect, it } from "bun:test";
-import { ErrorCode, FileStatus } from "@health-vitals/contracts";
+import {
+  DocumentCategory,
+  ErrorCode,
+  FileStatus,
+  SUPPORTED_FILE_MIME_TYPES,
+} from "@health-vitals/contracts";
 import express from "express";
 import request from "supertest";
 import { buildOpenApiDocument } from "./openapi.ts";
@@ -102,6 +107,18 @@ describe("OpenAPI & Swagger UI Docs", () => {
       doc.components.schemas.FileUploadItem?.properties as Record<string, Record<string, unknown>>
     )?.size_bytes;
     expect(fileUploadSizeProp?.maximum).toBe(15 * 1024 * 1024);
+
+    // Verify supported MIME types and document taxonomy enums propagate to OpenAPI
+    expect(doc.components.schemas.SupportedFileMimeType?.enum).toEqual([
+      ...SUPPORTED_FILE_MIME_TYPES,
+    ]);
+    expect(doc.components.schemas.DocumentCategory?.enum).toEqual(Object.values(DocumentCategory));
+
+    const fileUploadContentTypeProp = (
+      doc.components.schemas.FileUploadItem?.properties as Record<string, Record<string, unknown>>
+    )?.content_type;
+    expect(fileUploadContentTypeProp?.enum).toEqual([...SUPPORTED_FILE_MIME_TYPES]);
+    expect(fileUploadContentTypeProp?.default).toBe("application/pdf");
 
     // Verify BulkFileIdsRequest constraints and response schemas
     const bulkFileIdsProp = (

@@ -5,11 +5,80 @@ import {
   BulkReprocessFilesResponseSchema,
   CORRELATION_ID_MAX_LENGTH,
   CorrelationIdSchema,
+  DocumentCategory,
+  DocumentCategorySchema,
+  FILE_MIME_TYPE_EXTENSIONS,
   FileProcessJobPayloadSchema,
   FileUploadItemSchema,
+  isSupportedFileMimeType,
   MAX_BULK_FILE_IDS,
   MAX_FILE_SIZE_BYTES,
+  SUPPORTED_FILE_MIME_TYPES,
 } from "./file.ts";
+
+describe("File Contracts — MIME Types & Document Taxonomy", () => {
+  it("exports SUPPORTED_FILE_MIME_TYPES with PDF and direct image formats", () => {
+    expect(SUPPORTED_FILE_MIME_TYPES).toEqual([
+      "application/pdf",
+      "image/png",
+      "image/jpeg",
+      "image/webp",
+    ]);
+    expect(FILE_MIME_TYPE_EXTENSIONS).toEqual({
+      "application/pdf": ".pdf",
+      "image/png": ".png",
+      "image/jpeg": ".jpg",
+      "image/webp": ".webp",
+    });
+  });
+
+  it("exports DocumentCategory enum covering all four taxonomy categories", () => {
+    expect(Object.values(DocumentCategory)).toEqual([
+      "DIGITAL_PDF",
+      "SCANNED_PDF",
+      "HYBRID_PDF",
+      "IMAGE",
+    ]);
+    for (const category of Object.values(DocumentCategory)) {
+      expect(DocumentCategorySchema.safeParse(category).success).toBe(true);
+    }
+    expect(DocumentCategorySchema.safeParse("UNKNOWN").success).toBe(false);
+  });
+
+  it("defaults omitted content_type to application/pdf for backward compatibility", () => {
+    const parsed = FileUploadItemSchema.safeParse({
+      original_filename: "legacy-client-upload.pdf",
+      size_bytes: 1024,
+    });
+
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data.content_type).toBe("application/pdf");
+    }
+  });
+
+  it("accepts all supported PDF and image MIME types and rejects unsupported ones", () => {
+    for (const mime of SUPPORTED_FILE_MIME_TYPES) {
+      expect(isSupportedFileMimeType(mime)).toBe(true);
+      const parsed = FileUploadItemSchema.safeParse({
+        original_filename: `exam${FILE_MIME_TYPE_EXTENSIONS[mime]}`,
+        size_bytes: 2048,
+        content_type: mime,
+      });
+      expect(parsed.success).toBe(true);
+    }
+
+    for (const badMime of ["image/svg+xml", "image/gif", "text/plain", "application/zip", ""]) {
+      expect(isSupportedFileMimeType(badMime)).toBe(false);
+      const parsed = FileUploadItemSchema.safeParse({
+        original_filename: "bad-file",
+        size_bytes: 2048,
+        content_type: badMime,
+      });
+      expect(parsed.success).toBe(false);
+    }
+  });
+});
 
 describe("File Contracts — Upload Size Guardrails", () => {
   it("exports MAX_FILE_SIZE_BYTES as 15 MB", () => {

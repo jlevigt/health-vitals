@@ -21,17 +21,69 @@ export type FileStatus = (typeof FileStatus)[keyof typeof FileStatus];
 export const FileStatusSchema = z.nativeEnum(FileStatus);
 
 /**
- * Maximum allowed file size for a single PDF upload (15 MB)
+ * Supported MIME types for clinical lab report uploads (PDF and direct images)
+ */
+export const SUPPORTED_FILE_MIME_TYPES = [
+  "application/pdf",
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+] as const;
+
+export type SupportedFileMimeType = (typeof SUPPORTED_FILE_MIME_TYPES)[number];
+
+/**
+ * Zod schema for supported upload MIME types
+ */
+export const SupportedFileMimeTypeSchema = z.enum(SUPPORTED_FILE_MIME_TYPES);
+
+/**
+ * Canonical S3 object key extensions matching supported MIME types
+ */
+export const FILE_MIME_TYPE_EXTENSIONS: Record<SupportedFileMimeType, string> = {
+  "application/pdf": ".pdf",
+  "image/png": ".png",
+  "image/jpeg": ".jpg",
+  "image/webp": ".webp",
+};
+
+/**
+ * Type guard verifying a MIME type string is supported for upload/extraction
+ */
+export function isSupportedFileMimeType(value: string): value is SupportedFileMimeType {
+  return (SUPPORTED_FILE_MIME_TYPES as readonly string[]).includes(value);
+}
+
+/**
+ * Document taxonomy categories used by the extraction worker routing strategy
+ */
+export const DocumentCategory = {
+  DIGITAL_PDF: "DIGITAL_PDF",
+  SCANNED_PDF: "SCANNED_PDF",
+  HYBRID_PDF: "HYBRID_PDF",
+  IMAGE: "IMAGE",
+} as const;
+
+export type DocumentCategory = (typeof DocumentCategory)[keyof typeof DocumentCategory];
+
+/**
+ * Zod schema for document taxonomy category
+ */
+export const DocumentCategorySchema = z.nativeEnum(DocumentCategory);
+
+/**
+ * Maximum allowed file size for a single upload (15 MB)
  */
 export const MAX_FILE_SIZE_BYTES = 15 * 1024 * 1024;
 
 /**
- * Zod schema for a single file upload request item
+ * Zod schema for a single file upload request item.
+ * Defaults `content_type` to `"application/pdf"` when omitted for backward compatibility.
  */
 export const FileUploadItemSchema = z.object({
   original_filename: z.string().min(1).max(255),
   size_bytes: z.number().positive().max(MAX_FILE_SIZE_BYTES),
-  content_type: z.string().default("application/pdf"),
+  content_type: SupportedFileMimeTypeSchema.default("application/pdf"),
 });
 
 export type FileUploadItem = z.infer<typeof FileUploadItemSchema>;

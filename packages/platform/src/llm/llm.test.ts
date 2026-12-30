@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, mock } from "bun:test";
 import {
   DEFAULT_EXTRACTION_SEED,
   DEFAULT_EXTRACTION_TEMPERATURE,
+  DocumentCategory,
   EXTRACTION_PROMPT_VERSION,
   ExamExtractionModel,
   LLMProviderType,
@@ -408,6 +409,170 @@ describe("Platform LLM Providers & Factory", () => {
         CircuitOpenError,
       );
       expect(generateContent).toHaveBeenCalledTimes(2);
+    });
+
+    it("should send inlineData base64 image payload and resilience config in processMultimodalDocument", async () => {
+      let capturedRequest: Record<string, unknown> | undefined;
+
+      const stubClient = {
+        models: {
+          generateContent: mock(async (params: Record<string, unknown>) => {
+            capturedRequest = params;
+            return {
+              usageMetadata: {
+                promptTokenCount: 410,
+                candidatesTokenCount: 90,
+                totalTokenCount: 500,
+              },
+              candidates: [
+                {
+                  content: {
+                    parts: [
+                      {
+                        text: JSON.stringify({
+                          collection_date: "2026-12-15",
+                          lab_name: "Binderlex Diagnostics",
+                          observations: [
+                            {
+                              category: "glucose_metabolism",
+                              canonical_name: "glucose",
+                              raw_name: "Glicose",
+                              raw_value: "94",
+                              raw_unit: "mg/dL",
+                              normalized_value: 94,
+                              base_unit: "mg_dl",
+                              reference_low: 70,
+                              reference_high: 99,
+                            },
+                          ],
+                        }),
+                      },
+                    ],
+                  },
+                },
+              ],
+            };
+          }),
+        },
+      } as unknown as GeminiClientLike;
+
+      const gemini = new GeminiProvider(
+        silentLogger,
+        undefined,
+        ExamExtractionModel.GEMINI_3_5_FLASH_LITE,
+        stubClient,
+      );
+
+      const imageBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x01, 0x02]);
+      const result = await gemini.processMultimodalDocument({
+        buffer: imageBytes,
+        mimeType: "image/png",
+        fileName: "exam-photo.png",
+        documentCategory: DocumentCategory.IMAGE,
+      });
+
+      const contents = capturedRequest?.contents as Array<{
+        role: string;
+        parts: Array<{ inlineData?: { mimeType: string; data: string }; text?: string }>;
+      }>;
+      expect(contents?.[0]?.role).toBe("user");
+      expect(contents?.[0]?.parts[0]?.inlineData).toEqual({
+        mimeType: "image/png",
+        data: imageBytes.toString("base64"),
+      });
+      expect(contents?.[0]?.parts[1]?.text).toContain("IMAGE");
+      expect(contents?.[0]?.parts[1]?.text).toContain("exam-photo.png");
+      expect(contents?.[0]?.parts[1]?.text).not.toContain("Supplementary extracted text");
+
+      const config = capturedRequest?.config as Record<string, unknown> | undefined;
+      expect(config?.temperature).toBe(DEFAULT_EXTRACTION_TEMPERATURE);
+      expect(config?.seed).toBe(DEFAULT_EXTRACTION_SEED);
+      expect(config?.responseMimeType).toBe("application/json");
+      expect(result.usage?.total_tokens).toBe(500);
+      expect(result.data.observations[0]?.canonical_name).toBe("fasting_glucose");
+    });
+
+    it("should append supplementary extracted text for HYBRID_PDF and retry transient errors", async () => {
+      let capturedPrompt = "";
+      let calls = 0;
+
+      const stubClient = {
+        models: {
+          generateContent: mock(async (params: Record<string, unknown>) => {
+            calls += 1;
+            const contents = params.contents as Array<{
+              parts: Array<{ text?: string }>;
+            }>;
+            capturedPrompt = contents[0]?.parts[1]?.text ?? "";
+            if (calls === 1) {
+              throw Object.assign(new Error("Temporary 503"), { status: 503 });
+            }
+            return {
+              candidates: [
+                {
+                  content: {
+                    parts: [
+                      {
+                        text: JSON.stringify({
+                          collection_date: "2026-12-15",
+                          observations: [],
+                        }),
+                      },
+                    ],
+                  },
+                },
+              ],
+            };
+          }),
+        },
+      } as unknown as GeminiClientLike;
+
+      const gemini = new GeminiProvider(
+        silentLogger,
+        undefined,
+        ExamExtractionModel.GEMINI_3_5_FLASH_LITE,
+        stubClient,
+        {
+          retry: {
+            maxRetries: 1,
+            baseDelayMs: 1,
+            maxDelayMs: 10,
+            random: () => 1,
+            sleep: async () => {},
+          },
+        },
+      );
+
+      const pdfBytes = Buffer.from("%PDF-1.4 hybrid");
+      await gemini.processMultimodalDocument({
+        buffer: pdfBytes,
+        mimeType: "application/pdf",
+        fileName: "hybrid-report.pdf",
+        extractedText: "Header text from digital layer",
+        documentCategory: DocumentCategory.HYBRID_PDF,
+      });
+
+      expect(calls).toBe(2);
+      expect(capturedPrompt).toContain("HYBRID_PDF");
+      expect(capturedPrompt).toContain("Supplementary extracted text");
+      expect(capturedPrompt).toContain("Header text from digital layer");
+    });
+  });
+
+  describe("MockLLMProvider", () => {
+    it("should return deterministic structured extraction from processMultimodalDocument", async () => {
+      const mockProvider = new MockLLMProvider();
+      const result = await mockProvider.processMultimodalDocument({
+        buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+        mimeType: "image/png",
+        fileName: "scan.png",
+        documentCategory: DocumentCategory.IMAGE,
+      });
+
+      expect(result.model).toBe("mock-model");
+      expect(result.data.lab_name).toContain("IMAGE");
+      expect(result.data.lab_name).toContain("scan.png");
+      expect(result.data.observations.length).toBeGreaterThan(0);
     });
   });
 

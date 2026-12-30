@@ -9,6 +9,7 @@ import {
   confirmUploadResponseSchema,
   createUserSchema,
   DEFAULT_PAGE_LIMIT,
+  DocumentCategorySchema,
   dashboardCategorySchema,
   dashboardResponseSchema,
   deleteFileResponseSchema,
@@ -33,6 +34,7 @@ import {
   refreshResponseSchema,
   reportSchema,
   requestUploadResponseSchema,
+  SupportedFileMimeTypeSchema,
   trendPointSchema,
   trendSeriesSchema,
   validationErrorResponseSchema,
@@ -202,6 +204,8 @@ export function buildOpenApiDocument(): JsonObject {
 
         // Files
         FileStatus: toOpenApiSchema(FileStatusSchema),
+        SupportedFileMimeType: toOpenApiSchema(SupportedFileMimeTypeSchema),
+        DocumentCategory: toOpenApiSchema(DocumentCategorySchema),
         FileUploadItem: toOpenApiSchema(FileUploadItemSchema),
         RequestUploadBody: toOpenApiSchema(RequestUploadBodySchema),
         ConfirmUploadBody: toOpenApiSchema(ConfirmUploadBodySchema),
@@ -509,7 +513,7 @@ export function buildOpenApiDocument(): JsonObject {
           tags: ["Files"],
           summary: "Request presigned upload URLs",
           description:
-            "Creates file metadata rows in CREATED status and returns time-limited S3 presigned PUT URLs so clients upload PDFs directly to object storage.",
+            "Creates file metadata rows in CREATED status and returns time-limited S3 presigned PUT URLs so clients upload lab report PDFs or images (PNG, JPEG, WebP) directly to object storage. Defaults omitted content_type to application/pdf for backward compatibility.",
           security: [{ bearerAuth: [] }],
           requestBody: {
             required: true,
@@ -520,6 +524,11 @@ export function buildOpenApiDocument(): JsonObject {
                   size_bytes: 524288,
                   content_type: "application/pdf",
                 },
+                {
+                  original_filename: "lab-photo-2026-01.png",
+                  size_bytes: 348160,
+                  content_type: "image/png",
+                },
               ],
             }),
           },
@@ -528,7 +537,7 @@ export function buildOpenApiDocument(): JsonObject {
               description: "Presigned upload URLs created",
               content: jsonContent(schemaRef("RequestUploadResponse")),
             },
-            "400": errorResponse("Invalid request body"),
+            "400": errorResponse("Invalid request body or unsupported file MIME type"),
             "401": errorResponse("Unauthorized"),
             "413": errorResponse("Storage quota exceeded"),
           },

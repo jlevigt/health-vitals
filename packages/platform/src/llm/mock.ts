@@ -1,11 +1,12 @@
 import {
+  type DocumentCategory,
   EXTRACTION_PROMPT_VERSION,
   type LLMProviderResponse,
   LLMProviderType,
   type ModelQuota,
   NORMALIZER_VERSION,
 } from "@health-vitals/contracts";
-import type { LLMProvider } from "./interface.ts";
+import type { LLMProvider, MultimodalDocumentInput } from "./interface.ts";
 
 /**
  * Mock LLM provider for testing and development without API key
@@ -18,10 +19,11 @@ export class MockLLMProvider implements LLMProvider {
     return null;
   }
 
-  async processDocument(_extractedText: string, fileName: string): Promise<LLMProviderResponse> {
-    // Simulate API response time
-    await new Promise((resolve) => setTimeout(resolve, 500));
-
+  private buildMockResponse(
+    fileName: string,
+    documentCategory?: DocumentCategory,
+  ): LLMProviderResponse {
+    const labPrefix = documentCategory ? `Mock Vision Lab (${documentCategory})` : "Mock Lab";
     return {
       model: this.model,
       prompt_version: EXTRACTION_PROMPT_VERSION,
@@ -33,7 +35,7 @@ export class MockLLMProvider implements LLMProvider {
       },
       data: {
         collection_date: new Date().toISOString().split("T")[0],
-        lab_name: `Mock Lab from ${fileName}`,
+        lab_name: `${labPrefix} from ${fileName}`,
         observations: [
           {
             category: "glucose_metabolism",
@@ -70,5 +72,15 @@ export class MockLLMProvider implements LLMProvider {
         ],
       },
     };
+  }
+
+  async processDocument(_extractedText: string, fileName: string): Promise<LLMProviderResponse> {
+    // Simulate API response time
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    return this.buildMockResponse(fileName);
+  }
+
+  async processMultimodalDocument(input: MultimodalDocumentInput): Promise<LLMProviderResponse> {
+    return this.buildMockResponse(input.fileName, input.documentCategory);
   }
 }
