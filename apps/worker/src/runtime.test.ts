@@ -248,6 +248,7 @@ describe("WorkerRuntime DLQ routing (N/N+1 safe)", () => {
         requeuedExpiredLeases: 1,
         terminatedExhausted: 0,
         republishedOrphanedQueued: 2,
+        cleanedAbandonedUploads: 0,
         hasRemainingPendingWork: false,
       }),
       metrics: {

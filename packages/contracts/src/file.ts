@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PaginationQuerySchema } from "./pagination.ts";
 
 /**
  * File status constants matching database CHECK constraint
@@ -57,7 +58,7 @@ export type ConfirmUploadBody = z.infer<typeof ConfirmUploadBodySchema>;
 /**
  * Query params for listing files
  */
-export const ListFilesQuerySchema = z.object({
+export const ListFilesQuerySchema = PaginationQuerySchema.extend({
   status: FileStatusSchema.optional(),
 });
 
@@ -177,6 +178,8 @@ export type FileListItem = z.infer<typeof fileListItemSchema>;
  */
 export const listFilesResponseSchema = z.object({
   files: z.array(fileListItemSchema),
+  next_cursor: z.string().nullable(),
+  has_more: z.boolean(),
 });
 
 export type ListFilesResponse = z.infer<typeof listFilesResponseSchema>;

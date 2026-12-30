@@ -256,6 +256,7 @@ describe("WorkerRuntime lifecycle & resilience", () => {
       requeuedExpiredLeases: 0,
       terminatedExhausted: 0,
       republishedOrphanedQueued: 0,
+      cleanedAbandonedUploads: 0,
       hasRemainingPendingWork: false,
     }));
 
@@ -288,6 +289,7 @@ describe("WorkerRuntime lifecycle & resilience", () => {
         requeuedExpiredLeases: 0,
         terminatedExhausted: 0,
         republishedOrphanedQueued: 0,
+        cleanedAbandonedUploads: 0,
         hasRemainingPendingWork: sweepCalls < 3,
       };
     });
@@ -318,6 +320,7 @@ describe("WorkerRuntime lifecycle & resilience", () => {
       requeuedExpiredLeases: 0,
       terminatedExhausted: 0,
       republishedOrphanedQueued: 0,
+      cleanedAbandonedUploads: 0,
       hasRemainingPendingWork: false,
     }));
 
@@ -421,6 +424,7 @@ describe("WorkerRuntime lifecycle & resilience", () => {
       requeuedExpiredLeases: 0,
       terminatedExhausted: 0,
       republishedOrphanedQueued: 0,
+      cleanedAbandonedUploads: 0,
       hasRemainingPendingWork: false,
     }));
 
@@ -465,6 +469,7 @@ describe("WorkerRuntime lifecycle & resilience", () => {
       requeuedExpiredLeases: 0,
       terminatedExhausted: 0,
       republishedOrphanedQueued: 0,
+      cleanedAbandonedUploads: 0,
       hasRemainingPendingWork: false,
     }));
 

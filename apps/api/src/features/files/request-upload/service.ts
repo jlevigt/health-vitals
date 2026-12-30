@@ -31,6 +31,9 @@ export class RequestUploadService {
     try {
       await client.query("BEGIN");
 
+      // Serialize concurrent quota checks and inserts per user
+      await client.query("SELECT 1 FROM users WHERE id = $1 FOR UPDATE", [userId]);
+
       const incomingBytes = files.reduce((sum, file) => sum + file.size_bytes, 0);
       const usageResult = await client.query<{ used_bytes: string | number | null }>(
         "SELECT COALESCE(SUM(size_bytes), 0) AS used_bytes FROM files WHERE user_id = $1",
@@ -83,7 +86,11 @@ export class RequestUploadService {
 
       return { files: results };
     } catch (error) {
-      await client.query("ROLLBACK");
+      try {
+        await client.query("ROLLBACK");
+      } catch {
+        // Ignore rollback errors so the original error propagates
+      }
       throw error;
     } finally {
       client.release();

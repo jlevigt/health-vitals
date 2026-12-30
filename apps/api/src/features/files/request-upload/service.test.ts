@@ -92,7 +92,12 @@ describe("RequestUploadService", () => {
 
     expect(result.files).toHaveLength(2);
     expect(getSignedUploadUrl).toHaveBeenCalledTimes(2);
-    expect(queries).toContain("COMMIT");
+    expect(queries[0]).toBe("BEGIN");
+    expect(queries[1]).toBe("SELECT 1 FROM users WHERE id = $1 FOR UPDATE");
+    expect(queries[2]).toContain("SUM(size_bytes)");
+    expect(queries[3]).toContain("INSERT INTO files");
+    expect(queries[4]).toContain("INSERT INTO files");
+    expect(queries[5]).toBe("COMMIT");
     expect(client.release).toHaveBeenCalledTimes(1);
   });
 
@@ -141,8 +146,47 @@ describe("RequestUploadService", () => {
       "Storage quota exceeded. Please delete existing files before uploading more.",
     );
     expect(getSignedUploadUrl).not.toHaveBeenCalled();
+    expect(queries.slice(0, 3)).toEqual([
+      "BEGIN",
+      "SELECT 1 FROM users WHERE id = $1 FOR UPDATE",
+      "SELECT COALESCE(SUM(size_bytes), 0) AS used_bytes FROM files WHERE user_id = $1",
+    ]);
     expect(queries.some((sql) => sql.includes("INSERT INTO files"))).toBe(false);
     expect(queries).toContain("ROLLBACK");
+    expect(client.release).toHaveBeenCalledTimes(1);
+  });
+
+  it("preserves the original error and releases the client when ROLLBACK also fails", async () => {
+    const client = {
+      query: mock(async (sql: string) => {
+        if (sql.includes("SUM(size_bytes)")) {
+          return { rows: [{ used_bytes: "10000" }], rowCount: 1 };
+        }
+        if (sql === "ROLLBACK") {
+          throw new Error("connection lost during rollback");
+        }
+        return { rows: [], rowCount: 1 };
+      }),
+      release: mock(() => {}),
+    };
+    const db = {
+      connect: mock(async () => client),
+    } as unknown as Database;
+    const storage = { getSignedUploadUrl: mock(async () => "") } as unknown as StorageClient;
+
+    const service = new RequestUploadService(db, storage, createLoggerMock(), "lab-reports", 1000);
+
+    let caughtError: unknown;
+    try {
+      await service.execute("dc3bfc69-8a5a-4b85-9ed7-b9eda7dbd5fc", [
+        { original_filename: "a.pdf", size_bytes: 10, content_type: "application/pdf" },
+      ]);
+    } catch (error) {
+      caughtError = error;
+    }
+
+    expect(caughtError).toBeInstanceOf(AppError);
+    expect((caughtError as AppError).statusCode).toBe(413);
     expect(client.release).toHaveBeenCalledTimes(1);
   });
 });

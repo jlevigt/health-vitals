@@ -2,6 +2,8 @@ import type {
   BulkDeleteFilesResponse,
   BulkReprocessFilesResponse,
   FileListItem,
+  ListFilesQuery,
+  ListFilesResponse,
 } from "@health-vitals/contracts";
 import { getErrorStatus } from "@/utils/errors";
 import { api } from "./client";
@@ -18,17 +20,48 @@ export interface UploadResponse {
   expires_at: string;
 }
 
+function buildFilesQueryString(params?: ListFilesQuery): string {
+  if (!params) {
+    return "";
+  }
+  const search = new URLSearchParams();
+  if (params.status) {
+    search.set("status", params.status);
+  }
+  if (params.limit !== undefined) {
+    search.set("limit", String(params.limit));
+  }
+  if (params.cursor) {
+    search.set("cursor", params.cursor);
+  }
+  const qs = search.toString();
+  return qs ? `?${qs}` : "";
+}
+
 export const filesApi = {
-  listFiles: async (): Promise<FileListItem[]> => {
+  listFilesPage: async (params?: ListFilesQuery): Promise<ListFilesResponse> => {
     try {
-      const response = await api.get<{ files?: FileListItem[] }>("/v1/files");
-      return response.data?.files ?? [];
+      const response = await api.get<{
+        files?: FileListItem[];
+        next_cursor?: string | null;
+        has_more?: boolean;
+      }>(`/v1/files${buildFilesQueryString(params)}`);
+      return {
+        files: response.data?.files ?? [],
+        next_cursor: response.data?.next_cursor ?? null,
+        has_more: response.data?.has_more ?? false,
+      };
     } catch (err: unknown) {
       if (getErrorStatus(err) === 404) {
-        return [];
+        return { files: [], next_cursor: null, has_more: false };
       }
       throw err;
     }
+  },
+
+  listFiles: async (): Promise<FileListItem[]> => {
+    const page = await filesApi.listFilesPage();
+    return page.files;
   },
 
   getUploadUrls: async (files: FileUploadRequest[]) => {

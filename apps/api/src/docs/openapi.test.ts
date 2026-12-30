@@ -170,6 +170,47 @@ describe("OpenAPI & Swagger UI Docs", () => {
     expect(quotaResp?.description).toContain("Storage quota exceeded");
   });
 
+  it("documents cursor pagination query params, envelopes, and 400 responses on list endpoints", () => {
+    const doc = buildOpenApiDocument() as {
+      components: { schemas: Record<string, Record<string, unknown>> };
+      paths: Record<
+        string,
+        Record<
+          string,
+          {
+            parameters?: Array<{ name: string; in: string }>;
+            responses: Record<string, { description?: string }>;
+          }
+        >
+      >;
+    };
+
+    for (const pathKey of ["/v1/files", "/v1/reports", "/v1/reports/{id}/observations"]) {
+      const op = doc.paths[pathKey]?.get;
+      expect(op).toBeDefined();
+      const paramNames = (op?.parameters ?? []).map((p) => p.name);
+      expect(paramNames).toContain("limit");
+      expect(paramNames).toContain("cursor");
+      expect(op?.responses["400"]).toBeDefined();
+    }
+
+    expect(doc.components.schemas.ListFilesResponse?.required).toEqual([
+      "files",
+      "next_cursor",
+      "has_more",
+    ]);
+    expect(doc.components.schemas.ListReportsResponse?.required).toEqual([
+      "reports",
+      "next_cursor",
+      "has_more",
+    ]);
+    expect(doc.components.schemas.ListObservationsResponse?.required).toEqual([
+      "observations",
+      "next_cursor",
+      "has_more",
+    ]);
+  });
+
   it("does not leak environment secrets or internal credentials in /openapi.json", async () => {
     const res = await request(app).get("/openapi.json");
     const serialized = JSON.stringify(res.body);

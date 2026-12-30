@@ -8,19 +8,43 @@
 
 import { type FileProcessJobPayload, FileStatus } from "@health-vitals/contracts";
 import {
+  Buckets,
   type Database,
   type Logger,
   publishJob,
   type QueueChannel,
   Queues,
+  type StorageClient,
 } from "@health-vitals/platform";
 import { MAX_PROCESSING_ATTEMPTS } from "./consumers/ai-extraction/handler.ts";
+
+export const DEFAULT_ABANDONED_UPLOAD_TTL_MINUTES = 60;
+
+export interface CleanupAbandonedUploadsOptions {
+  ttlMinutes?: number;
+  batchSize?: number;
+}
+
+export interface RecoveryOptions {
+  orphanThresholdMinutes?: number;
+  batchSize?: number;
+  storage?: StorageClient;
+  uploadsBucket?: string;
+  abandonedUploadTtlMinutes?: number;
+}
 
 export interface RecoveryResult {
   requeuedExpiredLeases: number;
   terminatedExhausted: number;
   republishedOrphanedQueued: number;
+  cleanedAbandonedUploads: number;
   hasRemainingPendingWork: boolean;
+}
+
+interface AbandonedUploadRow {
+  id: string;
+  object_key: string;
+  user_id: string;
 }
 
 interface ExpiredLeaseRow {
@@ -178,11 +202,113 @@ async function republishOrphanedQueued(
   return { republishedOrphanedQueued, stillPending };
 }
 
+function isMissingStorageObjectError(error: unknown): boolean {
+  if (!(error instanceof Error)) {
+    return false;
+  }
+  const errWithCode = error as Error & {
+    Code?: string;
+    $metadata?: { httpStatusCode?: number };
+  };
+  const code = errWithCode.name || errWithCode.Code;
+  const status = errWithCode.$metadata?.httpStatusCode;
+  return (
+    code === "NoSuchKey" ||
+    code === "NotFound" ||
+    status === 404 ||
+    /not\s*found|no\s*such\s*key/i.test(error.message)
+  );
+}
+
+async function deleteAbandonedStorageObject(
+  storage: StorageClient,
+  uploadsBucket: string,
+  row: AbandonedUploadRow,
+  logger: Logger,
+): Promise<void> {
+  try {
+    await storage.deleteFile(uploadsBucket, row.object_key);
+  } catch (storageError: unknown) {
+    const errorMessage =
+      storageError instanceof Error ? storageError.message : String(storageError);
+    const logMessage = isMissingStorageObjectError(storageError)
+      ? "Abandoned upload object already missing from storage"
+      : "Abandoned upload DB row deleted, but object removal from storage failed";
+    logger.warn(logMessage, {
+      fileId: row.id,
+      objectKey: row.object_key,
+      bucket: uploadsBucket,
+      error: errorMessage,
+    });
+  }
+}
+
+/**
+ * Sweeps abandoned CREATED file rows older than the configured TTL (default 60 min),
+ * deletes their DB records under FOR UPDATE SKIP LOCKED, and removes orphaned S3 objects
+ * after committing (tolerating already-missing objects with a structured warning).
+ */
+export async function cleanupAbandonedUploads(
+  db: Database,
+  storage: StorageClient,
+  uploadsBucket: string,
+  logger: Logger,
+  options?: CleanupAbandonedUploadsOptions,
+): Promise<number> {
+  const ttlMinutes = options?.ttlMinutes ?? DEFAULT_ABANDONED_UPLOAD_TTL_MINUTES;
+  const batchSize = options?.batchSize ?? 20;
+  const staleRows: AbandonedUploadRow[] = [];
+  const client = await db.connect();
+
+  try {
+    await client.query("BEGIN");
+
+    const staleResult = await client.query<AbandonedUploadRow>(
+      `SELECT id, object_key, user_id
+       FROM files
+       WHERE status = $1
+         AND created_at < now() - ($2 * interval '1 minute')
+       FOR UPDATE SKIP LOCKED
+       LIMIT $3`,
+      [FileStatus.CREATED, ttlMinutes, batchSize],
+    );
+
+    for (const row of staleResult.rows) {
+      await client.query(`DELETE FROM files WHERE id = $1 AND status = $2`, [
+        row.id,
+        FileStatus.CREATED,
+      ]);
+      staleRows.push(row);
+    }
+
+    await client.query("COMMIT");
+  } catch (error: unknown) {
+    await safeRollback(client);
+    throw error;
+  } finally {
+    client.release();
+  }
+
+  for (const row of staleRows) {
+    await deleteAbandonedStorageObject(storage, uploadsBucket, row, logger);
+  }
+
+  if (staleRows.length > 0) {
+    logger.info("Cleaned up abandoned CREATED uploads", {
+      cleanedAbandonedUploads: staleRows.length,
+      ttlMinutes,
+      bucket: uploadsBucket,
+    });
+  }
+
+  return staleRows.length;
+}
+
 export async function recoverStaleAndOrphanedJobs(
   db: Database,
   channel: QueueChannel,
   logger: Logger,
-  options?: { orphanThresholdMinutes?: number; batchSize?: number },
+  options?: RecoveryOptions,
 ): Promise<RecoveryResult> {
   const orphanThresholdMinutes = options?.orphanThresholdMinutes ?? 2;
   const batchSize = options?.batchSize ?? 20;
@@ -202,14 +328,34 @@ export async function recoverStaleAndOrphanedJobs(
     batchSize,
   );
 
+  // 3. Optionally sweep abandoned CREATED uploads when storage is provided
+  const cleanedAbandonedUploads = options?.storage
+    ? await cleanupAbandonedUploads(
+        db,
+        options.storage,
+        options.uploadsBucket ?? Buckets.UPLOADS,
+        logger,
+        {
+          ttlMinutes: options.abandonedUploadTtlMinutes,
+          batchSize,
+        },
+      )
+    : 0;
+
   const hasRemainingPendingWork =
     requeuedExpiredLeases > 0 || republishedOrphanedQueued > 0 || stillPending;
 
-  if (requeuedExpiredLeases > 0 || terminatedExhausted > 0 || republishedOrphanedQueued > 0) {
+  if (
+    requeuedExpiredLeases > 0 ||
+    terminatedExhausted > 0 ||
+    republishedOrphanedQueued > 0 ||
+    cleanedAbandonedUploads > 0
+  ) {
     logger.info("Stale/orphaned job recovery sweep completed", {
       requeuedExpiredLeases,
       terminatedExhausted,
       republishedOrphanedQueued,
+      cleanedAbandonedUploads,
       hasRemainingPendingWork,
     });
   }
@@ -218,6 +364,7 @@ export async function recoverStaleAndOrphanedJobs(
     requeuedExpiredLeases,
     terminatedExhausted,
     republishedOrphanedQueued,
+    cleanedAbandonedUploads,
     hasRemainingPendingWork,
   };
 }

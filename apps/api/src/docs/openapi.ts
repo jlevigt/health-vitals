@@ -8,6 +8,7 @@ import {
   ConfirmUploadBodySchema,
   confirmUploadResponseSchema,
   createUserSchema,
+  DEFAULT_PAGE_LIMIT,
   dashboardCategorySchema,
   dashboardResponseSchema,
   deleteFileResponseSchema,
@@ -21,8 +22,10 @@ import {
   listObservationsResponseSchema,
   listReportsResponseSchema,
   loginResponseSchema,
+  MAX_PAGE_LIMIT,
   messageResponseSchema,
   observationSchema,
+  PaginationQuerySchema,
   passwordChangeSchema,
   passwordRecoveryRequestSchema,
   passwordResetSchema,
@@ -93,6 +96,31 @@ function errorResponse(description: string, schemaName = "ErrorResponse"): JsonO
   };
 }
 
+function paginationQueryParameters(): JsonObject[] {
+  return [
+    {
+      name: "limit",
+      in: "query",
+      required: false,
+      description: `Maximum items to return per page (default ${DEFAULT_PAGE_LIMIT}, max ${MAX_PAGE_LIMIT})`,
+      schema: {
+        type: "integer",
+        minimum: 1,
+        maximum: MAX_PAGE_LIMIT,
+        default: DEFAULT_PAGE_LIMIT,
+      },
+    },
+    {
+      name: "cursor",
+      in: "query",
+      required: false,
+      description:
+        "Opaque base64url pagination cursor returned as next_cursor by the previous page",
+      schema: { type: "string", minLength: 1, maxLength: 512 },
+    },
+  ];
+}
+
 function rateLimitErrorResponse(): JsonObject {
   return {
     description: "Too Many Requests — rate limit exceeded; retry after the Retry-After interval",
@@ -158,6 +186,7 @@ export function buildOpenApiDocument(): JsonObject {
         ErrorCode: toOpenApiSchema(ErrorCodeSchema),
         ErrorResponse: toOpenApiSchema(errorResponseSchema),
         ValidationErrorResponse: toOpenApiSchema(validationErrorResponseSchema),
+        PaginationQuery: toOpenApiSchema(PaginationQuerySchema),
 
         // Auth
         CreateUserRequest: toOpenApiSchema(createUserSchema),
@@ -558,13 +587,14 @@ export function buildOpenApiDocument(): JsonObject {
               description: "Optional FileStatus filter",
               schema: schemaRef("FileStatus"),
             },
+            ...paginationQueryParameters(),
           ],
           responses: {
             "200": {
-              description: "List of uploaded files",
+              description: "Paginated list of uploaded files",
               content: jsonContent(schemaRef("ListFilesResponse")),
             },
-            "400": errorResponse("Invalid status filter"),
+            "400": errorResponse("Invalid status filter, limit, or malformed cursor"),
             "401": errorResponse("Unauthorized"),
           },
         },
@@ -660,11 +690,13 @@ export function buildOpenApiDocument(): JsonObject {
           tags: ["Reports"],
           summary: "List extracted clinical reports",
           security: [{ bearerAuth: [] }],
+          parameters: paginationQueryParameters(),
           responses: {
             "200": {
-              description: "Array of clinical reports for the authenticated user",
+              description: "Paginated list of clinical reports for the authenticated user",
               content: jsonContent(schemaRef("ListReportsResponse")),
             },
+            "400": errorResponse("Invalid pagination parameters or malformed cursor"),
             "401": errorResponse("Unauthorized"),
           },
         },
@@ -683,12 +715,14 @@ export function buildOpenApiDocument(): JsonObject {
               description: "Report UUID",
               schema: { type: "string", format: "uuid" },
             },
+            ...paginationQueryParameters(),
           ],
           responses: {
             "200": {
-              description: "Array of clinical observations for the report",
+              description: "Paginated list of clinical observations for the report",
               content: jsonContent(schemaRef("ListObservationsResponse")),
             },
+            "400": errorResponse("Invalid report ID, pagination parameters, or malformed cursor"),
             "401": errorResponse("Unauthorized"),
             "404": errorResponse("Report not found"),
           },
