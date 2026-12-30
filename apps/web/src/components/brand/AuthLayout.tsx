@@ -221,7 +221,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({ children, headerSlot }) 
         </div>
 
         {/* Mobile / Right Footer */}
-        <footer className="shrink-0 px-6 py-3 text-center text-xs text-on-surface-variant/80">
+        <footer className="shrink-0 px-6 py-3 text-center text-xs text-on-surface-variant">
           {t("common:brand.name")} &middot; binderlex.com
         </footer>
       </div>

@@ -70,18 +70,22 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ headerActions }) => {
             <button
               type="button"
               onClick={() => setIsUserMenuOpen((prev) => !prev)}
-              aria-label={t("userMenu.openMenu")}
               aria-expanded={isUserMenuOpen}
               aria-haspopup="menu"
               className="flex items-center gap-2.5 pl-1.5 pr-2.5 py-1.5 rounded-xl border border-transparent hover:border-outline-variant hover:bg-surface-variant/60 transition-colors cursor-pointer"
             >
-              <div className="w-8 h-8 rounded-lg bg-primary-container text-on-primary-container font-display font-bold text-sm flex items-center justify-center shrink-0">
+              <div
+                aria-hidden="true"
+                className="w-8 h-8 rounded-lg bg-primary-container text-on-primary-container font-display font-bold text-sm flex items-center justify-center shrink-0"
+              >
                 {userInitial}
               </div>
               <span className="hidden sm:block text-sm font-medium text-on-surface max-w-[140px] truncate">
                 {displayName}
               </span>
+              <span className="sr-only">{t("userMenu.openMenu")}</span>
               <ChevronDown
+                aria-hidden="true"
                 className={cn(
                   "w-4 h-4 text-on-surface-variant transition-transform duration-150",
                   isUserMenuOpen && "rotate-180",
@@ -132,7 +136,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ headerActions }) => {
         {/* Desktop 240px Sidebar */}
         <aside className="hidden md:flex w-60 shrink-0 flex-col bg-surface-elevated border-r border-outline-variant">
           <nav aria-label={t("nav.workspace")} className="p-3 space-y-1 flex-1">
-            <p className="px-3 pt-2 pb-1.5 text-caption font-semibold uppercase tracking-wider text-on-surface-variant/75">
+            <p className="px-3 pt-2 pb-1.5 text-caption font-semibold uppercase tracking-wider text-on-surface-variant">
               {t("nav.workspace")}
             </p>
             {NAV_ITEMS.map((item) => (

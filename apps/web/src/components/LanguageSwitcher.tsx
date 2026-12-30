@@ -60,6 +60,7 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({
       <Globe className="ml-1.5 mr-0.5 h-3.5 w-3.5 shrink-0 opacity-75" aria-hidden="true" />
       {LANGUAGE_OPTIONS.map((option) => {
         const isActive = activeLanguage === option.code;
+        const shortLabel = t(option.shortKey);
         const fullLabel = t(option.fullKey);
 
         return (
@@ -68,7 +69,7 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({
             type="button"
             onClick={() => handleLanguageChange(option.code)}
             aria-pressed={isActive}
-            aria-label={fullLabel}
+            aria-label={`${shortLabel} — ${fullLabel}`}
             title={fullLabel}
             className={cn(
               "rounded-full px-2.5 py-1 text-caption font-semibold leading-none tracking-wide transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30",
@@ -79,7 +80,7 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({
                 : "text-on-surface-variant hover:text-on-surface hover:bg-on-surface/5",
             )}
           >
-            {t(option.shortKey)}
+            {shortLabel}
           </button>
         );
       })}
