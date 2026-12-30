@@ -1,4 +1,8 @@
-import type { FileListItem } from "@health-vitals/contracts";
+import type {
+  BulkDeleteFilesResponse,
+  BulkReprocessFilesResponse,
+  FileListItem,
+} from "@health-vitals/contracts";
 import { getErrorStatus } from "@/utils/errors";
 import { api } from "./client";
 
@@ -60,6 +64,20 @@ export const filesApi = {
 
   deleteFile: async (fileId: string) => {
     const response = await api.delete<{ file_id: string; deleted: boolean }>(`/v1/files/${fileId}`);
+    return response.data;
+  },
+
+  bulkDeleteFiles: async (fileIds: string[]): Promise<BulkDeleteFilesResponse> => {
+    const response = await api.post<BulkDeleteFilesResponse>("/v1/files/bulk-delete", {
+      file_ids: fileIds,
+    });
+    return response.data;
+  },
+
+  bulkReprocessFiles: async (fileIds: string[]): Promise<BulkReprocessFilesResponse> => {
+    const response = await api.post<BulkReprocessFilesResponse>("/v1/files/reprocess", {
+      file_ids: fileIds,
+    });
     return response.data;
   },
 };

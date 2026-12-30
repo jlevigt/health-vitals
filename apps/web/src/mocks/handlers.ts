@@ -188,6 +188,28 @@ export const handlers = [
     });
   }),
 
+  http.post(`${API_URL}/v1/files/bulk-delete`, async ({ request }) => {
+    await delay(300);
+    const body = (await request.json()) as { file_ids?: string[] };
+    const fileIds = body.file_ids ?? [];
+    return HttpResponse.json({
+      deleted_ids: fileIds,
+      not_found_ids: [],
+    });
+  }),
+
+  http.post(`${API_URL}/v1/files/reprocess`, async ({ request }) => {
+    await delay(300);
+    const body = (await request.json()) as { file_ids?: string[] };
+    const fileIds = body.file_ids ?? [];
+    const skippedIds = fileIds.filter((id) => id === "file-2");
+    const queuedIds = fileIds.filter((id) => id !== "file-2");
+    return HttpResponse.json({
+      queued_ids: queuedIds,
+      skipped_ids: skippedIds,
+    });
+  }),
+
   http.post(`${API_URL}/v1/reports/upload`, async () => {
     await delay(2000); // Simulate large file processing
     return HttpResponse.json({

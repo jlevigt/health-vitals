@@ -1,9 +1,13 @@
 import { describe, expect, it } from "bun:test";
 import {
+  BulkDeleteFilesResponseSchema,
+  BulkFileIdsRequestSchema,
+  BulkReprocessFilesResponseSchema,
   CORRELATION_ID_MAX_LENGTH,
   CorrelationIdSchema,
   FileProcessJobPayloadSchema,
   FileUploadItemSchema,
+  MAX_BULK_FILE_IDS,
   MAX_FILE_SIZE_BYTES,
 } from "./file.ts";
 
@@ -127,5 +131,60 @@ describe("File Contracts — Mixed-Version RabbitMQ Compatibility", () => {
         file_id: baseV1Payload.file_id,
       }).success,
     ).toBe(false);
+  });
+});
+
+describe("File Contracts — Bulk Action Schemas", () => {
+  const idA = "11111111-1111-4111-8111-111111111111";
+  const idB = "22222222-2222-4222-8222-222222222222";
+
+  it("exports MAX_BULK_FILE_IDS as 50", () => {
+    expect(MAX_BULK_FILE_IDS).toBe(50);
+  });
+
+  it("accepts non-empty unique UUID arrays up to MAX_BULK_FILE_IDS", () => {
+    const single = BulkFileIdsRequestSchema.safeParse({ file_ids: [idA] });
+    expect(single.success).toBe(true);
+
+    const fifty = Array.from(
+      { length: MAX_BULK_FILE_IDS },
+      (_, idx) => `00000000-0000-4000-8000-${String(idx).padStart(12, "0")}`,
+    );
+    const maxParsed = BulkFileIdsRequestSchema.safeParse({ file_ids: fifty });
+    expect(maxParsed.success).toBe(true);
+  });
+
+  it("rejects empty, oversized, duplicate, case-insensitive duplicate, and invalid UUID arrays", () => {
+    expect(BulkFileIdsRequestSchema.safeParse({ file_ids: [] }).success).toBe(false);
+
+    const fiftyOne = Array.from(
+      { length: MAX_BULK_FILE_IDS + 1 },
+      (_, idx) => `00000000-0000-4000-8000-${String(idx).padStart(12, "0")}`,
+    );
+    expect(BulkFileIdsRequestSchema.safeParse({ file_ids: fiftyOne }).success).toBe(false);
+
+    expect(BulkFileIdsRequestSchema.safeParse({ file_ids: [idA, idA] }).success).toBe(false);
+    expect(BulkFileIdsRequestSchema.safeParse({ file_ids: [idA, idA.toUpperCase()] }).success).toBe(
+      false,
+    );
+    expect(BulkFileIdsRequestSchema.safeParse({ file_ids: ["not-a-uuid"] }).success).toBe(false);
+  });
+
+  it("validates bulk delete and bulk reprocess response schemas", () => {
+    expect(
+      BulkDeleteFilesResponseSchema.safeParse({
+        deleted_ids: [idA],
+        not_found_ids: [idB],
+      }).success,
+    ).toBe(true);
+    expect(BulkDeleteFilesResponseSchema.safeParse({ deleted_ids: ["bad"] }).success).toBe(false);
+
+    expect(
+      BulkReprocessFilesResponseSchema.safeParse({
+        queued_ids: [idA],
+        skipped_ids: [idB],
+      }).success,
+    ).toBe(true);
+    expect(BulkReprocessFilesResponseSchema.safeParse({ queued_ids: [idA] }).success).toBe(false);
   });
 });

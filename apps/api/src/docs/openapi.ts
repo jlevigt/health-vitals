@@ -2,6 +2,9 @@ import {
   apiErrorResponseSchema,
   authenticateUserSchema,
   authUserSummarySchema,
+  BulkDeleteFilesResponseSchema,
+  BulkFileIdsRequestSchema,
+  BulkReprocessFilesResponseSchema,
   ConfirmUploadBodySchema,
   confirmUploadResponseSchema,
   createUserSchema,
@@ -180,6 +183,9 @@ export function buildOpenApiDocument(): JsonObject {
         FileListItem: toOpenApiSchema(fileListItemSchema),
         ListFilesResponse: toOpenApiSchema(listFilesResponseSchema),
         DeleteFileResponse: toOpenApiSchema(deleteFileResponseSchema),
+        BulkFileIdsRequest: toOpenApiSchema(BulkFileIdsRequestSchema),
+        BulkDeleteFilesResponse: toOpenApiSchema(BulkDeleteFilesResponseSchema),
+        BulkReprocessFilesResponse: toOpenApiSchema(BulkReprocessFilesResponseSchema),
 
         // Reports & Dashboard
         Report: toOpenApiSchema(reportSchema),
@@ -560,6 +566,61 @@ export function buildOpenApiDocument(): JsonObject {
             },
             "400": errorResponse("Invalid status filter"),
             "401": errorResponse("Unauthorized"),
+          },
+        },
+      },
+
+      "/v1/files/bulk-delete": {
+        post: {
+          tags: ["Files"],
+          summary: "Delete multiple uploaded files and cascaded clinical records",
+          description:
+            "Deletes all matching user-owned file records (cascading to reports, observations, and llm_requests) and removes their corresponding objects from S3-compatible storage. Missing or unowned IDs are returned in not_found_ids.",
+          security: [{ bearerAuth: [] }],
+          requestBody: {
+            required: true,
+            content: jsonContent(schemaRef("BulkFileIdsRequest"), {
+              file_ids: ["550e8400-e29b-41d4-a716-446655440000"],
+            }),
+          },
+          responses: {
+            "200": {
+              description: "Bulk delete completed",
+              content: jsonContent(schemaRef("BulkDeleteFilesResponse"), {
+                deleted_ids: ["550e8400-e29b-41d4-a716-446655440000"],
+                not_found_ids: [],
+              }),
+            },
+            "400": errorResponse("Invalid request body"),
+            "401": errorResponse("Unauthorized"),
+          },
+        },
+      },
+
+      "/v1/files/reprocess": {
+        post: {
+          tags: ["Files"],
+          summary: "Reset and re-enqueue multiple uploaded files for extraction",
+          description:
+            "Locks user-owned file rows, skips files in CREATED state or actively PROCESSING with an unexpired lease (as well as missing/unowned IDs), deletes existing reports/observations for eligible files, resets processing columns to QUEUED, and publishes file_processing jobs to RabbitMQ.",
+          security: [{ bearerAuth: [] }],
+          requestBody: {
+            required: true,
+            content: jsonContent(schemaRef("BulkFileIdsRequest"), {
+              file_ids: ["550e8400-e29b-41d4-a716-446655440000"],
+            }),
+          },
+          responses: {
+            "200": {
+              description: "Bulk reprocess queued eligible files",
+              content: jsonContent(schemaRef("BulkReprocessFilesResponse"), {
+                queued_ids: ["550e8400-e29b-41d4-a716-446655440000"],
+                skipped_ids: [],
+              }),
+            },
+            "400": errorResponse("Invalid request body"),
+            "401": errorResponse("Unauthorized"),
+            "503": errorResponse("Queue temporarily unavailable; eligible files marked retryable"),
           },
         },
       },

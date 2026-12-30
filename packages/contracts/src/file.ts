@@ -192,6 +192,47 @@ export const deleteFileResponseSchema = z.object({
 export type DeleteFileResponse = z.infer<typeof deleteFileResponseSchema>;
 
 /**
+ * Maximum number of unique file IDs allowed in a single bulk operation
+ */
+export const MAX_BULK_FILE_IDS = 50;
+
+/**
+ * Request body for bulk file operations (POST /v1/files/bulk-delete, POST /v1/files/reprocess)
+ */
+export const BulkFileIdsRequestSchema = z.object({
+  file_ids: z
+    .array(z.string().uuid())
+    .min(1)
+    .max(MAX_BULK_FILE_IDS)
+    .refine(
+      (ids) => new Set(ids.map((id) => id.toLowerCase())).size === ids.length,
+      "file_ids must contain unique UUIDs",
+    ),
+});
+
+export type BulkFileIdsRequest = z.infer<typeof BulkFileIdsRequestSchema>;
+
+/**
+ * Response for POST /v1/files/bulk-delete
+ */
+export const BulkDeleteFilesResponseSchema = z.object({
+  deleted_ids: z.array(z.string().uuid()),
+  not_found_ids: z.array(z.string().uuid()),
+});
+
+export type BulkDeleteFilesResponse = z.infer<typeof BulkDeleteFilesResponseSchema>;
+
+/**
+ * Response for POST /v1/files/reprocess
+ */
+export const BulkReprocessFilesResponseSchema = z.object({
+  queued_ids: z.array(z.string().uuid()),
+  skipped_ids: z.array(z.string().uuid()),
+});
+
+export type BulkReprocessFilesResponse = z.infer<typeof BulkReprocessFilesResponseSchema>;
+
+/**
  * LLM request record for rate limiting and observability
  */
 export interface LlmRequestRecord {

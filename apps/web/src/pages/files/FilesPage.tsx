@@ -1,5 +1,10 @@
-import type { FileListItem } from "@health-vitals/contracts";
+import type {
+  BulkDeleteFilesResponse,
+  BulkReprocessFilesResponse,
+  FileListItem,
+} from "@health-vitals/contracts";
 import { useQueryClient } from "@tanstack/react-query";
+import type { TFunction } from "i18next";
 import {
   AlertCircle,
   CheckCircle2,
@@ -10,10 +15,12 @@ import {
   Upload,
 } from "lucide-react";
 import type React from "react";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   invalidateFileDependentQueries,
+  useBulkDeleteFilesMutation,
+  useBulkReprocessFilesMutation,
   useDeleteFileMutation,
   useFilesQuery,
 } from "@/api/queries";
@@ -22,8 +29,63 @@ import { UploadModal } from "@/components/UploadModal";
 import { Badge, Button, Modal } from "@/components/ui";
 import { getLocalizedApiError } from "@/utils/errors";
 import { type FileSortField, type SortDirection, sortFiles } from "@/utils/tableSort";
+import {
+  BulkActionsBar,
+  BulkDeleteModal,
+  type BulkFeedback,
+  BulkFeedbackBanner,
+  BulkReprocessModal,
+  SelectAllCheckbox,
+} from "./BulkFileActions";
+import {
+  getSelectedVisibleIds,
+  getSelectionState,
+  pruneSelection,
+  toggleFileSelection,
+  toggleSelectAll,
+} from "./selection";
 
 const SKELETON_ROWS = ["file-sk-1", "file-sk-2", "file-sk-3", "file-sk-4", "file-sk-5"] as const;
+const TABLE_GRID_CLASS = "sm:grid-cols-[32px_minmax(0,1fr)_200px_132px_52px]";
+
+function formatBulkDeleteFeedback(result: BulkDeleteFilesResponse, t: TFunction): BulkFeedback {
+  const deleted = result.deleted_ids.length;
+  const notFound = result.not_found_ids.length;
+  if (notFound > 0) {
+    return {
+      tone: "warning",
+      message: t("files:bulk.deleteSuccessPartial", { deleted, notFound }),
+    };
+  }
+  return {
+    tone: "success",
+    message: t("files:bulk.deleteSuccess", { count: deleted }),
+  };
+}
+
+function formatBulkReprocessFeedback(
+  result: BulkReprocessFilesResponse,
+  t: TFunction,
+): BulkFeedback {
+  const queued = result.queued_ids.length;
+  const skipped = result.skipped_ids.length;
+  if (queued === 0 && skipped > 0) {
+    return {
+      tone: "warning",
+      message: t("files:bulk.reprocessAllSkipped", { skipped }),
+    };
+  }
+  if (skipped > 0) {
+    return {
+      tone: "warning",
+      message: t("files:bulk.reprocessSuccessPartial", { queued, skipped }),
+    };
+  }
+  return {
+    tone: "success",
+    message: t("files:bulk.reprocessSuccess", { count: queued }),
+  };
+}
 
 function formatUploadedAt(isoDate: string, locale: string): string {
   const date = new Date(isoDate);
@@ -165,7 +227,9 @@ interface FilesTableBodyProps {
   errorMessage?: string;
   refreshing: boolean;
   files: FileListItem[];
+  selectedIds: ReadonlySet<string>;
   locale: string;
+  onToggleSelect: (fileId: string) => void;
   onRetry: () => void;
   onOpenUpload: () => void;
   onRequestDelete: (file: FileListItem) => void;
@@ -177,7 +241,9 @@ const FilesTableBody: React.FC<FilesTableBodyProps> = ({
   errorMessage,
   refreshing,
   files,
+  selectedIds,
   locale,
+  onToggleSelect,
   onRetry,
   onOpenUpload,
   onRequestDelete,
@@ -194,8 +260,9 @@ const FilesTableBody: React.FC<FilesTableBodyProps> = ({
         {SKELETON_ROWS.map((key) => (
           <div
             key={key}
-            className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_200px_132px_52px] gap-3 sm:gap-4 px-6 py-4 items-center"
+            className={`grid grid-cols-1 ${TABLE_GRID_CLASS} gap-3 sm:gap-4 px-6 py-4 items-center`}
           >
+            <div className="hidden sm:block w-4 h-4 rounded skeleton-shimmer" />
             <div className="flex items-center gap-3">
               <div className="w-9 h-9 rounded-lg skeleton-shimmer shrink-0" />
               <div className="h-4 w-52 max-w-full rounded-md skeleton-shimmer" />
@@ -261,44 +328,66 @@ const FilesTableBody: React.FC<FilesTableBodyProps> = ({
         refreshing ? "opacity-55 pointer-events-none" : "opacity-100"
       }`}
     >
-      {files.map((file) => (
-        <div
-          key={file.id}
-          className="flex flex-col sm:grid sm:grid-cols-[minmax(0,1fr)_200px_132px_52px] gap-2.5 sm:gap-4 px-5 sm:px-6 py-3.5 sm:items-center even:bg-surface/40 hover:bg-primary-soft/45 transition-colors"
-        >
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-lg bg-primary-soft border border-primary-container text-primary flex items-center justify-center shrink-0">
-              <FileText className="w-4 h-4" />
-            </div>
-            <span className="text-sm font-medium text-on-surface truncate" title={file.filename}>
-              {file.filename}
-            </span>
-          </div>
+      {files.map((file) => {
+        const isSelected = selectedIds.has(file.id);
+        return (
+          <div
+            key={file.id}
+            className={`flex flex-col sm:grid ${TABLE_GRID_CLASS} gap-2.5 sm:gap-4 px-5 sm:px-6 py-3.5 sm:items-center transition-colors ${
+              isSelected
+                ? "bg-primary-soft/75 hover:bg-primary-soft"
+                : "even:bg-surface/40 hover:bg-primary-soft/45"
+            }`}
+          >
+            <div className="flex items-center gap-3 min-w-0 sm:contents">
+              <div className="flex items-center shrink-0">
+                <input
+                  type="checkbox"
+                  checked={isSelected}
+                  aria-label={t("files:bulk.selectFile", { filename: file.filename })}
+                  onChange={() => onToggleSelect(file.id)}
+                  className="w-4 h-4 rounded border-outline text-primary accent-primary focus:ring-2 focus:ring-primary/30 cursor-pointer"
+                />
+              </div>
 
-          <div className="flex items-center justify-between gap-2 sm:contents pl-12 sm:pl-0">
-            <span className="text-xs text-on-surface-variant tabular-nums">
-              {formatUploadedAt(file.created_at, locale)}
-            </span>
-            <div className="flex items-center gap-2 sm:contents">
-              <div className="sm:flex sm:justify-end">
-                <StatusBadge status={file.status} />
-              </div>
-              <div className="sm:flex sm:justify-end">
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => onRequestDelete(file)}
-                  aria-label={`${t("files:delete.button")}: ${file.filename}`}
-                  title={t("files:delete.button")}
-                  className="hover:text-error hover:bg-error-container/70"
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-lg bg-primary-soft border border-primary-container text-primary flex items-center justify-center shrink-0">
+                  <FileText className="w-4 h-4" />
+                </div>
+                <span
+                  className="text-sm font-medium text-on-surface truncate"
+                  title={file.filename}
                 >
-                  <Trash2 className="w-4 h-4" />
-                </Button>
+                  {file.filename}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-2 sm:contents pl-12 sm:pl-0">
+              <span className="text-xs text-on-surface-variant tabular-nums">
+                {formatUploadedAt(file.created_at, locale)}
+              </span>
+              <div className="flex items-center gap-2 sm:contents">
+                <div className="sm:flex sm:justify-end">
+                  <StatusBadge status={file.status} />
+                </div>
+                <div className="sm:flex sm:justify-end">
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => onRequestDelete(file)}
+                    aria-label={`${t("files:delete.button")}: ${file.filename}`}
+                    title={t("files:delete.button")}
+                    className="hover:text-error hover:bg-error-container/70"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </Button>
+                </div>
               </div>
             </div>
           </div>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 };
@@ -308,19 +397,37 @@ export const FilesPage: React.FC = () => {
   const queryClient = useQueryClient();
   const filesQuery = useFilesQuery();
   const deleteFileMutation = useDeleteFileMutation();
+  const bulkDeleteMutation = useBulkDeleteFilesMutation();
+  const bulkReprocessMutation = useBulkReprocessFilesMutation();
   const [manualRefreshing, setManualRefreshing] = useState(false);
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
   const [sortField, setSortField] = useState<FileSortField>("created_at");
   const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
   const [fileToDelete, setFileToDelete] = useState<FileListItem | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [isBulkDeleteOpen, setIsBulkDeleteOpen] = useState(false);
+  const [bulkDeleteError, setBulkDeleteError] = useState<string | null>(null);
+  const [isBulkReprocessOpen, setIsBulkReprocessOpen] = useState(false);
+  const [bulkReprocessError, setBulkReprocessError] = useState<string | null>(null);
+  const [bulkFeedback, setBulkFeedback] = useState<BulkFeedback | null>(null);
 
   const locale = i18n.language || "pt-BR";
   const files = filesQuery.data ?? [];
   const loading = filesQuery.isPending;
   const hasError = filesQuery.isError;
   const deleting = deleteFileMutation.isPending;
+  const bulkDeleting = bulkDeleteMutation.isPending;
+  const bulkReprocessing = bulkReprocessMutation.isPending;
+  const bulkBusy = bulkDeleting || bulkReprocessing;
   const isFetching = filesQuery.isFetching;
+
+  useEffect(() => {
+    setSelectedIds((prev) => {
+      const pruned = pruneSelection(prev, files);
+      return pruned.size === prev.size ? prev : pruned;
+    });
+  }, [files]);
 
   const handleRefresh = useCallback(async () => {
     setManualRefreshing(true);
@@ -345,6 +452,28 @@ export const FilesPage: React.FC = () => {
     [files, sortField, sortDirection, locale],
   );
 
+  const selectionState = useMemo(
+    () => getSelectionState(selectedIds, sortedFiles),
+    [selectedIds, sortedFiles],
+  );
+
+  const selectedVisibleIds = useMemo(
+    () => getSelectedVisibleIds(selectedIds, sortedFiles),
+    [selectedIds, sortedFiles],
+  );
+
+  const handleToggleSelect = useCallback((fileId: string) => {
+    setSelectedIds((prev) => toggleFileSelection(prev, fileId));
+  }, []);
+
+  const handleToggleSelectAll = useCallback(() => {
+    setSelectedIds((prev) => toggleSelectAll(prev, sortedFiles));
+  }, [sortedFiles]);
+
+  const handleClearSelection = useCallback(() => {
+    setSelectedIds(new Set());
+  }, []);
+
   const handleConfirmDelete = async () => {
     if (!fileToDelete) {
       return;
@@ -352,9 +481,47 @@ export const FilesPage: React.FC = () => {
     setDeleteError(null);
     try {
       await deleteFileMutation.mutateAsync(fileToDelete.id);
+      setSelectedIds((prev) => {
+        if (!prev.has(fileToDelete.id)) {
+          return prev;
+        }
+        const next = new Set(prev);
+        next.delete(fileToDelete.id);
+        return next;
+      });
       setFileToDelete(null);
     } catch (err: unknown) {
       setDeleteError(getLocalizedApiError(err, t, "files:delete.error"));
+    }
+  };
+
+  const handleConfirmBulkDelete = async () => {
+    if (selectedVisibleIds.length === 0) {
+      return;
+    }
+    setBulkDeleteError(null);
+    try {
+      const result = await bulkDeleteMutation.mutateAsync(selectedVisibleIds);
+      setIsBulkDeleteOpen(false);
+      setSelectedIds(new Set());
+      setBulkFeedback(formatBulkDeleteFeedback(result, t));
+    } catch (err: unknown) {
+      setBulkDeleteError(getLocalizedApiError(err, t, "files:bulk.deleteError"));
+    }
+  };
+
+  const handleConfirmBulkReprocess = async () => {
+    if (selectedVisibleIds.length === 0) {
+      return;
+    }
+    setBulkReprocessError(null);
+    try {
+      const result = await bulkReprocessMutation.mutateAsync(selectedVisibleIds);
+      setIsBulkReprocessOpen(false);
+      setSelectedIds(new Set());
+      setBulkFeedback(formatBulkReprocessFeedback(result, t));
+    } catch (err: unknown) {
+      setBulkReprocessError(getLocalizedApiError(err, t, "files:bulk.reprocessError"));
     }
   };
 
@@ -368,6 +535,7 @@ export const FilesPage: React.FC = () => {
     setFileToDelete(file);
   }, []);
 
+  const showSelectionControls = !loading && !hasError && files.length > 0;
   const showMobileSort = !loading && !hasError && files.length > 1;
 
   return (
@@ -401,6 +569,26 @@ export const FilesPage: React.FC = () => {
         </div>
       </div>
 
+      {/* Feedback Banner */}
+      <BulkFeedbackBanner feedback={bulkFeedback} onDismiss={() => setBulkFeedback(null)} />
+
+      {/* Contextual Bulk Action Bar */}
+      {showSelectionControls && (
+        <BulkActionsBar
+          selectedCount={selectionState.selectedCount}
+          busy={bulkBusy}
+          onReprocess={() => {
+            setBulkReprocessError(null);
+            setIsBulkReprocessOpen(true);
+          }}
+          onDelete={() => {
+            setBulkDeleteError(null);
+            setIsBulkDeleteOpen(true);
+          }}
+          onClear={handleClearSelection}
+        />
+      )}
+
       {/* Mobile Sort Controls */}
       {showMobileSort && (
         <div className="flex sm:hidden items-center gap-2">
@@ -425,9 +613,25 @@ export const FilesPage: React.FC = () => {
 
       {/* Files Table Card */}
       <div className="bg-surface-elevated rounded-2xl border border-outline-variant shadow-card overflow-hidden">
-        {/* Desktop Column Headers */}
-        <div className="hidden sm:grid sm:grid-cols-[minmax(0,1fr)_200px_132px_52px] gap-4 px-6 py-3 border-b border-outline-variant bg-surface text-caption font-semibold text-on-surface-variant uppercase tracking-wider items-center">
-          <div>
+        {/* Column Headers */}
+        <div
+          className={`${showSelectionControls ? "flex" : "hidden"} sm:grid ${TABLE_GRID_CLASS} gap-3 sm:gap-4 px-5 sm:px-6 py-3 border-b border-outline-variant bg-surface text-caption font-semibold text-on-surface-variant uppercase tracking-wider items-center`}
+        >
+          <div className="flex items-center gap-2">
+            {showSelectionControls && (
+              <>
+                <SelectAllCheckbox
+                  allSelected={selectionState.allSelected}
+                  isIndeterminate={selectionState.isIndeterminate}
+                  onChange={handleToggleSelectAll}
+                />
+                <span className="sm:hidden normal-case tracking-normal text-xs font-medium">
+                  {t("files:bulk.selectAll")}
+                </span>
+              </>
+            )}
+          </div>
+          <div className="hidden sm:block">
             <SortButton
               label={t("files:table.filename")}
               active={sortField === "filename"}
@@ -435,7 +639,7 @@ export const FilesPage: React.FC = () => {
               onClick={() => handleSort("filename")}
             />
           </div>
-          <div>
+          <div className="hidden sm:block">
             <SortButton
               label={t("files:table.uploadedAt")}
               active={sortField === "created_at"}
@@ -443,8 +647,8 @@ export const FilesPage: React.FC = () => {
               onClick={() => handleSort("created_at")}
             />
           </div>
-          <div className="text-right">{t("files:table.status")}</div>
-          <div className="text-right">{t("files:table.actions")}</div>
+          <div className="hidden sm:block text-right">{t("files:table.status")}</div>
+          <div className="hidden sm:block text-right">{t("files:table.actions")}</div>
         </div>
 
         {/* Body */}
@@ -456,7 +660,9 @@ export const FilesPage: React.FC = () => {
           }
           refreshing={manualRefreshing}
           files={sortedFiles}
+          selectedIds={selectedIds}
           locale={locale}
+          onToggleSelect={handleToggleSelect}
           onRetry={() => void handleRefresh()}
           onOpenUpload={() => setIsUploadModalOpen(true)}
           onRequestDelete={handleRequestDelete}
@@ -477,6 +683,30 @@ export const FilesPage: React.FC = () => {
         error={deleteError}
         onCancel={handleCloseDeleteModal}
         onConfirm={handleConfirmDelete}
+      />
+
+      <BulkDeleteModal
+        isOpen={isBulkDeleteOpen}
+        count={selectionState.selectedCount}
+        deleting={bulkDeleting}
+        error={bulkDeleteError}
+        onCancel={() => {
+          setIsBulkDeleteOpen(false);
+          setBulkDeleteError(null);
+        }}
+        onConfirm={() => void handleConfirmBulkDelete()}
+      />
+
+      <BulkReprocessModal
+        isOpen={isBulkReprocessOpen}
+        count={selectionState.selectedCount}
+        reprocessing={bulkReprocessing}
+        error={bulkReprocessError}
+        onCancel={() => {
+          setIsBulkReprocessOpen(false);
+          setBulkReprocessError(null);
+        }}
+        onConfirm={() => void handleConfirmBulkReprocess()}
       />
     </div>
   );

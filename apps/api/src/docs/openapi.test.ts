@@ -46,6 +46,8 @@ describe("OpenAPI & Swagger UI Docs", () => {
       ["/v1/auth/password/reset", "post"],
       ["/v1/auth/password/change", "post"],
       ["/v1/files/uploads", "post"],
+      ["/v1/files/bulk-delete", "post"],
+      ["/v1/files/reprocess", "post"],
       ["/v1/files/{file_id}/upload-complete", "post"],
       ["/v1/files", "get"],
       ["/v1/files/{file_id}", "delete"],
@@ -59,7 +61,7 @@ describe("OpenAPI & Swagger UI Docs", () => {
       expect(doc.paths[pathKey]?.[method]).toBeDefined();
     }
 
-    expect(Object.keys(doc.paths).length).toBe(17);
+    expect(Object.keys(doc.paths).length).toBe(19);
   });
 
   it("generates component schemas directly from @health-vitals/contracts Zod schemas", () => {
@@ -100,6 +102,24 @@ describe("OpenAPI & Swagger UI Docs", () => {
       doc.components.schemas.FileUploadItem?.properties as Record<string, Record<string, unknown>>
     )?.size_bytes;
     expect(fileUploadSizeProp?.maximum).toBe(15 * 1024 * 1024);
+
+    // Verify BulkFileIdsRequest constraints and response schemas
+    const bulkFileIdsProp = (
+      doc.components.schemas.BulkFileIdsRequest?.properties as Record<
+        string,
+        Record<string, unknown>
+      >
+    )?.file_ids;
+    expect(bulkFileIdsProp?.minItems).toBe(1);
+    expect(bulkFileIdsProp?.maxItems).toBe(50);
+    expect(doc.components.schemas.BulkDeleteFilesResponse?.required).toEqual([
+      "deleted_ids",
+      "not_found_ids",
+    ]);
+    expect(doc.components.schemas.BulkReprocessFilesResponse?.required).toEqual([
+      "queued_ids",
+      "skipped_ids",
+    ]);
 
     // Verify DashboardCategory enum matches controller allow-list
     expect(doc.components.schemas.DashboardCategory?.enum).toEqual([

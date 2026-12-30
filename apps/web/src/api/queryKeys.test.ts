@@ -1,6 +1,10 @@
 import { describe, expect, it, spyOn } from "bun:test";
-import type { FileStatus } from "@health-vitals/contracts";
-import { invalidateFileDependentQueries } from "./queries";
+import type { FileListItem, FileStatus } from "@health-vitals/contracts";
+import {
+  invalidateFileDependentQueries,
+  markFilesQueuedInCache,
+  removeFilesFromCache,
+} from "./queries";
 import { createQueryClient } from "./queryClient";
 import {
   DEFAULT_STALE_TIME_MS,
@@ -99,5 +103,44 @@ describe("invalidateFileDependentQueries", () => {
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: queryKeys.files.all });
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: queryKeys.reports.all });
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: queryKeys.dashboard.all });
+  });
+});
+
+describe("file cache updaters for bulk actions", () => {
+  const baseFiles: FileListItem[] = [
+    {
+      id: "file-1",
+      filename: "a.pdf",
+      status: "SUCCEEDED",
+      created_at: "2026-10-01T10:00:00.000Z",
+      processed_at: "2026-10-01T10:01:00.000Z",
+    },
+    {
+      id: "file-2",
+      filename: "b.pdf",
+      status: "FAILED_TERMINAL",
+      created_at: "2026-10-02T10:00:00.000Z",
+      processed_at: null,
+    },
+  ];
+
+  it("removes deleted file IDs from cached list", () => {
+    expect(removeFilesFromCache(undefined, ["file-1"])).toBeUndefined();
+    expect(removeFilesFromCache(baseFiles, [])).toBe(baseFiles);
+    expect(removeFilesFromCache(baseFiles, ["file-1"])).toEqual([baseFiles[1]]);
+  });
+
+  it("marks queued file IDs as QUEUED so polling starts automatically", () => {
+    expect(markFilesQueuedInCache(undefined, ["file-1"])).toBeUndefined();
+    expect(markFilesQueuedInCache(baseFiles, [])).toBe(baseFiles);
+
+    const updated = markFilesQueuedInCache(baseFiles, ["file-1"]);
+    expect(updated?.[0]).toEqual({
+      ...baseFiles[0],
+      status: "QUEUED",
+      processed_at: null,
+    });
+    expect(updated?.[1]).toEqual(baseFiles[1]);
+    expect(shouldPollFiles(updated)).toBe(FILES_POLL_INTERVAL_MS);
   });
 });

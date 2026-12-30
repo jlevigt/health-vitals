@@ -21,6 +21,30 @@ export function useFilesQuery() {
   });
 }
 
+export function removeFilesFromCache(
+  prev: FileListItem[] | undefined,
+  deletedIds: readonly string[],
+): FileListItem[] | undefined {
+  if (!prev || deletedIds.length === 0) {
+    return prev;
+  }
+  const deletedSet = new Set(deletedIds);
+  return prev.filter((item) => !deletedSet.has(item.id));
+}
+
+export function markFilesQueuedInCache(
+  prev: FileListItem[] | undefined,
+  queuedIds: readonly string[],
+): FileListItem[] | undefined {
+  if (!prev || queuedIds.length === 0) {
+    return prev;
+  }
+  const queuedSet = new Set(queuedIds);
+  return prev.map((item) =>
+    queuedSet.has(item.id) ? { ...item, status: "QUEUED", processed_at: null } : item,
+  );
+}
+
 export function useDeleteFileMutation() {
   const queryClient = useQueryClient();
 
@@ -28,7 +52,35 @@ export function useDeleteFileMutation() {
     mutationFn: (fileId: string) => filesApi.deleteFile(fileId),
     onSuccess: (_data, fileId) => {
       queryClient.setQueryData<FileListItem[]>(queryKeys.files.list(), (prev) =>
-        prev ? prev.filter((item) => item.id !== fileId) : prev,
+        removeFilesFromCache(prev, [fileId]),
+      );
+      void invalidateFileDependentQueries(queryClient);
+    },
+  });
+}
+
+export function useBulkDeleteFilesMutation() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (fileIds: string[]) => filesApi.bulkDeleteFiles(fileIds),
+    onSuccess: (data) => {
+      queryClient.setQueryData<FileListItem[]>(queryKeys.files.list(), (prev) =>
+        removeFilesFromCache(prev, data.deleted_ids),
+      );
+      void invalidateFileDependentQueries(queryClient);
+    },
+  });
+}
+
+export function useBulkReprocessFilesMutation() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (fileIds: string[]) => filesApi.bulkReprocessFiles(fileIds),
+    onSuccess: (data) => {
+      queryClient.setQueryData<FileListItem[]>(queryKeys.files.list(), (prev) =>
+        markFilesQueuedInCache(prev, data.queued_ids),
       );
       void invalidateFileDependentQueries(queryClient);
     },
