@@ -12,8 +12,11 @@ import { type FileProcessJobPayload, FileProcessJobPayloadSchema } from "@health
 import {
   type ConsumeMessage,
   type Database,
+  type DeadLetterEnvelope,
   type LLMProvider,
   type Logger,
+  publishToDeadLetter,
+  type QueueChannel,
   type QueueConnection,
   Queues,
   type StorageClient,
@@ -135,6 +138,32 @@ async function waitWithTimeout(promise: Promise<void>, timeoutMs: number): Promi
     if (timer) {
       clearTimeout(timer);
     }
+  }
+}
+
+function extractCorrelationId(value: unknown): string | undefined {
+  if (!value || typeof value !== "object" || !("correlation_id" in value)) {
+    return undefined;
+  }
+  const candidate = (value as { correlation_id?: unknown }).correlation_id;
+  return typeof candidate === "string" && candidate.length > 0 ? candidate : undefined;
+}
+
+async function routeToDeadLetter(
+  channel: QueueChannel,
+  logger: Logger,
+  envelope: DeadLetterEnvelope,
+): Promise<void> {
+  try {
+    await publishToDeadLetter(channel, Queues.FILE_PROCESSING_DLQ, envelope);
+  } catch (dlqError: unknown) {
+    logger.error("Failed to publish malformed message to dead-letter queue", {
+      dlqQueue: Queues.FILE_PROCESSING_DLQ,
+      originalQueue: envelope.original_queue,
+      reason: envelope.reason,
+      correlationId: envelope.correlation_id,
+      error: dlqError instanceof Error ? dlqError.message : String(dlqError),
+    });
   }
 }
 
@@ -341,22 +370,37 @@ export async function startWorkerRuntime(deps: WorkerRuntimeDeps): Promise<Worke
       return;
     }
 
+    const rawBody = msg.content.toString("utf8");
     let rawJson: unknown;
     try {
-      rawJson = JSON.parse(msg.content.toString());
+      rawJson = JSON.parse(rawBody);
     } catch (parseError: unknown) {
       log.error("Failed to parse job JSON payload", { error: parseError });
+      await routeToDeadLetter(channel, log, {
+        original_queue: Queues.FILE_PROCESSING,
+        reason: "invalid_json",
+        failed_at: new Date().toISOString(),
+        raw_body: rawBody,
+      });
       channel.nack(msg, false, false);
       return;
     }
 
     const parsed = FileProcessJobPayloadSchema.safeParse(rawJson);
     if (!parsed.success) {
-      log.error("Invalid job payload schema; rejecting message", {
-        issues: parsed.error.issues.map((issue) => ({
-          path: issue.path.join("."),
-          message: issue.message,
-        })),
+      const issues = parsed.error.issues.map((issue) => ({
+        path: issue.path.join("."),
+        message: issue.message,
+      }));
+      const correlationId = extractCorrelationId(rawJson);
+      log.error("Invalid job payload schema; rejecting message", { issues });
+      await routeToDeadLetter(channel, log, {
+        original_queue: Queues.FILE_PROCESSING,
+        reason: "invalid_schema",
+        failed_at: new Date().toISOString(),
+        issues,
+        raw_body: rawBody,
+        ...(correlationId ? { correlation_id: correlationId } : {}),
       });
       channel.nack(msg, false, false);
       return;

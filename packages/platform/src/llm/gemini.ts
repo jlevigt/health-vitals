@@ -18,6 +18,15 @@ import {
 import { getGeminiApiKeyEnv } from "../config/env.ts";
 import { AppError } from "../errors/index.ts";
 import type { Logger } from "../logger/interface.ts";
+import {
+  type CircuitBreaker,
+  CircuitOpenError,
+  executeWithResilience,
+  isTransientError,
+  type ResilienceConfig,
+  type RetryOptions,
+  resolveCircuitBreaker,
+} from "../resilience/index.ts";
 import { normalizeBiomarker } from "./biomarker-normalizer.ts";
 import type { LLMProvider } from "./interface.ts";
 import { reconcileObservationUnits } from "./unit-normalizer.ts";
@@ -260,15 +269,23 @@ export class GeminiProvider implements LLMProvider {
   public readonly model: ExamExtractionModel;
   private ai: GeminiClientLike;
   private logger: Logger;
+  private readonly circuitBreaker: CircuitBreaker;
+  private readonly retryOptions?: Omit<RetryOptions, "signal">;
 
   constructor(
     logger: Logger,
     apiKey?: string,
     model: ExamExtractionModel = DEFAULT_EXAM_EXTRACTION_MODEL,
     client?: GeminiClientLike,
+    resilience?: ResilienceConfig,
   ) {
     this.logger = logger;
     this.model = model;
+    this.retryOptions = resilience?.retry;
+    this.circuitBreaker = resolveCircuitBreaker(resilience?.circuitBreaker, {
+      name: "gemini",
+      isFailure: isTransientError,
+    });
     if (client) {
       this.ai = client;
       return;
@@ -288,89 +305,96 @@ export class GeminiProvider implements LLMProvider {
     const prompt = buildExtractionPrompt(extractedText, fileName);
 
     try {
-      const response = await this.ai.models.generateContent({
-        model: this.model,
-        contents: [{ role: "user", parts: [{ text: prompt }] }],
-        config: {
-          temperature: DEFAULT_EXTRACTION_TEMPERATURE,
-          seed: DEFAULT_EXTRACTION_SEED,
-          responseMimeType: "application/json",
-          responseSchema: {
-            type: Type.OBJECT,
-            propertyOrdering: ["collection_date", "lab_name", "observations"],
-            properties: {
-              collection_date: {
-                type: Type.STRING,
-                description: "Date of the exam collection (e.g., YYYY-MM-DD).",
-              },
-              lab_name: { type: Type.STRING, description: "Name of the laboratory." },
-              observations: {
-                type: Type.ARRAY,
-                description: "List of all measurements and their results.",
-                items: {
-                  type: Type.OBJECT,
-                  propertyOrdering: [
-                    "category",
-                    "canonical_name",
-                    "raw_name",
-                    "raw_value",
-                    "raw_unit",
-                    "normalized_value",
-                    "base_unit",
-                    "reference_low",
-                    "reference_high",
-                    "loinc_code",
-                    "material",
-                  ],
-                  properties: {
-                    category: {
-                      type: Type.STRING,
-                      enum: [...OBSERVATION_CATEGORIES],
-                    },
-                    canonical_name: { type: Type.STRING },
-                    raw_name: {
-                      type: Type.STRING,
-                      description: "Name of the measurement as written in the report.",
-                    },
-                    loinc_code: { type: Type.STRING, description: "LOINC code, if available." },
-                    raw_value: {
-                      type: Type.STRING,
-                      description: "Value of the measurement, can be numeric or text.",
-                    },
-                    raw_unit: {
-                      type: Type.STRING,
-                      description: "Unit of the measurement, if available.",
-                    },
-                    normalized_value: {
-                      type: Type.NUMBER,
-                      description:
-                        "Numeric value of the measurement (required whenever raw_value is numeric; omit only for qualitative text).",
-                    },
-                    base_unit: {
-                      type: Type.STRING,
-                      enum: [...OBSERVATION_BASE_UNITS],
-                    },
-                    material: {
-                      type: Type.STRING,
-                      description: "Specimen material (e.g., Blood, Serum).",
-                    },
-                    reference_low: {
-                      type: Type.NUMBER,
-                      description: "Lower bound of the reference range.",
-                    },
-                    reference_high: {
-                      type: Type.NUMBER,
-                      description: "Upper bound of the reference range.",
+      const response = await executeWithResilience(
+        () =>
+          this.ai.models.generateContent({
+            model: this.model,
+            contents: [{ role: "user", parts: [{ text: prompt }] }],
+            config: {
+              temperature: DEFAULT_EXTRACTION_TEMPERATURE,
+              seed: DEFAULT_EXTRACTION_SEED,
+              responseMimeType: "application/json",
+              responseSchema: {
+                type: Type.OBJECT,
+                propertyOrdering: ["collection_date", "lab_name", "observations"],
+                properties: {
+                  collection_date: {
+                    type: Type.STRING,
+                    description: "Date of the exam collection (e.g., YYYY-MM-DD).",
+                  },
+                  lab_name: { type: Type.STRING, description: "Name of the laboratory." },
+                  observations: {
+                    type: Type.ARRAY,
+                    description: "List of all measurements and their results.",
+                    items: {
+                      type: Type.OBJECT,
+                      propertyOrdering: [
+                        "category",
+                        "canonical_name",
+                        "raw_name",
+                        "raw_value",
+                        "raw_unit",
+                        "normalized_value",
+                        "base_unit",
+                        "reference_low",
+                        "reference_high",
+                        "loinc_code",
+                        "material",
+                      ],
+                      properties: {
+                        category: {
+                          type: Type.STRING,
+                          enum: [...OBSERVATION_CATEGORIES],
+                        },
+                        canonical_name: { type: Type.STRING },
+                        raw_name: {
+                          type: Type.STRING,
+                          description: "Name of the measurement as written in the report.",
+                        },
+                        loinc_code: { type: Type.STRING, description: "LOINC code, if available." },
+                        raw_value: {
+                          type: Type.STRING,
+                          description: "Value of the measurement, can be numeric or text.",
+                        },
+                        raw_unit: {
+                          type: Type.STRING,
+                          description: "Unit of the measurement, if available.",
+                        },
+                        normalized_value: {
+                          type: Type.NUMBER,
+                          description:
+                            "Numeric value of the measurement (required whenever raw_value is numeric; omit only for qualitative text).",
+                        },
+                        base_unit: {
+                          type: Type.STRING,
+                          enum: [...OBSERVATION_BASE_UNITS],
+                        },
+                        material: {
+                          type: Type.STRING,
+                          description: "Specimen material (e.g., Blood, Serum).",
+                        },
+                        reference_low: {
+                          type: Type.NUMBER,
+                          description: "Lower bound of the reference range.",
+                        },
+                        reference_high: {
+                          type: Type.NUMBER,
+                          description: "Upper bound of the reference range.",
+                        },
+                      },
+                      required: ["category", "canonical_name", "raw_name", "raw_value"],
                     },
                   },
-                  required: ["category", "canonical_name", "raw_name", "raw_value"],
                 },
+                required: ["collection_date", "observations"],
               },
             },
-            required: ["collection_date", "observations"],
-          },
+          }),
+        {
+          circuitBreaker: this.circuitBreaker,
+          retry: this.retryOptions,
         },
-      });
+      );
 
       const usage = response.usageMetadata
         ? {
@@ -391,6 +415,9 @@ export class GeminiProvider implements LLMProvider {
         normalizer_version: NORMALIZER_VERSION,
       };
     } catch (error: unknown) {
+      if (error instanceof CircuitOpenError) {
+        throw error;
+      }
       if (error instanceof AppError) {
         throw error;
       }

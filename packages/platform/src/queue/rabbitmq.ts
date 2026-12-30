@@ -195,11 +195,43 @@ export async function publishJob<T extends object>(
   });
 }
 
+export interface DeadLetterIssue {
+  path: string;
+  message: string;
+}
+
+export interface DeadLetterEnvelope {
+  original_queue: string;
+  reason: string;
+  failed_at: string;
+  issues?: DeadLetterIssue[];
+  raw_body: string;
+  correlation_id?: string;
+}
+
+/**
+ * Publish a failed or malformed message to a dead-letter queue without altering
+ * the source queue's durable declaration arguments (N/N+1 safe).
+ */
+export async function publishToDeadLetter(
+  channel: QueueChannel,
+  dlqQueue: string,
+  payload: DeadLetterEnvelope,
+): Promise<boolean> {
+  await ensureQueueAsserted(channel, dlqQueue, { durable: true });
+
+  return channel.sendToQueue(dlqQueue, Buffer.from(JSON.stringify(payload)), {
+    persistent: true,
+    contentType: "application/json",
+  });
+}
+
 /**
  * Queue names used across the application
  */
 export const Queues = {
   FILE_PROCESSING: "file_processing",
+  FILE_PROCESSING_DLQ: "file_processing.dlq",
 } as const;
 
 export type QueueName = (typeof Queues)[keyof typeof Queues];

@@ -18,7 +18,8 @@
     "./storage": "./src/storage/index.ts",
     "./logger": "./src/logger/index.ts",
     "./mail": "./src/mail/index.ts",
-    "./llm": "./src/llm/index.ts"
+    "./llm": "./src/llm/index.ts",
+    "./resilience": "./src/resilience/index.ts"
   },
   "dependencies": {
     "@health-vitals/contracts": "workspace:*",

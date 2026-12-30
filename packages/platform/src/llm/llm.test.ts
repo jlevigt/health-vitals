@@ -9,6 +9,7 @@ import {
 } from "@health-vitals/contracts";
 import { AppError } from "../errors/index.ts";
 import { createLogger } from "../logger/index.ts";
+import { CircuitOpenError } from "../resilience/index.ts";
 import { createLLMProvider } from "./factory.ts";
 import { type GeminiClientLike, GeminiProvider, parseExtractionResponse } from "./gemini.ts";
 import { MockLLMProvider } from "./mock.ts";
@@ -305,6 +306,108 @@ describe("Platform LLM Providers & Factory", () => {
         result.observations.find((o) => o.canonical_name === "below_limit_marker")
           ?.normalized_value,
       ).toBeUndefined();
+    });
+
+    it("should retry transient 503 errors and succeed using resilience config", async () => {
+      const delays: number[] = [];
+      let calls = 0;
+
+      const stubClient = {
+        models: {
+          generateContent: mock(async () => {
+            calls += 1;
+            if (calls === 1) {
+              throw Object.assign(new Error("Service unavailable"), { status: 503 });
+            }
+            return {
+              candidates: [
+                {
+                  content: {
+                    parts: [
+                      {
+                        text: JSON.stringify({
+                          collection_date: "2026-12-01",
+                          observations: [],
+                        }),
+                      },
+                    ],
+                  },
+                },
+              ],
+            };
+          }),
+        },
+      } as unknown as GeminiClientLike;
+
+      const gemini = new GeminiProvider(
+        silentLogger,
+        undefined,
+        ExamExtractionModel.GEMINI_3_5_FLASH_LITE,
+        stubClient,
+        {
+          retry: {
+            maxRetries: 2,
+            baseDelayMs: 50,
+            maxDelayMs: 200,
+            random: () => 1,
+            sleep: async (ms) => {
+              delays.push(ms);
+            },
+          },
+        },
+      );
+
+      const result = await gemini.processDocument("text", "exam.pdf");
+      expect(result.data.collection_date).toBe("2026-12-01");
+      expect(calls).toBe(2);
+      expect(delays).toEqual([50]);
+    });
+
+    it("should never retry 429 or 400 errors from Gemini", async () => {
+      for (const status of [400, 429]) {
+        const sleep = mock(async () => {});
+        const generateContent = mock(async () => {
+          throw Object.assign(new Error(`HTTP ${status}`), { status });
+        });
+        const stubClient = { models: { generateContent } } as unknown as GeminiClientLike;
+
+        const gemini = new GeminiProvider(
+          silentLogger,
+          undefined,
+          ExamExtractionModel.GEMINI_3_5_FLASH_LITE,
+          stubClient,
+          { retry: { maxRetries: 3, sleep } },
+        );
+
+        await expect(gemini.processDocument("text", "exam.pdf")).rejects.toBeInstanceOf(AppError);
+        expect(generateContent).toHaveBeenCalledTimes(1);
+        expect(sleep).not.toHaveBeenCalled();
+      }
+    });
+
+    it("should open circuit breaker after repeated transient failures and fail fast", async () => {
+      const generateContent = mock(async () => {
+        throw Object.assign(new Error("Upstream 503"), { status: 503 });
+      });
+      const stubClient = { models: { generateContent } } as unknown as GeminiClientLike;
+
+      const gemini = new GeminiProvider(
+        silentLogger,
+        undefined,
+        ExamExtractionModel.GEMINI_3_5_FLASH_LITE,
+        stubClient,
+        {
+          retry: { maxRetries: 0 },
+          circuitBreaker: { failureThreshold: 2, resetTimeoutMs: 60_000 },
+        },
+      );
+
+      await expect(gemini.processDocument("text", "exam.pdf")).rejects.toBeInstanceOf(AppError);
+      await expect(gemini.processDocument("text", "exam.pdf")).rejects.toBeInstanceOf(AppError);
+      await expect(gemini.processDocument("text", "exam.pdf")).rejects.toBeInstanceOf(
+        CircuitOpenError,
+      );
+      expect(generateContent).toHaveBeenCalledTimes(2);
     });
   });
 

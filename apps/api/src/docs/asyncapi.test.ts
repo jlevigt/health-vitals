@@ -152,4 +152,76 @@ describe("AsyncAPI 3.0 Messaging Docs", () => {
     expect(serialized).not.toContain("amqp://local");
     expect(serialized).not.toContain("guest:guest");
   });
+
+  it("documents the N/N+1 safe file_processing.dlq channel, operation, and DeadLetterEnvelope schema", () => {
+    const doc = buildAsyncApiDocument() as {
+      channels: {
+        fileProcessing: {
+          description: string;
+          bindings: { amqp: { queue: Record<string, unknown> } };
+        };
+        fileProcessingDlq: {
+          address: string;
+          description: string;
+          bindings: {
+            amqp: {
+              is: string;
+              queue: { name: string; durable: boolean };
+              bindingVersion: string;
+            };
+          };
+        };
+      };
+      operations: {
+        publishDeadLetter: {
+          action: string;
+          channel: { $ref: string };
+          bindings: { amqp: { deliveryMode: number; ack: boolean } };
+        };
+      };
+      components: {
+        messages: {
+          DeadLetterEnvelope: {
+            contentType: string;
+            payload: { $ref: string };
+            examples: Array<{ payload: Record<string, unknown> }>;
+          };
+        };
+        schemas: {
+          DeadLetterEnvelope: {
+            type: string;
+            required: string[];
+            properties: Record<string, unknown>;
+          };
+        };
+      };
+    };
+
+    // Primary queue binding must NOT declare x-dead-letter-exchange arguments
+    expect(doc.channels.fileProcessing.bindings.amqp.queue).not.toHaveProperty("arguments");
+    expect(doc.channels.fileProcessing.description).toContain("PRECONDITION_FAILED");
+
+    expect(doc.channels.fileProcessingDlq.address).toBe(Queues.FILE_PROCESSING_DLQ);
+    expect(doc.channels.fileProcessingDlq.bindings.amqp.is).toBe("queue");
+    expect(doc.channels.fileProcessingDlq.bindings.amqp.queue.name).toBe(
+      Queues.FILE_PROCESSING_DLQ,
+    );
+    expect(doc.channels.fileProcessingDlq.bindings.amqp.queue.durable).toBe(true);
+    expect(doc.channels.fileProcessingDlq.description).toContain("policy");
+
+    expect(doc.operations.publishDeadLetter.action).toBe("send");
+    expect(doc.operations.publishDeadLetter.channel.$ref).toBe("#/channels/fileProcessingDlq");
+    expect(doc.operations.publishDeadLetter.bindings.amqp.deliveryMode).toBe(2);
+
+    const dlqMessage = doc.components.messages.DeadLetterEnvelope;
+    expect(dlqMessage.contentType).toBe("application/json");
+    expect(dlqMessage.payload.$ref).toBe("#/components/schemas/DeadLetterEnvelope");
+    expect(dlqMessage.examples[0]?.payload.original_queue).toBe(Queues.FILE_PROCESSING);
+
+    const dlqSchema = doc.components.schemas.DeadLetterEnvelope;
+    expect(dlqSchema.type).toBe("object");
+    expect(dlqSchema.required).toEqual(["original_queue", "reason", "failed_at", "raw_body"]);
+    expect(dlqSchema.properties).toHaveProperty("issues");
+    expect(dlqSchema.properties).toHaveProperty("correlation_id");
+  });
 });

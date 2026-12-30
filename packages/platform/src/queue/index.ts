@@ -1,2 +1,9 @@
 export * from "./interface.ts";
-export { createQueueConnection, publishJob, Queues } from "./rabbitmq.ts";
+export {
+  createQueueConnection,
+  type DeadLetterEnvelope,
+  type DeadLetterIssue,
+  publishJob,
+  publishToDeadLetter,
+  Queues,
+} from "./rabbitmq.ts";

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, mock, spyOn } from "bun:test";
 import nodemailer from "nodemailer";
 import type { Logger } from "../logger/interface.ts";
+import { CircuitOpenError } from "../resilience/index.ts";
 import type { MailProvider } from "./interface.ts";
 import { MockMailProvider } from "./mock.ts";
 import { NodeMailerProvider } from "./nodemailer.ts";
@@ -188,6 +189,126 @@ describe("Platform Mail Providers", () => {
       expect(error).toHaveBeenCalledWith(
         "Unexpected error sending email: Error: Transport socket hang up",
       );
+    });
+
+    it("should retry transient 503 Resend responses and succeed", async () => {
+      const delays: number[] = [];
+      let attempts = 0;
+
+      const mockFetch = mock(async () => {
+        attempts += 1;
+        if (attempts === 1) {
+          return new Response(
+            JSON.stringify({
+              name: "application_error",
+              message: "Temporary upstream failure",
+              statusCode: 503,
+            }),
+            { status: 503, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        return new Response(JSON.stringify({ id: "email_retried_200" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      });
+      globalThis.fetch = mockFetch as unknown as typeof fetch;
+
+      const { logger, info } = createTestLogger();
+      const provider = new ResendProvider(
+        logger,
+        "re_test_api_key",
+        "HealthVitals <noreply@binderlex.com>",
+        {
+          retry: {
+            maxRetries: 2,
+            baseDelayMs: 40,
+            maxDelayMs: 200,
+            random: () => 1,
+            sleep: async (ms) => {
+              delays.push(ms);
+            },
+          },
+        },
+      );
+
+      await provider.sendMail("delivered@resend.dev", "Retry test", "<p>Hi</p>");
+
+      expect(attempts).toBe(2);
+      expect(delays).toEqual([40]);
+      expect(info).toHaveBeenCalledWith(
+        "Email sent to delivered@resend.dev via Resend. ID: email_retried_200",
+      );
+    });
+
+    it("should never retry 429 rate limit responses from Resend", async () => {
+      const sleep = mock(async () => {});
+      let attempts = 0;
+
+      const mockFetch = mock(async () => {
+        attempts += 1;
+        return new Response(
+          JSON.stringify({
+            name: "rate_limit_exceeded",
+            message: "Too many requests",
+            statusCode: 429,
+          }),
+          { status: 429, headers: { "Content-Type": "application/json" } },
+        );
+      });
+      globalThis.fetch = mockFetch as unknown as typeof fetch;
+
+      const { logger } = createTestLogger();
+      const provider = new ResendProvider(
+        logger,
+        "re_test_api_key",
+        "HealthVitals <noreply@binderlex.com>",
+        { retry: { maxRetries: 3, sleep } },
+      );
+
+      await expect(
+        provider.sendMail("delivered@resend.dev", "Subject", "<p>Hi</p>"),
+      ).rejects.toThrow("Resend error: Too many requests");
+      expect(attempts).toBe(1);
+      expect(sleep).not.toHaveBeenCalled();
+    });
+
+    it("should open circuit breaker after transient failures and fail fast", async () => {
+      let attempts = 0;
+      const mockFetch = mock(async () => {
+        attempts += 1;
+        return new Response(
+          JSON.stringify({
+            name: "application_error",
+            message: "Server error",
+            statusCode: 500,
+          }),
+          { status: 500, headers: { "Content-Type": "application/json" } },
+        );
+      });
+      globalThis.fetch = mockFetch as unknown as typeof fetch;
+
+      const { logger } = createTestLogger();
+      const provider = new ResendProvider(
+        logger,
+        "re_test_api_key",
+        "HealthVitals <noreply@binderlex.com>",
+        {
+          retry: { maxRetries: 0 },
+          circuitBreaker: { failureThreshold: 2, resetTimeoutMs: 60_000 },
+        },
+      );
+
+      await expect(provider.sendMail("a@example.com", "S", "<p>1</p>")).rejects.toThrow(
+        "Resend error: Server error",
+      );
+      await expect(provider.sendMail("a@example.com", "S", "<p>2</p>")).rejects.toThrow(
+        "Resend error: Server error",
+      );
+      await expect(provider.sendMail("a@example.com", "S", "<p>3</p>")).rejects.toBeInstanceOf(
+        CircuitOpenError,
+      );
+      expect(attempts).toBe(2);
     });
   });
 

@@ -2,7 +2,13 @@ import { describe, expect, it, mock } from "bun:test";
 import { EventEmitter } from "node:events";
 import type { Channel } from "amqplib";
 import type { QueueChannel } from "./interface.ts";
-import { publishJob, Queues, wrapChannel } from "./rabbitmq.ts";
+import {
+  type DeadLetterEnvelope,
+  publishJob,
+  publishToDeadLetter,
+  Queues,
+  wrapChannel,
+} from "./rabbitmq.ts";
 
 function createMockQueueChannel(
   assertQueueImpl: QueueChannel["assertQueue"] = async () => {},
@@ -141,5 +147,45 @@ describe("RabbitMQ publishJob assertQueue cache", () => {
     await publishJob(channel, Queues.FILE_PROCESSING, { file_id: "3" });
     expect(channel.assertQueue).toHaveBeenCalledTimes(2);
     expect(channel.sendToQueue).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("RabbitMQ dead-letter queue (N/N+1 safe)", () => {
+  it("defines FILE_PROCESSING_DLQ as file_processing.dlq and asserts queues without x-dead-letter-exchange args", async () => {
+    expect(Queues.FILE_PROCESSING_DLQ).toBe("file_processing.dlq");
+
+    const channel = createMockQueueChannel();
+    await publishJob(channel, Queues.FILE_PROCESSING, { file_id: "1" });
+
+    expect(channel.assertQueue).toHaveBeenCalledWith(Queues.FILE_PROCESSING, { durable: true });
+    const firstCallArgs = (channel.assertQueue as ReturnType<typeof mock>).mock.calls[0];
+    expect(firstCallArgs).toHaveLength(2);
+    expect(firstCallArgs?.[1]).toEqual({ durable: true });
+    expect(JSON.stringify(firstCallArgs?.[1])).not.toContain("x-dead-letter-exchange");
+  });
+
+  it("publishes persistent JSON DeadLetterEnvelope to file_processing.dlq and caches durable assertion", async () => {
+    const channel = createMockQueueChannel();
+    const envelope: DeadLetterEnvelope = {
+      original_queue: Queues.FILE_PROCESSING,
+      reason: "invalid_schema",
+      failed_at: "2026-12-30T00:00:00.000Z",
+      issues: [{ path: "file_id", message: "Invalid UUID" }],
+      raw_body: '{"file_id":"bad"}',
+      correlation_id: "corr-123",
+    };
+
+    const ok1 = await publishToDeadLetter(channel, Queues.FILE_PROCESSING_DLQ, envelope);
+    const ok2 = await publishToDeadLetter(channel, Queues.FILE_PROCESSING_DLQ, envelope);
+
+    expect(ok1).toBe(true);
+    expect(ok2).toBe(true);
+    expect(channel.assertQueue).toHaveBeenCalledTimes(1);
+    expect(channel.assertQueue).toHaveBeenCalledWith(Queues.FILE_PROCESSING_DLQ, { durable: true });
+
+    const sendCall = (channel.sendToQueue as ReturnType<typeof mock>).mock.calls[0];
+    expect(sendCall?.[0]).toBe(Queues.FILE_PROCESSING_DLQ);
+    expect(JSON.parse((sendCall?.[1] as Buffer).toString("utf8"))).toEqual(envelope);
+    expect(sendCall?.[2]).toEqual({ persistent: true, contentType: "application/json" });
   });
 });
