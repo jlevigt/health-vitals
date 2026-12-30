@@ -221,4 +221,75 @@ describe("WorkerRuntime DLQ routing (N/N+1 safe)", () => {
 
     await runtime.shutdown("SIGTERM");
   });
+
+  it("records optional WorkerMetricsRecorder hooks for jobs, DLQ, and recovery sweeps", async () => {
+    const queue = createMockQueue();
+    const { logger } = createTestLogger();
+    const recordedOutcomes: Array<{ outcome: string; duration: number }> = [];
+    const dlqReasons: string[] = [];
+    const started = mock(() => {});
+    const recoveryOk = mock(() => {});
+    const recoveryError = mock(() => {});
+    let shouldFailJob = false;
+
+    const runtime = await startWorkerRuntime({
+      db: {} as Database,
+      queue: queue.connection,
+      storage: {} as StorageClient,
+      logger,
+      llmProvider: {} as LLMProvider,
+      uploadsBucket: "lab-reports",
+      processJob: async () => {
+        if (shouldFailJob) {
+          throw new Error("boom");
+        }
+      },
+      runRecovery: async () => ({
+        requeuedExpiredLeases: 1,
+        terminatedExhausted: 0,
+        republishedOrphanedQueued: 2,
+        hasRemainingPendingWork: false,
+      }),
+      metrics: {
+        recordJobStarted: started,
+        recordJobFinished: (outcome, duration) => {
+          recordedOutcomes.push({ outcome, duration });
+        },
+        recordDlqMessage: (reason) => {
+          dlqReasons.push(reason);
+        },
+        recordRecoverySweep: recoveryOk,
+        recordRecoveryError: recoveryError,
+      },
+      onShutdownResources: async () => {},
+      onExit: mock(() => {}),
+      recoveryIntervalMs: 0,
+    });
+
+    const validPayload = JSON.stringify({
+      file_id: "11111111-1111-4111-8111-111111111111",
+      object_key: "22222222-2222-4222-8222-222222222222/11111111-1111-4111-8111-111111111111.pdf",
+      user_id: "22222222-2222-4222-8222-222222222222",
+      enqueued_at: "2026-11-28T14:00:00.000Z",
+    });
+
+    queue.deliver(createFakeMessage(validPayload));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    shouldFailJob = true;
+    queue.deliver(createFakeMessage(validPayload));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    queue.deliver(createFakeMessage("{invalid"));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(started).toHaveBeenCalledTimes(2);
+    expect(recordedOutcomes.map((entry) => entry.outcome)).toEqual(["succeeded", "failed"]);
+    expect(recordedOutcomes.every((entry) => entry.duration >= 0)).toBe(true);
+    expect(dlqReasons).toEqual(["invalid_json"]);
+    expect(recoveryOk).toHaveBeenCalledTimes(1);
+    expect(recoveryError).toHaveBeenCalledTimes(0);
+
+    await runtime.shutdown("SIGTERM");
+  });
 });

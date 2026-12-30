@@ -369,3 +369,57 @@ jobs:
             echo "flyctl deploy --ha=false --config infra/fly/api.toml --image registry.fly.io/health-vitals-api:<GOOD_SHA> --env APP_VERSION=<GOOD_SHA>"
             echo "\`\`\`"
           } >> "${GITHUB_STEP_SUMMARY}"
+
+  notify-failure:
+    name: Alert on Production Deploy Failure
+    runs-on: ubuntu-latest
+    needs: [prepare, build-and-push, migrate, deploy-worker, deploy-api, verify]
+    if: always() && contains(needs.*.result, 'failure')
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      DEPLOY_SHA: ${{ needs.prepare.outputs.deploy_sha }}
+      IS_ROLLBACK: ${{ needs.prepare.outputs.is_rollback }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      PREPARE_RESULT: ${{ needs.prepare.result }}
+      BUILD_RESULT: ${{ needs.build-and-push.result }}
+      MIGRATE_RESULT: ${{ needs.migrate.result }}
+      DEPLOY_WORKER_RESULT: ${{ needs.deploy-worker.result }}
+      DEPLOY_API_RESULT: ${{ needs.deploy-api.result }}
+      VERIFY_RESULT: ${{ needs.verify.result }}
+    steps:
+      - name: Open failure alert issue
+        run: |
+          set -euo pipefail
+          SHORT_SHA="${DEPLOY_SHA:+${DEPLOY_SHA:0:7}}"
+          SHORT_SHA="${SHORT_SHA:-unknown}"
+          MODE="$([[ "${IS_ROLLBACK}" == "true" ]] && echo "rollback" || echo "release")"
+
+          cat <<EOF > /tmp/deploy-failure-body.md
+          Production **${MODE}** workflow failed for commit \`${DEPLOY_SHA:-unknown}\`.
+
+          - **Workflow run:** ${RUN_URL}
+          - **Trigger:** \`${{ github.event_name }}\`
+
+          ### Stage Results
+
+          | Stage | Result |
+          | :--- | :--- |
+          | \`prepare\` | \`${PREPARE_RESULT}\` |
+          | \`build-and-push\` | \`${BUILD_RESULT}\` |
+          | \`migrate\` | \`${MIGRATE_RESULT}\` |
+          | \`deploy-worker\` | \`${DEPLOY_WORKER_RESULT}\` |
+          | \`deploy-api\` | \`${DEPLOY_API_RESULT}\` |
+          | \`verify\` | \`${VERIFY_RESULT}\` |
+
+          ### Next Steps
+          1. Inspect the failing job logs at ${RUN_URL}.
+          2. Check live service health: \`curl -sS https://api.binderlex.com/health\`.
+          3. Follow the rollback procedure in \`docs/operations/README.md\` (trigger **Deploy Production** with \`rollback_sha\` set to the last known-good 40-char commit SHA on \`main\`).
+          EOF
+
+          gh issue create \
+            --title "Production deploy failure (${MODE}): ${SHORT_SHA}" \
+            --body-file /tmp/deploy-failure-body.md
+

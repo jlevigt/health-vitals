@@ -44,6 +44,7 @@ const apiOnlyEnvFields = {
     .positive()
     .optional()
     .default(100 * 1024 * 1024),
+  METRICS_TOKEN: z.string().optional(),
   PORT: z.coerce.number().optional().default(3000),
   RESEND_API_KEY: z.string().optional(),
   SECRET_JWT_KEY: z.string().min(1),

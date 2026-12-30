@@ -21,6 +21,11 @@ import {
   Queues,
   type StorageClient,
 } from "@health-vitals/platform";
+import type {
+  WorkerDlqReason,
+  WorkerJobOutcome,
+  WorkerMetricsRecorder,
+} from "@health-vitals/platform/metrics";
 import { processFileJob } from "./consumers/ai-extraction/handler.ts";
 import {
   JobAbortedError,
@@ -86,6 +91,7 @@ export interface WorkerRuntimeDeps {
   rpdRetryDelayMs?: number;
   rpmBackoffFallbackMs?: number;
   maxRecoveryErrorRetries?: number;
+  metrics?: WorkerMetricsRecorder;
 }
 
 export interface WorkerRuntime {
@@ -152,10 +158,12 @@ function extractCorrelationId(value: unknown): string | undefined {
 async function routeToDeadLetter(
   channel: QueueChannel,
   logger: Logger,
-  envelope: DeadLetterEnvelope,
+  envelope: DeadLetterEnvelope & { reason: WorkerDlqReason },
+  metrics?: WorkerMetricsRecorder,
 ): Promise<void> {
   try {
     await publishToDeadLetter(channel, Queues.FILE_PROCESSING_DLQ, envelope);
+    metrics?.recordDlqMessage(envelope.reason);
   } catch (dlqError: unknown) {
     logger.error("Failed to publish malformed message to dead-letter queue", {
       dlqQueue: Queues.FILE_PROCESSING_DLQ,
@@ -177,6 +185,7 @@ export async function startWorkerRuntime(deps: WorkerRuntimeDeps): Promise<Worke
     uploadsBucket: bucket,
     onShutdownResources,
     onExit,
+    metrics,
   } = deps;
 
   const jobProcessor = deps.processJob ?? processFileJob;
@@ -228,6 +237,7 @@ export async function startWorkerRuntime(deps: WorkerRuntimeDeps): Promise<Worke
 
   const handleSweepError = (error: unknown) => {
     recoveryErrorCount++;
+    metrics?.recordRecoveryError();
     log.warn("Stale/orphaned job recovery sweep failed", {
       attempt: recoveryErrorCount,
       message: error instanceof Error ? error.message : String(error),
@@ -248,6 +258,7 @@ export async function startWorkerRuntime(deps: WorkerRuntimeDeps): Promise<Worke
         ? await deps.runRecovery()
         : await recoverStaleAndOrphanedJobs(database, channel, log);
       recoveryErrorCount = 0;
+      metrics?.recordRecoverySweep(result);
 
       if (result?.hasRemainingPendingWork) {
         scheduleRecoverySweep(recoveryIntervalMs);
@@ -330,7 +341,7 @@ export async function startWorkerRuntime(deps: WorkerRuntimeDeps): Promise<Worke
     durationMs: number,
     currentJob: ActiveJob,
     jobLogger: Logger,
-  ): Promise<void> => {
+  ): Promise<WorkerJobOutcome> => {
     if (error instanceof JobAbortedError) {
       // Leave unacked so RabbitMQ redelivers after shutdown; lease recovery
       // guarantees safe resumption once this worker exits.
@@ -338,7 +349,7 @@ export async function startWorkerRuntime(deps: WorkerRuntimeDeps): Promise<Worke
         fileId,
         durationMs,
       });
-      return;
+      return "aborted";
     }
 
     if (error instanceof LeaseLostError) {
@@ -347,12 +358,12 @@ export async function startWorkerRuntime(deps: WorkerRuntimeDeps): Promise<Worke
         durationMs,
       });
       channel.ack(msg);
-      return;
+      return "lease_lost";
     }
 
     if (error instanceof RateLimitError) {
       await handleRateLimitError(error, fileId, msg, durationMs, currentJob, jobLogger);
-      return;
+      return error.window === "rpd" ? "rate_limited_rpd" : "rate_limited_rpm";
     }
 
     jobLogger.error("Job failed", {
@@ -363,6 +374,7 @@ export async function startWorkerRuntime(deps: WorkerRuntimeDeps): Promise<Worke
     });
     channel.nack(msg, false, false);
     scheduleRecoverySweep(recoveryIntervalMs);
+    return "failed";
   };
 
   const handleMessage = async (msg: ConsumeMessage | null): Promise<void> => {
@@ -376,12 +388,17 @@ export async function startWorkerRuntime(deps: WorkerRuntimeDeps): Promise<Worke
       rawJson = JSON.parse(rawBody);
     } catch (parseError: unknown) {
       log.error("Failed to parse job JSON payload", { error: parseError });
-      await routeToDeadLetter(channel, log, {
-        original_queue: Queues.FILE_PROCESSING,
-        reason: "invalid_json",
-        failed_at: new Date().toISOString(),
-        raw_body: rawBody,
-      });
+      await routeToDeadLetter(
+        channel,
+        log,
+        {
+          original_queue: Queues.FILE_PROCESSING,
+          reason: "invalid_json",
+          failed_at: new Date().toISOString(),
+          raw_body: rawBody,
+        },
+        metrics,
+      );
       channel.nack(msg, false, false);
       return;
     }
@@ -394,14 +411,19 @@ export async function startWorkerRuntime(deps: WorkerRuntimeDeps): Promise<Worke
       }));
       const correlationId = extractCorrelationId(rawJson);
       log.error("Invalid job payload schema; rejecting message", { issues });
-      await routeToDeadLetter(channel, log, {
-        original_queue: Queues.FILE_PROCESSING,
-        reason: "invalid_schema",
-        failed_at: new Date().toISOString(),
-        issues,
-        raw_body: rawBody,
-        ...(correlationId ? { correlation_id: correlationId } : {}),
-      });
+      await routeToDeadLetter(
+        channel,
+        log,
+        {
+          original_queue: Queues.FILE_PROCESSING,
+          reason: "invalid_schema",
+          failed_at: new Date().toISOString(),
+          issues,
+          raw_body: rawBody,
+          ...(correlationId ? { correlation_id: correlationId } : {}),
+        },
+        metrics,
+      );
       channel.nack(msg, false, false);
       return;
     }
@@ -424,6 +446,8 @@ export async function startWorkerRuntime(deps: WorkerRuntimeDeps): Promise<Worke
     activeJob = currentJob;
 
     const jobPromise = (async () => {
+      metrics?.recordJobStarted();
+      let outcome: WorkerJobOutcome = "failed";
       try {
         await jobProcessor(payload, {
           db: database,
@@ -443,8 +467,9 @@ export async function startWorkerRuntime(deps: WorkerRuntimeDeps): Promise<Worke
           rssMb: getRssMb(),
         });
         channel.ack(msg);
+        outcome = "succeeded";
       } catch (error: unknown) {
-        await handleJobError(
+        outcome = await handleJobError(
           error,
           payload.file_id,
           msg,
@@ -453,6 +478,7 @@ export async function startWorkerRuntime(deps: WorkerRuntimeDeps): Promise<Worke
           jobLogger,
         );
       } finally {
+        metrics?.recordJobFinished(outcome, Math.max(0, (Date.now() - startTime) / 1000));
         if (activeJob === currentJob) {
           activeJob = null;
         }

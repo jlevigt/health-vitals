@@ -111,3 +111,118 @@ tofu plan -refresh-only
 - Always review `tofu plan` before `tofu apply`, verifying **zero unintended replacements** on stateful resources (`neon_project`, `cloudamqp_instance`, protected by `prevent_destroy = true`).
 - Never commit `*.tfstate*`, `*.tfplan`, non-example `*.tfvars`, or `backend.hcl` (verified by `.gitignore` and `bun run infra:check`).
 
+---
+
+## 6. SLIs, SLOs & Error Budget Policy
+
+Formal service level indicators (SLIs) and objectives (SLOs) govern reliability decisions for the Split Managed Stack:
+
+| Domain | SLI Definition | SLO Target | Window | Error Budget |
+| :--- | :--- | :--- | :--- | :--- |
+| **API Availability** | Share of non-`/health` HTTP requests returning `< 500` (excluding client `4xx`) | **99.5%** | 30 days rolling | `0.5%` (~3.6 hours/month) |
+| **API Latency (p95)** | `http_request_duration_seconds` 95th percentile on API routes | **<= 500 ms** | 7 days rolling | 5% of requests > 500 ms |
+| **API Latency (p99)** | `http_request_duration_seconds` 99th percentile on API routes | **<= 1500 ms** | 7 days rolling | 1% of requests > 1500 ms |
+| **Extraction Success Rate** | `SUCCEEDED / (SUCCEEDED + FAILED_TERMINAL)` for PDF lab report jobs | **>= 98.0%** | 7 days rolling | `2.0%` terminal failures |
+| **Stuck Worker Leases** | Count of `files` rows in `PROCESSING` with `processing_lease_expires_at < now() - interval '5 minutes'` | **0 rows** | Continuous | 0 sustained > 5 min |
+| **Lease Recovery Time** | Elapsed time from `processing_lease_expires_at` expiry to requeue or `FAILED_TERMINAL` | **<= 5 min** | Per incident | N/A (hard bound; sweep runs every `120 s`) |
+
+### Error Budget Policy
+- **> 50% remaining:** Normal feature velocity and routine releases.
+- **20%–50% remaining:** Prioritize reliability fixes and alert tuning alongside feature work; require postmortem action items for any repeat SEV2+.
+- **< 20% remaining (or exhausted):** Freeze non-critical feature deploys until the root cause of the burn is mitigated and verified via automated tests or rollback.
+
+---
+
+## 7. Telemetry (`GET /metrics`) & Alerting Targets
+
+### Protected Prometheus Scrape Endpoint
+`apps/api` exposes an unversioned Prometheus text-format (`0.0.4`) endpoint at `GET /metrics` powered by the zero-dependency registry in [`packages/platform/src/metrics/`](../../packages/platform/src/metrics/).
+
+- **Unset `METRICS_TOKEN`:** Returns `404 Not Found` so telemetry is **never** exposed anonymously.
+- **Missing or invalid `Authorization: Bearer <token>`:** Returns `401 Unauthorized` (`WWW-Authenticate: Bearer`). Verification uses constant-time `crypto.timingSafeEqual` on equal-length SHA-256 digests.
+- **Configuration:** Set optional `METRICS_TOKEN` on `health-vitals-api` via `flyctl secrets set --app health-vitals-api METRICS_TOKEN="..."`.
+
+### Exported RED / USE Metrics
+
+| Metric | Type | Labels | Description |
+| :--- | :--- | :--- | :--- |
+| `http_requests_total` | Counter | `method`, `route`, `status_code` | API request count (UUIDs/IDs normalized to `:id`; unmatched `404`s collapsed to `/unmatched`) |
+| `http_request_duration_seconds` | Histogram | `method`, `route`, `status_code` | API latency distribution (`5 ms` to `10 s` buckets) |
+| `db_pool_connections_total` | Gauge | — | Total clients currently held by the PostgreSQL pool |
+| `db_pool_connections_idle` | Gauge | — | Idle clients in the PostgreSQL pool |
+| `db_pool_connections_active` | Gauge | — | Checked-out active clients in the PostgreSQL pool |
+| `db_pool_connections_waiting` | Gauge | — | Queued callers waiting for a pool connection |
+| `worker_jobs_total` | Counter | `outcome` | Worker jobs processed (`succeeded`, `failed`, `rate_limited_rpd`, `rate_limited_rpm`, `aborted`, `lease_lost`) |
+| `worker_job_duration_seconds` | Histogram | `outcome` | Worker job execution time (`0.5 s` to `300 s` buckets) |
+| `worker_active_jobs` | Gauge | — | Currently in-flight worker jobs |
+| `worker_dlq_messages_total` | Counter | `reason` | Malformed payloads routed to `file_processing.dlq` (`invalid_json`, `invalid_schema`) |
+| `worker_recovery_sweeps_total` | Counter | `outcome` | Stale-lease recovery sweep executions (`ok`, `error`) |
+| `worker_recovery_requeued_stale_total` | Counter | — | Expired `PROCESSING` leases requeued |
+| `worker_recovery_marked_terminal_total` | Counter | — | Exhausted leases transitioned to `FAILED_TERMINAL` |
+| `worker_recovery_republished_orphaned_total` | Counter | — | Orphaned `QUEUED` jobs republished |
+
+*(Worker runtime exposes these metrics through an optional `WorkerMetricsRecorder` hook in [`apps/worker/src/runtime.ts`](../../apps/worker/src/runtime.ts).)*
+
+### Uptime & Degradation Alerting Targets
+
+| Signal | Condition | Severity | Primary Action |
+| :--- | :--- | :--- | :--- |
+| `GET /health` degraded | HTTP `503` (`message: "DEGRADED"`) or unreachable for **2 consecutive probes** (1–2 min) | **SEV1** | Check which dependency (`db`, `storage`, `queue`) is `"disconnected"`; inspect Fly logs and Neon/CloudAMQP status. |
+| API error rate spike | `5xx` rate > **2%** over 5 min | **SEV2** | Inspect recent deploy SHA and consider rollback (Section 1). |
+| Stuck worker leases | Any `PROCESSING` row expired > **5 min** | **SEV2** | Verify `health-vitals-worker` Machine is `started`; inspect SQL queries in Section 2. |
+| Repeated extraction failures | >= **3** `FAILED_TERMINAL` jobs or DLQ messages within 15 min | **SEV3** | Inspect `llm_requests` error codes and Gemini quota/latency. |
+| CD deploy / verify failure | Any stage fails in `deploy-production.yml` | **SEV2** (production outage) / **SEV3** (rollout blocked) | Automated `notify-failure` GitHub Issue opened with stage table and run URL (Section 9). |
+
+---
+
+## 8. Incident Severity Levels (SEV1–SEV4) & Postmortem Template
+
+| Level | Definition | Examples | Response Target | Mitigation Expectation |
+| :--- | :--- | :--- | :--- | :--- |
+| **SEV1** | Complete production outage or data integrity/security risk | `/health` `503` sustained, auth broken for all users, data loss, secret exposure | **15 min** | Immediate rollback/containment; rotate secrets if compromised |
+| **SEV2** | Major feature degraded or SLO burn severely elevated | Worker down/stuck leases, `5xx` > 2%, failed production deploy leaving mismatch | **1 hour** | Roll back or restart affected service; verify recovery |
+| **SEV3** | Partial degradation with workaround or elevated retryable errors | Isolated Gemini quota spikes, DLQ messages, single-report failure | **Next business day** | Triage, requeue after upstream fix, track in GitHub Issue |
+| **SEV4** | Minor cosmetic or non-urgent operational issue | Non-critical log noise, staging drift, documentation gap | **Backlog** | Address in normal sprint planning |
+
+### Incident Postmortem Template
+
+```markdown
+## Postmortem: <Short Incident Title>
+
+- **Date:** YYYY-MM-DD
+- **Severity:** SEV1 | SEV2 | SEV3
+- **Duration:** <start UTC> – <resolved UTC> (<total minutes>)
+- **Release SHA(s):** `<sha>`
+- **Owner:** @handle
+
+### Summary
+Brief, blameless description of user impact and how the incident was resolved.
+
+### Timeline (UTC)
+- `HH:MM` — Trigger / change deployed
+- `HH:MM` — Alert fired or issue detected
+- `HH:MM` — Mitigation started (rollback / config change / requeue)
+- `HH:MM` — Service verified healthy (`/health` OK, backlog drained)
+
+### Impact & SLO Burn
+- Requests / users / lab reports affected
+- Error budget consumed
+
+### Root Cause & Detection Gap
+- What caused the failure?
+- Why did existing checks/alerts catch or miss it?
+
+### Action Items
+- [ ] <Preventive fix or test> — @owner (target date)
+- [ ] <Alerting / runbook improvement> — @owner (target date)
+```
+
+---
+
+## 9. CD Failure & Rollback Policy
+
+- **Automated Alerting:** [`.github/workflows/deploy-production.yml`](../../.github/workflows/deploy-production.yml) includes a `notify-failure` job (`if: always() && contains(needs.*.result, 'failure')`, scoped to `permissions: { issues: write }`) using the preinstalled `gh` CLI. Any failure in `prepare`, `build-and-push`, `migrate`, `deploy-worker`, `deploy-api`, or `verify` automatically opens a GitHub Issue summarizing stage outcomes, the workflow run URL, and recovery steps.
+- **When to Roll Back Immediately:** Roll back via `rollback_sha` (Section 1) if `deploy-api` or `verify` fails after a rollout, or if `GET /health` returns `503` or `5xx` spikes after a deploy.
+- **When to Roll Forward:** Because migrations are forward-only expand-and-contract, a failure during `build-and-push` or `migrate` leaves the previous production Machines untouched — fix the underlying issue on `main` and let the next green CI run deploy cleanly.
+
+

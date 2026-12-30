@@ -2,9 +2,10 @@ import { apiEnv as env } from "@health-vitals/platform/config/env";
 import cookieParser from "cookie-parser";
 import cors from "cors";
 import express from "express";
-import { logger } from "@/container.ts";
+import { httpMetrics, logger } from "@/container.ts";
 import { errorMiddleware } from "@/middlewares/error.middleware";
 import { httpLogger } from "@/middlewares/http.logger";
+import { createMetricsMiddleware } from "@/middlewares/metrics.middleware";
 import { createRateLimiter } from "@/middlewares/rate-limit.middleware";
 import { securityHeadersMiddleware } from "@/middlewares/security-headers.middleware";
 import { routes } from "@/routes.ts";
@@ -28,6 +29,7 @@ export const createApp = () => {
   );
 
   app.use(httpLogger);
+  app.use(createMetricsMiddleware(httpMetrics));
   app.use(express.json());
   app.use(cookieParser());
 

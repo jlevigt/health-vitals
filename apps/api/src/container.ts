@@ -20,6 +20,11 @@ import {
   type StorageClient,
 } from "@health-vitals/platform";
 import { apiEnv as env } from "@health-vitals/platform/config/env";
+import {
+  createHttpMetrics,
+  MetricsRegistry,
+  registerDbPoolMetrics,
+} from "@health-vitals/platform/metrics";
 
 // === Logger ===
 export const logger: Logger = createLogger({ name: "api" });
@@ -33,6 +38,11 @@ export const db: Database = createDbPool({
   idleTimeoutMillis: 30000,
   connectionTimeoutMillis: 10000,
 });
+
+// === Metrics ===
+export const metricsRegistry = new MetricsRegistry();
+export const httpMetrics = createHttpMetrics(metricsRegistry);
+registerDbPoolMetrics(metricsRegistry, db);
 
 db.on("error", (err) => {
   dbLogger.warn("Unexpected error on idle database client; pool will reconnect on next query", {
