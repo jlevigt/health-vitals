@@ -10,28 +10,26 @@ export default defineConfig({
     tsconfigPaths: true,
   },
   build: {
-    rollupOptions: {
+    rolldownOptions: {
       output: {
-        manualChunks(id) {
-          if (id.includes("node_modules")) {
-            if (
-              id.includes("react") ||
-              id.includes("react-dom") ||
-              id.includes("react-router-dom")
-            ) {
-              return "react-vendor";
-            }
-            if (
-              id.includes("lucide-react") ||
-              id.includes("clsx") ||
-              id.includes("tailwind-merge")
-            ) {
-              return "ui-vendor";
-            }
-            if (id.includes("recharts")) {
-              return "charts-vendor";
-            }
-          }
+        codeSplitting: {
+          groups: [
+            {
+              name: "react-vendor",
+              test: /[\\/]node_modules[\\/](react|react-dom|react-router|react-router-dom|scheduler)[\\/]/,
+              priority: 30,
+            },
+            {
+              name: "ui-vendor",
+              test: /[\\/]node_modules[\\/](lucide-react|clsx|tailwind-merge)[\\/]/,
+              priority: 20,
+            },
+            {
+              name: "charts-vendor",
+              test: /[\\/]node_modules[\\/]recharts[\\/]/,
+              priority: 10,
+            },
+          ],
         },
       },
     },
