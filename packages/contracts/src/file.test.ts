@@ -180,6 +180,25 @@ describe("File Contracts — Mixed-Version RabbitMQ Compatibility", () => {
     }
   });
 
+  it("accepts optional W3C traceparent for distributed tracing propagation", () => {
+    const traceparent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
+    const parsed = FileProcessJobPayloadSchema.safeParse({
+      ...baseV1Payload,
+      traceparent,
+    });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data.traceparent).toBe(traceparent);
+    }
+
+    expect(
+      FileProcessJobPayloadSchema.safeParse({
+        ...baseV1Payload,
+        traceparent: "x".repeat(129),
+      }).success,
+    ).toBe(false);
+  });
+
   it("rejects malformed payloads with missing fields or invalid UUIDs", () => {
     expect(
       FileProcessJobPayloadSchema.safeParse({

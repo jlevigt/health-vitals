@@ -18,6 +18,19 @@ import {
   type StorageClient,
 } from "@health-vitals/platform";
 import { workerEnv as env } from "@health-vitals/platform/config/env";
+import {
+  createWorkerTelemetry,
+  initTelemetry,
+  registerDbPoolTelemetry,
+} from "@health-vitals/platform/telemetry";
+
+// === Telemetry (Push OTLP/HTTP protobuf — dormant when OTEL_EXPORTER_OTLP_ENDPOINT is unset) ===
+export const telemetry = initTelemetry({
+  serviceName: "health-vitals-worker",
+  serviceVersion: env.APP_VERSION,
+  environment: env.NODE_ENV,
+  otlpEndpoint: env.OTEL_EXPORTER_OTLP_ENDPOINT,
+});
 
 // === Logger ===
 export const logger: Logger = createLogger({ name: "worker" });
@@ -35,6 +48,10 @@ db.on("error", (err) => {
     message: err.message,
   });
 });
+
+// === Worker Telemetry Instruments ===
+export const workerTelemetry = createWorkerTelemetry(telemetry.meter);
+registerDbPoolTelemetry(telemetry.meter, db);
 
 // === Storage ===
 export const uploadsBucket: string = env.STORAGE_BUCKET;
@@ -99,6 +116,7 @@ export async function shutdown(): Promise<void> {
       await _queue.close();
     }
     await db.end();
+    await telemetry.shutdown();
     logger.info("Worker shutdown complete");
   } catch (error) {
     logger.error("Error during shutdown", { error });

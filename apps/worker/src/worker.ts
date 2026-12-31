@@ -13,7 +13,9 @@ import {
   logger,
   shutdown,
   storage,
+  telemetry,
   uploadsBucket,
+  workerTelemetry,
 } from "./container.ts";
 import { getRssMb, startWorkerRuntime } from "./runtime.ts";
 
@@ -47,6 +49,8 @@ async function main(): Promise<void> {
     logger,
     llmProvider,
     uploadsBucket,
+    metrics: workerTelemetry,
+    tracer: telemetry.tracer,
     onShutdownResources: shutdown,
     onExit: (code) => process.exit(code),
   });

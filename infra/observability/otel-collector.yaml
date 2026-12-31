@@ -1,0 +1,60 @@
+# OpenTelemetry Collector Contrib — Local Observability Lab
+#
+# Explicit pipeline demonstrating:
+#   receivers  (OTLP/HTTP protobuf :4318 + OTLP/gRPC :4317)
+#     -> processors (memory_limiter -> batch)
+#       -> exporters (VictoriaMetrics, VictoriaLogs, VictoriaTraces)
+#
+# Run locally with:
+#   bun run obs:up
+#   OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318
+
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 256
+    spike_limit_mib: 64
+  batch:
+    timeout: 2s
+    send_batch_size: 512
+
+exporters:
+  otlphttp/victoriametrics:
+    metrics_endpoint: http://victoriametrics:8428/opentelemetry/v1/metrics
+    compression: gzip
+    encoding: proto
+
+  otlphttp/victorialogs:
+    logs_endpoint: http://victorialogs:9428/insert/opentelemetry/v1/logs
+    headers:
+      VL-Stream-Fields: service.name
+    compression: gzip
+    encoding: proto
+
+  otlphttp/victoriatraces:
+    traces_endpoint: http://victoriatraces:10428/insert/opentelemetry/v1/traces
+    compression: gzip
+    encoding: proto
+
+service:
+  pipelines:
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [otlphttp/victoriametrics]
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [otlphttp/victorialogs]
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [otlphttp/victoriatraces]

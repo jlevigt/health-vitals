@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { IncomingMessage } from "node:http";
 import { CorrelationIdSchema } from "@health-vitals/contracts";
 import { apiEnv as env } from "@health-vitals/platform/config/env";
+import { getActiveTraceFields } from "@health-vitals/platform/telemetry";
 import type { NextFunction, Request, Response } from "express";
 import type { Logger as PinoLogger } from "pino";
 import pino from "pino";
@@ -65,7 +66,11 @@ export function createHttpLogger(baseLogger: PinoLogger) {
     },
     customProps(req) {
       const requestId = getRequestId(req);
-      return requestId ? { requestId } : {};
+      const traceFields = getActiveTraceFields();
+      return {
+        ...(requestId ? { requestId } : {}),
+        ...traceFields,
+      };
     },
   });
 }

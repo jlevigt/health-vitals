@@ -7,6 +7,7 @@ import {
 } from "@health-vitals/contracts";
 import type { Database, Logger, QueueChannel } from "@health-vitals/platform";
 import { AppError, publishJob, Queues } from "@health-vitals/platform";
+import { injectTraceparent } from "@health-vitals/platform/telemetry";
 
 interface LockedFileRow {
   id: string;
@@ -136,12 +137,14 @@ export class ConfirmUploadService {
     const objectKey = await this.transitionFileToQueued(userId, fileId, now);
 
     // Publish job after commit so workers never observe an uncommitted QUEUED row
+    const traceparent = injectTraceparent();
     const jobPayload: FileProcessJobPayload = {
       file_id: fileId,
       object_key: objectKey,
       user_id: userId,
       enqueued_at: now.toISOString(),
       ...(validCorrelationId ? { correlation_id: validCorrelationId } : {}),
+      ...(traceparent ? { traceparent } : {}),
     };
 
     try {

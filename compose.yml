@@ -4,6 +4,10 @@
 #   bun run infra:up        # starts postgres, rabbitmq, minio
 #   bun run infra:down
 #
+# Local observability lab (OpenTelemetry push + Victoria stack + Grafana):
+#   bun run obs:up          # starts otel-collector, victoriametrics, victorialogs, victoriatraces, grafana
+#   bun run obs:down
+#
 # Full-stack local QA / production-like verification:
 #   bun run stack:up        # starts infra + traefik, migrator, api, worker, web
 #   bun run stack:down
@@ -131,6 +135,7 @@ services:
     <<: *infra-env
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER:-local_user}:${POSTGRES_PASSWORD:-local_password}@postgres:5432/${POSTGRES_DB:-dev}?sslmode=disable
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
       RABBITMQ_URL: amqp://${RABBITMQ_DEFAULT_USER:-guest}:${RABBITMQ_DEFAULT_PASS:-guest}@rabbitmq:5672/
       STORAGE_ENDPOINT: http://minio:9000
     labels:
@@ -156,6 +161,7 @@ services:
     <<: *infra-env
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER:-local_user}:${POSTGRES_PASSWORD:-local_password}@postgres:5432/${POSTGRES_DB:-dev}?sslmode=disable
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
       RABBITMQ_URL: amqp://${RABBITMQ_DEFAULT_USER:-guest}:${RABBITMQ_DEFAULT_PASS:-guest}@rabbitmq:5672/
       STORAGE_ENDPOINT: http://minio:9000
     depends_on:
@@ -183,10 +189,96 @@ services:
     depends_on:
       - api
 
+  # --- Local Observability Lab (--profile observability) ---
+  victoriametrics:
+    profiles: ["observability"]
+    image: victoriametrics/victoria-metrics:latest
+    container_name: victoriametrics
+    command:
+      - "-storageDataPath=/victoria-metrics-data"
+      - "-retentionPeriod=7d"
+    ports:
+      - "8428:8428"
+    volumes:
+      - victoriametrics_data:/victoria-metrics-data
+    networks:
+      - internal
+
+  victorialogs:
+    profiles: ["observability"]
+    image: victoriametrics/victoria-logs:latest
+    container_name: victorialogs
+    command:
+      - "-storageDataPath=/victoria-logs-data"
+      - "-retentionPeriod=7d"
+    ports:
+      - "9428:9428"
+    volumes:
+      - victorialogs_data:/victoria-logs-data
+    networks:
+      - internal
+
+  victoriatraces:
+    profiles: ["observability"]
+    image: victoriametrics/victoria-traces:latest
+    container_name: victoriatraces
+    command:
+      - "-storageDataPath=/victoria-traces-data"
+      - "-retentionPeriod=7d"
+    ports:
+      - "10428:10428"
+    volumes:
+      - victoriatraces_data:/victoria-traces-data
+    networks:
+      - internal
+
+  otel-collector:
+    profiles: ["observability"]
+    image: otel/opentelemetry-collector-contrib:latest
+    container_name: otel-collector
+    command: ["--config=/etc/otelcol-contrib/config.yaml"]
+    volumes:
+      - ./infra/observability/otel-collector.yaml:/etc/otelcol-contrib/config.yaml:ro
+    ports:
+      - "4317:4317"
+      - "4318:4318"
+    depends_on:
+      - victoriametrics
+      - victorialogs
+      - victoriatraces
+    networks:
+      - internal
+
+  grafana:
+    profiles: ["observability"]
+    image: grafana/grafana:latest
+    container_name: grafana
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: "Admin"
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_INSTALL_PLUGINS: "victoriametrics-logs-datasource"
+    ports:
+      - "3001:3000"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./infra/observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/observability/grafana/dashboards:/etc/grafana/provisioning/dashboards/files:ro
+    depends_on:
+      - victoriametrics
+      - victorialogs
+      - victoriatraces
+    networks:
+      - internal
+
 volumes:
   postgres_data:
   rabbitmq_data:
   minio_data:
+  victoriametrics_data:
+  victorialogs_data:
+  victoriatraces_data:
+  grafana_data:
 
 networks:
   internal:

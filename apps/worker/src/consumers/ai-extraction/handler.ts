@@ -13,6 +13,7 @@ import { randomUUID } from "node:crypto";
 import { DocumentCategory, type FileProcessJobPayload, FileStatus } from "@health-vitals/contracts";
 import type { Database, LLMProvider, Logger, StorageClient } from "@health-vitals/platform";
 import { Buckets } from "@health-vitals/platform";
+import { getTracer, withSpan } from "@health-vitals/platform/telemetry";
 import {
   classifyDocument,
   type DocumentClassification,
@@ -292,9 +293,15 @@ export async function processFileJob(
     throw new JobAbortedError();
   }
 
+  const tracer = getTracer("health-vitals-worker");
   const jobLogger = correlationId ? logger.child({ correlationId }) : logger;
 
-  const claim = await claimFileLease(db, file_id, leaseDurationSeconds, jobLogger);
+  const claim = await withSpan(
+    tracer,
+    "worker.lease_claim",
+    () => claimFileLease(db, file_id, leaseDurationSeconds, jobLogger),
+    { attributes: { "file.id": file_id } },
+  );
   if (!claim.claimed) {
     if (claim.reason === "active_lease") {
       ctx.onActiveLeaseSkipped?.();
@@ -314,24 +321,43 @@ export async function processFileJob(
   );
 
   try {
-    const fileBuffer = await downloadFileBuffer(
-      storage,
-      db,
-      bucketName,
-      object_key,
-      file_id,
-      claim.attemptId,
-      attemptLogger,
-      signal,
+    const fileBuffer = await withSpan(
+      tracer,
+      "s3.download_file",
+      async (span) => {
+        const buffer = await downloadFileBuffer(
+          storage,
+          db,
+          bucketName,
+          object_key,
+          file_id,
+          claim.attemptId,
+          attemptLogger,
+          signal,
+        );
+        span.setAttribute("file.size_bytes", buffer.length);
+        return buffer;
+      },
+      { attributes: { "file.id": file_id, "storage.bucket": bucketName } },
     );
 
-    const { classification, extractedText } = await sniffAndClassifyFile(
-      fileBuffer,
-      db,
-      file_id,
-      claim.attemptId,
-      attemptLogger,
-      signal,
+    const { classification, extractedText } = await withSpan(
+      tracer,
+      "worker.document_taxonomy",
+      async (span) => {
+        const result = await sniffAndClassifyFile(
+          fileBuffer,
+          db,
+          file_id,
+          claim.attemptId,
+          attemptLogger,
+          signal,
+        );
+        span.setAttribute("document.category", result.classification.documentCategory);
+        span.setAttribute("file.mime_type", result.classification.mimeType);
+        return result;
+      },
+      { attributes: { "file.id": file_id } },
     );
 
     attemptLogger.info("Document classified for extraction", {

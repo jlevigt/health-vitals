@@ -15,6 +15,7 @@ const baseRuntimeEnvFields = {
   DATABASE_URL: z.string().min(1).describe("PostgreSQL connection string"),
   FLY_REGION: z.string().min(1).optional(),
   NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
+  OTEL_EXPORTER_OTLP_ENDPOINT: z.string().url().optional(),
   RABBITMQ_URL: z.string().min(1).describe("RabbitMQ connection string"),
   STORAGE_ACCESS_KEY: z.string().min(1),
   STORAGE_BUCKET: z.string().min(1).optional().default("lab-reports"),
@@ -44,7 +45,6 @@ const apiOnlyEnvFields = {
     .positive()
     .optional()
     .default(100 * 1024 * 1024),
-  METRICS_TOKEN: z.string().optional(),
   PORT: z.coerce.number().optional().default(3000),
   RESEND_API_KEY: z.string().optional(),
   SECRET_JWT_KEY: z.string().min(1),

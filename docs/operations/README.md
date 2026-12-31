@@ -133,35 +133,40 @@ Formal service level indicators (SLIs) and objectives (SLOs) govern reliability 
 
 ---
 
-## 7. Telemetry (`GET /metrics`) & Alerting Targets
+## 7. Telemetry (Push OpenTelemetry / OTLP) & Local Observability Lab
 
-### Protected Prometheus Scrape Endpoint
-`apps/api` exposes an unversioned Prometheus text-format (`0.0.4`) endpoint at `GET /metrics` powered by the zero-dependency registry in [`packages/platform/src/metrics/`](../../packages/platform/src/metrics/).
+Both `apps/api` and `apps/worker` use a **push-based OpenTelemetry (`OTLP/HTTP` protobuf)** adapter in [`packages/platform/src/telemetry/`](../../packages/platform/src/telemetry/) for unified **logs, metrics, and distributed traces**.
 
-- **Unset `METRICS_TOKEN`:** Returns `404 Not Found` so telemetry is **never** exposed anonymously.
-- **Missing or invalid `Authorization: Bearer <token>`:** Returns `401 Unauthorized` (`WWW-Authenticate: Bearer`). Verification uses constant-time `crypto.timingSafeEqual` on equal-length SHA-256 digests.
-- **Configuration:** Set optional `METRICS_TOKEN` on `health-vitals-api` via `flyctl secrets set --app health-vitals-api METRICS_TOKEN="..."`.
+- **Dormant in Production by Default:** When `OTEL_EXPORTER_OTLP_ENDPOINT` is unset, `initTelemetry()` returns a zero-overhead no-op handle (no exporters, timers, or context managers activated) so production 256 MB Fly Machines pay zero telemetry overhead and require no extra cloud provider.
+- **Active Locally (Opt-In Lab):** Start the full self-hosted observability stack with `bun run obs:up` (`docker compose --profile observability`):
+  - **Collector:** `otel/opentelemetry-collector-contrib` (`:4318` OTLP/HTTP protobuf, `:4317` gRPC) — explicit `receivers → processors → exporters` pipeline in [`infra/observability/otel-collector.yaml`](../../infra/observability/otel-collector.yaml).
+  - **Storage:** `VictoriaMetrics` (`:8428`), `VictoriaLogs` (`:9428`), `VictoriaTraces` (`:10428`).
+  - **Visualization:** `Grafana` (`http://localhost:3001`) with auto-provisioned datasources, `trace_id` log↔trace correlation, and the **Health Vitals — Local Observability Overview** dashboard.
+- **Run with telemetry enabled (hybrid dev):**
+  ```bash
+  bun run obs:up
+  OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 bun --filter @health-vitals/api dev
+  OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 bun --filter @health-vitals/worker dev
+  ```
+- **Run with telemetry enabled (full-stack Compose):**
+  ```bash
+  OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318 bun run stack:up
+  ```
 
-### Exported RED / USE Metrics
+### Exported Signals (RED / USE + End-to-End Trace Waterfall)
 
-| Metric | Type | Labels | Description |
-| :--- | :--- | :--- | :--- |
-| `http_requests_total` | Counter | `method`, `route`, `status_code` | API request count (UUIDs/IDs normalized to `:id`; unmatched `404`s collapsed to `/unmatched`) |
-| `http_request_duration_seconds` | Histogram | `method`, `route`, `status_code` | API latency distribution (`5 ms` to `10 s` buckets) |
-| `db_pool_connections_total` | Gauge | — | Total clients currently held by the PostgreSQL pool |
-| `db_pool_connections_idle` | Gauge | — | Idle clients in the PostgreSQL pool |
-| `db_pool_connections_active` | Gauge | — | Checked-out active clients in the PostgreSQL pool |
-| `db_pool_connections_waiting` | Gauge | — | Queued callers waiting for a pool connection |
-| `worker_jobs_total` | Counter | `outcome` | Worker jobs processed (`succeeded`, `failed`, `rate_limited_rpd`, `rate_limited_rpm`, `aborted`, `lease_lost`) |
-| `worker_job_duration_seconds` | Histogram | `outcome` | Worker job execution time (`0.5 s` to `300 s` buckets) |
-| `worker_active_jobs` | Gauge | — | Currently in-flight worker jobs |
-| `worker_dlq_messages_total` | Counter | `reason` | Malformed payloads routed to `file_processing.dlq` (`invalid_json`, `invalid_schema`) |
-| `worker_recovery_sweeps_total` | Counter | `outcome` | Stale-lease recovery sweep executions (`ok`, `error`) |
-| `worker_recovery_requeued_stale_total` | Counter | — | Expired `PROCESSING` leases requeued |
-| `worker_recovery_marked_terminal_total` | Counter | — | Exhausted leases transitioned to `FAILED_TERMINAL` |
-| `worker_recovery_republished_orphaned_total` | Counter | — | Orphaned `QUEUED` jobs republished |
-
-*(Worker runtime exposes these metrics through an optional `WorkerMetricsRecorder` hook in [`apps/worker/src/runtime.ts`](../../apps/worker/src/runtime.ts).)*
+| Signal | Name | Description |
+| :--- | :--- | :--- |
+| **Metric** | `http_server_requests_total` | API request count (`method`, `route`, `status_code`; IDs normalized to `:id`) |
+| **Metric** | `http_server_request_duration_seconds` | API latency histogram (`5 ms`–`10 s` buckets) |
+| **Metric** | `db_pool_connections_{total,idle,active,waiting}` | PostgreSQL pool utilization gauges (`api` and `worker`) |
+| **Metric** | `worker_jobs_total` / `worker_job_duration_seconds` | Worker jobs by `outcome` (`succeeded`, `failed`, `rate_limited_*`, `aborted`, `lease_lost`) |
+| **Metric** | `worker_active_jobs` | In-flight worker jobs (`UpDownCounter`) |
+| **Metric** | `worker_dlq_messages_total` | Poison payloads routed to `file_processing.dlq` (`invalid_json`, `invalid_schema`) |
+| **Metric** | `worker_recovery_*` | Stale-lease and orphaned-job recovery sweep counters |
+| **Trace** | `<METHOD> <route>` → `rabbitmq.consume file_processing` | Propagated via optional W3C `traceparent` on `FileProcessJobPayload` |
+| **Trace** | `worker.lease_claim`, `s3.download_file`, `worker.document_taxonomy`, `llm.extract_biomarkers`, `db.persist_report` | Child spans for every stage of PDF/image lab report extraction |
+| **Logs** | Pino JSON + OTLP LogRecords | Automatically enriched with `trace_id` and `span_id` via Pino `mixin` when a span is active |
 
 ### Uptime & Degradation Alerting Targets
 

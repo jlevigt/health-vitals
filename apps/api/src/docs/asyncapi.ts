@@ -110,7 +110,7 @@ export function buildAsyncApiDocument(): JsonObject {
         },
         summary: "Enqueue a clinical PDF lab report for AI extraction",
         description:
-          "Published by apps/api after committing files.status = 'QUEUED' in PostgreSQL (post-commit to avoid orphan messages), forwarding the HTTP X-Request-Id as optional correlation_id when present. Republished by apps/worker's periodic recovery sweep (every 120s) for expired PROCESSING leases or orphaned QUEUED rows older than 2 minutes.",
+          "Published by apps/api after committing files.status = 'QUEUED' in PostgreSQL (post-commit to avoid orphan messages), forwarding the HTTP X-Request-Id as optional correlation_id and active W3C traceparent when present. Republished by apps/worker's periodic recovery sweep (every 120s) for expired PROCESSING leases or orphaned QUEUED rows older than 2 minutes.",
         messages: [
           {
             $ref: "#/channels/fileProcessing/messages/fileProcessJob",
@@ -195,6 +195,7 @@ export function buildAsyncApiDocument(): JsonObject {
                 user_id: "123e4567-e89b-12d3-a456-426614174000",
                 enqueued_at: "2026-12-11T18:00:00.000Z",
                 correlation_id: "7b8f5c20-4a1d-4e92-9f3a-0b1c2d3e4f5a",
+                traceparent: "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
               },
             },
           ],

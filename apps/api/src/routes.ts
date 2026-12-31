@@ -10,7 +10,6 @@ import { dashboardRouter } from "@/features/dashboard/get-trends/routes.ts";
 
 import { filesRouter } from "@/features/files/routes.ts";
 import { healthRouter } from "@/features/health/routes.ts";
-import { metricsRouter } from "@/features/metrics/routes.ts";
 import { listReportsRouter } from "@/features/reports/list/routes.ts";
 import { listReportObservationsRouter } from "@/features/reports/list-observations/routes.ts";
 
@@ -47,7 +46,6 @@ const routes = Router();
 
 // === Unversioned Operational & Contract Endpoints ===
 routes.use("/health", healthRouter);
-routes.use("/metrics", metricsRouter);
 routes.use("/", docsRouter);
 
 // === Versioned API (canonical) ===

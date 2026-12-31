@@ -148,6 +148,7 @@ export const FileProcessJobPayloadSchema = z.object({
   user_id: z.string().uuid(),
   enqueued_at: z.string().min(1),
   correlation_id: CorrelationIdSchema.optional(),
+  traceparent: z.string().min(1).max(128).optional(),
 });
 
 /**

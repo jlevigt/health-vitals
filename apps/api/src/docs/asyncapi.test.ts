@@ -118,6 +118,11 @@ describe("AsyncAPI 3.0 Messaging Docs", () => {
       maxLength: 128,
       pattern: "^[A-Za-z0-9._-]+$",
     });
+    expect(schema.properties.traceparent).toMatchObject({
+      type: "string",
+      minLength: 1,
+      maxLength: 128,
+    });
     // Input-mode schema omits additionalProperties: false so older workers tolerate additive N+1 fields
     expect(schema.additionalProperties).toBeUndefined();
 

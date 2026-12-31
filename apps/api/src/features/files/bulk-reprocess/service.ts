@@ -7,6 +7,7 @@ import {
 } from "@health-vitals/contracts";
 import type { Database, Logger, QueueChannel } from "@health-vitals/platform";
 import { AppError, publishJob, Queues } from "@health-vitals/platform";
+import { injectTraceparent } from "@health-vitals/platform/telemetry";
 
 interface LockedReprocessFileRow {
   id: string;
@@ -154,6 +155,7 @@ export class BulkReprocessFilesService {
     const enqueuedAt = new Date().toISOString();
     let cachedChannel: QueueChannel | null = null;
 
+    const traceparent = injectTraceparent();
     for (const target of eligible) {
       const jobPayload: FileProcessJobPayload = {
         file_id: target.id,
@@ -161,6 +163,7 @@ export class BulkReprocessFilesService {
         user_id: userId,
         enqueued_at: enqueuedAt,
         ...(correlationId ? { correlation_id: correlationId } : {}),
+        ...(traceparent ? { traceparent } : {}),
       };
 
       const outcome = await this.publishSingleJob(jobPayload, cachedChannel, log);

@@ -21,11 +21,16 @@ import {
   Queues,
   type StorageClient,
 } from "@health-vitals/platform";
-import type {
-  WorkerDlqReason,
-  WorkerJobOutcome,
-  WorkerMetricsRecorder,
-} from "@health-vitals/platform/metrics";
+import {
+  getTracer,
+  SpanKind,
+  type Tracer,
+  type WorkerDlqReason,
+  type WorkerJobOutcome,
+  type WorkerMetricsRecorder,
+  withExtractedTraceparent,
+  withSpan,
+} from "@health-vitals/platform/telemetry";
 import { processFileJob } from "./consumers/ai-extraction/handler.ts";
 import {
   JobAbortedError,
@@ -92,6 +97,7 @@ export interface WorkerRuntimeDeps {
   rpmBackoffFallbackMs?: number;
   maxRecoveryErrorRetries?: number;
   metrics?: WorkerMetricsRecorder;
+  tracer?: Tracer;
 }
 
 export interface WorkerRuntime {
@@ -186,7 +192,10 @@ export async function startWorkerRuntime(deps: WorkerRuntimeDeps): Promise<Worke
     onShutdownResources,
     onExit,
     metrics,
+    tracer,
   } = deps;
+
+  const jobTracer = tracer ?? getTracer("health-vitals-worker");
 
   const jobProcessor = deps.processJob ?? processFileJob;
   const drainTimeoutMs = deps.drainTimeoutMs ?? DEFAULT_DRAIN_TIMEOUT_MS;
@@ -449,17 +458,34 @@ export async function startWorkerRuntime(deps: WorkerRuntimeDeps): Promise<Worke
       metrics?.recordJobStarted();
       let outcome: WorkerJobOutcome = "failed";
       try {
-        await jobProcessor(payload, {
-          db: database,
-          storage: storageClient,
-          // processFileJob binds correlationId itself to avoid duplicate Pino chindings;
-          // custom injected processJob implementations receive the pre-bound jobLogger.
-          logger: deps.processJob ? jobLogger : log,
-          llmProvider: llm,
-          uploadsBucket: bucket,
-          signal: abortController.signal,
-          onActiveLeaseSkipped: () => scheduleRecoverySweep(recoveryIntervalMs),
-        });
+        await withExtractedTraceparent(payload.traceparent, () =>
+          withSpan(
+            jobTracer,
+            "rabbitmq.consume file_processing",
+            async () => {
+              await jobProcessor(payload, {
+                db: database,
+                storage: storageClient,
+                // processFileJob binds correlationId itself to avoid duplicate Pino chindings;
+                // custom injected processJob implementations receive the pre-bound jobLogger.
+                logger: deps.processJob ? jobLogger : log,
+                llmProvider: llm,
+                uploadsBucket: bucket,
+                signal: abortController.signal,
+                onActiveLeaseSkipped: () => scheduleRecoverySweep(recoveryIntervalMs),
+              });
+            },
+            {
+              kind: SpanKind.CONSUMER,
+              attributes: {
+                "messaging.system": "rabbitmq",
+                "messaging.destination.name": Queues.FILE_PROCESSING,
+                "file.id": payload.file_id,
+                ...(payload.correlation_id ? { "correlation.id": payload.correlation_id } : {}),
+              },
+            },
+          ),
+        );
 
         jobLogger.info("Job completed successfully", {
           fileId: payload.file_id,

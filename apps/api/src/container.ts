@@ -21,10 +21,18 @@ import {
 } from "@health-vitals/platform";
 import { apiEnv as env } from "@health-vitals/platform/config/env";
 import {
-  createHttpMetrics,
-  MetricsRegistry,
-  registerDbPoolMetrics,
-} from "@health-vitals/platform/metrics";
+  createHttpTelemetry,
+  initTelemetry,
+  registerDbPoolTelemetry,
+} from "@health-vitals/platform/telemetry";
+
+// === Telemetry (Push OTLP/HTTP protobuf — dormant when OTEL_EXPORTER_OTLP_ENDPOINT is unset) ===
+export const telemetry = initTelemetry({
+  serviceName: "health-vitals-api",
+  serviceVersion: env.APP_VERSION,
+  environment: env.NODE_ENV,
+  otlpEndpoint: env.OTEL_EXPORTER_OTLP_ENDPOINT,
+});
 
 // === Logger ===
 export const logger: Logger = createLogger({ name: "api" });
@@ -39,10 +47,9 @@ export const db: Database = createDbPool({
   connectionTimeoutMillis: 10000,
 });
 
-// === Metrics ===
-export const metricsRegistry = new MetricsRegistry();
-export const httpMetrics = createHttpMetrics(metricsRegistry);
-registerDbPoolMetrics(metricsRegistry, db);
+// === RED / USE Telemetry Instruments ===
+export const httpTelemetry = createHttpTelemetry(telemetry.meter);
+registerDbPoolTelemetry(telemetry.meter, db);
 
 db.on("error", (err) => {
   dbLogger.warn("Unexpected error on idle database client; pool will reconnect on next query", {
@@ -135,6 +142,7 @@ export async function shutdown(): Promise<void> {
   }
 
   await db.end();
+  await telemetry.shutdown();
 }
 
 // Note: API does NOT use LLM directly — worker handles LLM calls

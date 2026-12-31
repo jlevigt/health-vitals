@@ -20,6 +20,7 @@ import {
   type SupportedFileMimeType,
 } from "@health-vitals/contracts";
 import type { Database, LLMProvider, Logger } from "@health-vitals/platform";
+import { getTracer, withSpan } from "@health-vitals/platform/telemetry";
 
 export const VISION_UNSUPPORTED_ERROR_CODE = "VISION_UNSUPPORTED";
 
@@ -189,16 +190,24 @@ export async function processWithLlm(
   );
   const llmRequestId = llmRequestResult.rows[0].id as string;
 
+  const tracer = getTracer("health-vitals-worker");
   const startTime = Date.now();
   let providerResponse: LLMProviderResponse;
 
   try {
-    providerResponse = await invokeProvider(
-      llmProvider,
-      extractedText,
-      filename,
-      useMultimodal,
-      options?.multimodal,
+    providerResponse = await withSpan(
+      tracer,
+      "llm.extract_biomarkers",
+      () =>
+        invokeProvider(llmProvider, extractedText, filename, useMultimodal, options?.multimodal),
+      {
+        attributes: {
+          "file.id": fileId,
+          "llm.provider": provider,
+          "llm.model": model,
+          "document.category": documentCategory,
+        },
+      },
     );
   } catch (llmError: unknown) {
     const latency = Date.now() - startTime;
@@ -268,11 +277,23 @@ export async function processWithLlm(
   );
 
   assertNotAborted(signal);
-  await persistReportAndObservations(db, fileId, response, logger, attemptId, {
-    promptVersion: effectivePromptVersion,
-    normalizerVersion: effectiveNormalizerVersion,
-    documentCategory,
-  });
+  await withSpan(
+    tracer,
+    "db.persist_report",
+    () =>
+      persistReportAndObservations(db, fileId, response, logger, attemptId, {
+        promptVersion: effectivePromptVersion,
+        normalizerVersion: effectiveNormalizerVersion,
+        documentCategory,
+      }),
+    {
+      attributes: {
+        "file.id": fileId,
+        "report.observations_count": response.observations.length,
+        "document.category": documentCategory,
+      },
+    },
+  );
 }
 
 async function markFileFailed(
