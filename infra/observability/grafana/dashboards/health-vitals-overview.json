@@ -57,10 +57,10 @@
       "datasource": { "type": "prometheus", "uid": "victoriametrics" },
       "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
       "targets": [
-        { "expr": "db_pool_connections_total", "legendFormat": "total ({{service_name}})" },
-        { "expr": "db_pool_connections_active", "legendFormat": "active ({{service_name}})" },
-        { "expr": "db_pool_connections_idle", "legendFormat": "idle ({{service_name}})" },
-        { "expr": "db_pool_connections_waiting", "legendFormat": "waiting ({{service_name}})" }
+        { "expr": "db_pool_connections_total", "legendFormat": "total ({{service.name}})" },
+        { "expr": "db_pool_connections_active", "legendFormat": "active ({{service.name}})" },
+        { "expr": "db_pool_connections_idle", "legendFormat": "idle ({{service.name}})" },
+        { "expr": "db_pool_connections_waiting", "legendFormat": "waiting ({{service.name}})" }
       ]
     },
     {
