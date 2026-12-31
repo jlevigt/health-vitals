@@ -121,7 +121,37 @@ describe("Process File Handler", () => {
         status: FileStatus.QUEUED,
       });
 
-      // Mock storage to return corrupted PDF bytes
+      // Mock storage to return bytes with valid PDF magic header but corrupted body
+      const mockStorage: StorageClient = {
+        ...storage,
+        getFile: mock(() => Promise.resolve(Buffer.from("%PDF-1.4 corrupted-body-bytes"))),
+      };
+
+      const payload = {
+        file_id: file.id,
+        object_key: file.object_key,
+        user_id: testUser.id,
+        enqueued_at: new Date().toISOString(),
+      };
+
+      const context: JobContext = {
+        db,
+        storage: mockStorage,
+        logger,
+        llmProvider,
+      };
+
+      await expect(processFileJob(payload, context)).rejects.toThrow();
+
+      expect(await getFileStatus(db, file.id)).toBe(FileStatus.FAILED_RETRYABLE);
+      expect(await getFileErrorCode(db, file.id)).toBe("PDF_PARSE_ERROR");
+    });
+
+    it("should set FAILED_TERMINAL with UNSUPPORTED_FILE_FORMAT on unrecognized magic bytes", async () => {
+      const file = await createTestFile(db, testUser.id, {
+        status: FileStatus.QUEUED,
+      });
+
       const mockStorage: StorageClient = {
         ...storage,
         getFile: mock(() => Promise.resolve(CORRUPTED_PDF_BUFFER)),
@@ -143,8 +173,8 @@ describe("Process File Handler", () => {
 
       await expect(processFileJob(payload, context)).rejects.toThrow();
 
-      expect(await getFileStatus(db, file.id)).toBe(FileStatus.FAILED_RETRYABLE);
-      expect(await getFileErrorCode(db, file.id)).toBe("PDF_PARSE_ERROR");
+      expect(await getFileStatus(db, file.id)).toBe(FileStatus.FAILED_TERMINAL);
+      expect(await getFileErrorCode(db, file.id)).toBe("UNSUPPORTED_FILE_FORMAT");
     });
   });
 

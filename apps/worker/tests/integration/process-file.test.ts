@@ -8,7 +8,7 @@
 
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { FileStatus } from "@health-vitals/contracts";
-import { Buckets } from "@health-vitals/platform";
+import { Buckets, type LLMProvider } from "@health-vitals/platform";
 import {
   buildMultiPageNoisyLabReportPdf,
   buildPasswordProtectedPdf,
@@ -122,7 +122,7 @@ describe("Process File Integration (Synthetic PDFs + Mock LLM)", () => {
     expect(observations.length).toBeGreaterThan(0);
   });
 
-  it("marks scanned image-only PDFs as FAILED_TERMINAL with EMPTY_TEXT", async () => {
+  it("routes scanned image-only PDFs through multimodal extraction with MockLLMProvider", async () => {
     const file = await createTestFile(db, testUser.id, {
       status: FileStatus.QUEUED,
       filename: "scanned-image-only.pdf",
@@ -135,6 +135,47 @@ describe("Process File Integration (Synthetic PDFs + Mock LLM)", () => {
       "application/pdf",
     );
 
+    await processFileJob(
+      {
+        file_id: file.id,
+        object_key: file.object_key,
+        user_id: testUser.id,
+        enqueued_at: new Date().toISOString(),
+      },
+      createContext(),
+    );
+
+    expect(await getFileStatus(db, file.id)).toBe(FileStatus.SUCCEEDED);
+
+    const report = await getReportByFileId(db, file.id);
+    expect(report).not.toBeNull();
+    if (!report) throw new Error("Expected report");
+
+    const observations = await getObservationsByReportId(db, report.id);
+    expect(observations.length).toBeGreaterThan(0);
+  });
+
+  it("marks scanned image-only PDFs as FAILED_TERMINAL with VISION_UNSUPPORTED when provider lacks vision", async () => {
+    const file = await createTestFile(db, testUser.id, {
+      status: FileStatus.QUEUED,
+      filename: "scanned-no-vision.pdf",
+    });
+
+    await storage.uploadFile(
+      Buckets.UPLOADS,
+      file.object_key,
+      buildScannedImageOnlyPdf(),
+      "application/pdf",
+    );
+
+    const mockProvider = createMockLlmProvider();
+    const textOnlyProvider: LLMProvider = {
+      provider: mockProvider.provider,
+      model: mockProvider.model,
+      getQuota: () => mockProvider.getQuota(),
+      processDocument: (text, fileName) => mockProvider.processDocument(text, fileName),
+    };
+
     await expect(
       processFileJob(
         {
@@ -143,12 +184,17 @@ describe("Process File Integration (Synthetic PDFs + Mock LLM)", () => {
           user_id: testUser.id,
           enqueued_at: new Date().toISOString(),
         },
-        createContext(),
+        {
+          db,
+          storage,
+          logger,
+          llmProvider: textOnlyProvider,
+        },
       ),
-    ).rejects.toThrow("No meaningful text extracted from PDF");
+    ).rejects.toThrow();
 
     expect(await getFileStatus(db, file.id)).toBe(FileStatus.FAILED_TERMINAL);
-    expect(await getFileErrorCode(db, file.id)).toBe("EMPTY_TEXT");
+    expect(await getFileErrorCode(db, file.id)).toBe("VISION_UNSUPPORTED");
   });
 
   it("marks password-protected PDFs as FAILED_RETRYABLE with PDF_PARSE_ERROR", async () => {
