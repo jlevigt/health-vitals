@@ -21,7 +21,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({ children, headerSlot }) 
   const { t } = useTranslation(["auth", "common"]);
 
   return (
-    <div className="min-h-dvh lg:h-dvh lg:overflow-hidden bg-surface lg:grid lg:grid-cols-12">
+    <div className="min-h-dvh bg-surface lg:grid lg:grid-cols-12">
       {/* Direction C Analytical Showcase Panel (7-col desktop) */}
       <aside className="hidden lg:flex lg:col-span-7 relative flex-col justify-between bg-surface-showcase text-on-primary px-10 py-8 xl:px-14 xl:py-10 overflow-hidden">
         {/* Subtle Architectural Grid */}
@@ -48,7 +48,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({ children, headerSlot }) 
         </div>
 
         {/* Center Narrative & Embedded Light-Mode Workbench Card */}
-        <div className="relative z-10 grid grid-cols-1 xl:grid-cols-12 gap-8 items-center my-4">
+        <div className="relative z-10 grid grid-cols-1 xl:grid-cols-12 gap-8 items-center max-w-[680px] mx-auto w-full my-auto py-8">
           <div className="xl:col-span-6 space-y-5">
             <div className="space-y-2.5">
               <h2 className="font-display text-showcase font-bold leading-tight tracking-tight text-on-primary">
@@ -106,7 +106,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({ children, headerSlot }) 
                     viewBox="0 0 280 76"
                     fill="none"
                     aria-hidden="true"
-                    className="w-full h-[76px] overflow-visible"
+                    className="w-full h-[96px] overflow-visible"
                   >
                     <rect
                       x="0"
@@ -185,7 +185,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({ children, headerSlot }) 
                   </svg>
                 </div>
 
-                <div className="pt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-2xs font-mono text-on-surface-variant tabular-nums border-t border-outline-variant">
+                <div className="pt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-caption font-mono text-on-surface-variant tabular-nums border-t border-outline-variant">
                   <span>{t("auth:showcase.preview.referenceLabel")}</span>
                   <span>{t("auth:showcase.preview.updatedLabel")}</span>
                 </div>
@@ -202,7 +202,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({ children, headerSlot }) 
       </aside>
 
       {/* Sign-In Panel (5-col desktop) */}
-      <div className="lg:col-span-5 flex flex-col min-h-dvh lg:h-dvh lg:overflow-y-auto bg-surface">
+      <div className="lg:col-span-5 flex flex-col min-h-dvh bg-surface">
         {/* Top Utility Bar */}
         <div className="shrink-0 flex items-center justify-between px-5 sm:px-8 pt-4 pb-1 min-h-[52px]">
           <div className="lg:hidden">

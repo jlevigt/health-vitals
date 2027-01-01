@@ -104,7 +104,12 @@ export const LoginPage: React.FC = () => {
               error={Boolean(error)}
               placeholder={t("login.emailPlaceholder")}
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                if (error) {
+                  setError("");
+                }
+              }}
             />
           </div>
 
@@ -120,7 +125,12 @@ export const LoginPage: React.FC = () => {
               error={Boolean(error)}
               placeholder={t("login.passwordPlaceholder")}
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                if (error) {
+                  setError("");
+                }
+              }}
               endAdornment={
                 <Button
                   variant="ghost"

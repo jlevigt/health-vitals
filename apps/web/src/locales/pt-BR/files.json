@@ -57,7 +57,11 @@
     "completed": "Concluído",
     "processing": "Processando",
     "failed": "Falhou",
+    "failedHint": "A extração falhou. Tente reprocessar ou enviar um PDF mais legível.",
     "pending": "Pendente"
+  },
+  "actions": {
+    "reprocess": "Reprocessar arquivo"
   },
   "empty": {
     "title": "Nenhum arquivo enviado ainda",
@@ -75,6 +79,9 @@
     "dropzoneTitle": "Clique para selecionar ou arraste e solte aqui",
     "dropzoneHint": "Apenas arquivos PDF (máx. 10 MB)",
     "onlyPdfError": "Apenas arquivos PDF são permitidos.",
+    "maxSizeError": "Cada PDF deve ter no máximo 10 MB.",
+    "skippedFilesWarning_one": "{{count}} arquivo foi ignorado (deve ser um PDF de até 10 MB).",
+    "skippedFilesWarning_other": "{{count}} arquivos foram ignorados (devem ser PDFs de até 10 MB).",
     "selectedCount": "{{count}} arquivo(s) selecionado(s)",
     "selectedCount_one": "{{count}} arquivo selecionado",
     "selectedCount_other": "{{count}} arquivos selecionados",

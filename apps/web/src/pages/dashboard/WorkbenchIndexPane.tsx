@@ -14,6 +14,7 @@ import {
   Search,
   ShieldCheck,
   SlidersHorizontal,
+  X,
 } from "lucide-react";
 import type React from "react";
 import { useMemo } from "react";
@@ -53,6 +54,7 @@ export interface WorkbenchIndexPaneProps {
   hiddenInCurrentView: number;
   statusFilter: BiomarkerStatusFilter;
   searchQuery: string;
+  embeddedInSheet?: boolean;
   getLabel: (canonicalName: string) => string;
   onSelectBiomarker: (canonicalName: string) => void;
   onStatusFilterChange: (filter: BiomarkerStatusFilter) => void;
@@ -67,6 +69,7 @@ export const WorkbenchIndexPane: React.FC<WorkbenchIndexPaneProps> = ({
   hiddenInCurrentView,
   statusFilter,
   searchQuery,
+  embeddedInSheet = false,
   getLabel,
   onSelectBiomarker,
   onStatusFilterChange,
@@ -77,13 +80,20 @@ export const WorkbenchIndexPane: React.FC<WorkbenchIndexPaneProps> = ({
   const profileGroups = useMemo(() => groupBiomarkersByProfile(seriesList), [seriesList]);
 
   return (
-    <aside className="lg:col-span-4 bg-surface-elevated border border-outline-variant rounded-lg overflow-hidden flex flex-col lg:max-h-[calc(100vh-190px)]">
+    <aside
+      className={cn(
+        "bg-surface-elevated overflow-hidden flex flex-col",
+        embeddedInSheet
+          ? "h-full border-0 rounded-none"
+          : "border border-outline-variant rounded-lg lg:h-[calc(100dvh-168px)] lg:min-h-[540px]",
+      )}
+    >
       {/* Index Header */}
-      <div className="px-3.5 py-3 bg-surface-variant border-b border-outline-variant space-y-2.5 shrink-0">
+      <div className="px-3 py-2.5 bg-surface-variant border-b border-outline-variant space-y-2 shrink-0">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <h2
-              id="health-profiles-heading"
+              id={embeddedInSheet ? undefined : "health-profiles-heading"}
               className="font-display text-sm font-bold text-on-surface truncate"
             >
               {t("profiles.title")}
@@ -101,16 +111,16 @@ export const WorkbenchIndexPane: React.FC<WorkbenchIndexPaneProps> = ({
             <SlidersHorizontal className="w-3.5 h-3.5 text-primary" />
             <span>{t("controls.selectMarkers")}</span>
             {hiddenInCurrentView > 0 && (
-              <span className="px-1 rounded-sm bg-warning-container text-on-warning-container font-mono text-2xs tabular-nums">
+              <span className="px-1 rounded-sm bg-warning-container text-on-warning-container font-mono text-caption tabular-nums">
                 {hiddenInCurrentView}
               </span>
             )}
           </button>
         </div>
 
-        {/* Search & Status Filter */}
-        <div className="flex flex-col sm:flex-row lg:flex-col gap-2">
-          <div className="relative flex-1">
+        {/* Search & Active Attention Filter Chip */}
+        <div className="space-y-1.5">
+          <div className="relative">
             <Search
               aria-hidden="true"
               className="w-3.5 h-3.5 text-on-surface-variant absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
@@ -121,138 +131,148 @@ export const WorkbenchIndexPane: React.FC<WorkbenchIndexPaneProps> = ({
               onChange={(event) => onSearchChange(event.target.value)}
               aria-label={t("controls.searchLabel")}
               placeholder={t("controls.searchPlaceholder")}
-              className="w-full pl-8 pr-2.5 py-1.5 text-xs rounded-md border border-outline-variant bg-surface-elevated text-on-surface placeholder:text-on-surface-variant focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+              className={cn(
+                "w-full pl-8 py-1.5 text-xs rounded-md border border-outline-variant bg-surface-elevated text-on-surface placeholder:text-on-surface-variant focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30",
+                searchQuery.length > 0 ? "pr-7" : "pr-2.5",
+              )}
             />
+            {searchQuery.length > 0 && (
+              <button
+                type="button"
+                onClick={() => onSearchChange("")}
+                aria-label={t("controls.clearSearch")}
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 p-0.5 rounded-sm text-on-surface-variant hover:text-on-surface hover:bg-surface-variant transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
 
-          <div className="inline-flex p-0.5 bg-surface-elevated border border-outline-variant rounded-md self-start">
+          {statusFilter === "attention" && (
             <button
               type="button"
-              aria-pressed={statusFilter === "all"}
               onClick={() => onStatusFilterChange("all")}
-              className={cn(
-                "px-2.5 py-1 rounded-sm text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30",
-                statusFilter === "all"
-                  ? "bg-primary-soft text-on-primary-container"
-                  : "text-on-surface-variant hover:text-on-surface",
-              )}
-            >
-              {t("controls.statusAll")}
-            </button>
-            <button
-              type="button"
-              aria-pressed={statusFilter === "attention"}
-              onClick={() => onStatusFilterChange("attention")}
-              className={cn(
-                "inline-flex items-center gap-1 px-2.5 py-1 rounded-sm text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30",
-                statusFilter === "attention"
-                  ? "bg-error-container text-on-error-container"
-                  : "text-on-surface-variant hover:text-on-surface",
-              )}
+              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-sm bg-error-container border border-error-border text-caption font-semibold text-on-error-container hover:bg-error-container/80 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-error/30"
             >
               <AlertTriangle className="w-3 h-3 shrink-0" />
-              {t("controls.statusAttention")}
+              <span>{t("workbench.clearAttentionFilter")}</span>
+              <X className="w-3 h-3 shrink-0" />
             </button>
-          </div>
+          )}
         </div>
       </div>
 
-      {/* Scrollable Profile-Grouped Index */}
-      <div className="flex-1 overflow-y-auto divide-y divide-outline-variant">
-        {profileGroups.map((group) => {
-          const ProfileIcon = PROFILE_ICONS[group.id];
-          const groupLabel = t(`profiles.groups.${group.id}`);
-          const hasAttention = group.counts.high > 0 || group.counts.low > 0;
+      {/* Scrollable Profile-Grouped Index with Bottom Scroll Fade */}
+      <div className="relative flex-1 min-h-0 flex flex-col">
+        <div className="flex-1 overflow-y-auto divide-y divide-outline-variant pb-5">
+          {profileGroups.map((group) => {
+            const ProfileIcon = PROFILE_ICONS[group.id];
+            const groupLabel = t(`profiles.groups.${group.id}`);
+            const hasAttention = group.counts.high > 0 || group.counts.low > 0;
 
-          return (
-            <section key={group.id} aria-label={groupLabel}>
-              <div className="px-3.5 py-2 bg-surface flex items-center justify-between gap-2 border-b border-outline-variant/70">
-                <div className="flex items-center gap-2 min-w-0">
-                  <ProfileIcon className="w-3.5 h-3.5 text-primary shrink-0" />
-                  <h3 className="text-caption font-semibold uppercase tracking-wider text-on-surface-variant truncate">
-                    {groupLabel}
-                  </h3>
+            return (
+              <section key={group.id} aria-label={groupLabel}>
+                <div className="px-3 py-1.5 bg-surface flex items-center justify-between gap-2 border-b border-outline-variant/70">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <ProfileIcon className="w-3.5 h-3.5 text-primary shrink-0" />
+                    <h3 className="text-caption font-semibold uppercase tracking-wider text-on-surface-variant truncate">
+                      {groupLabel}
+                    </h3>
+                  </div>
+                  <span
+                    className={cn(
+                      "font-mono text-caption font-medium tabular-nums shrink-0",
+                      hasAttention ? "text-on-error-container" : "text-on-surface-variant",
+                    )}
+                  >
+                    {group.counts.total}
+                  </span>
                 </div>
-                <span
-                  className={cn(
-                    "font-mono text-caption font-medium tabular-nums shrink-0",
-                    hasAttention ? "text-on-error-container" : "text-on-surface-variant",
-                  )}
-                >
-                  {group.counts.total}
-                </span>
-              </div>
 
-              <div className="divide-y divide-outline-variant/60">
-                {group.biomarkers.map((biomarker) => {
-                  const name = biomarker.series.canonical_name;
-                  const label = getLabel(name);
-                  const isSelected = selectedCanonicalName === name;
-                  const StatusIcon = STATUS_ICONS[biomarker.status];
-                  const statusTone = getClinicalStatusTone(biomarker.status);
-                  const refText = formatReferenceRange(biomarker.refLow, biomarker.refHigh, {
-                    unit: biomarker.series.unit,
-                    emptyFallback: "",
-                  });
+                <div className="divide-y divide-outline-variant/60">
+                  {group.biomarkers.map((biomarker) => {
+                    const name = biomarker.series.canonical_name;
+                    const label = getLabel(name);
+                    const isSelected = selectedCanonicalName === name;
+                    const StatusIcon = STATUS_ICONS[biomarker.status];
+                    const statusTone = getClinicalStatusTone(biomarker.status);
+                    const refText = formatReferenceRange(biomarker.refLow, biomarker.refHigh, {
+                      unit: biomarker.series.unit,
+                      emptyFallback: "",
+                    });
 
-                  return (
-                    <button
-                      key={name}
-                      type="button"
-                      aria-pressed={isSelected}
-                      onClick={() => onSelectBiomarker(name)}
-                      className={cn(
-                        "w-full text-left px-3.5 py-2.5 flex items-center justify-between gap-3 border-l-4 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/30",
-                        isSelected
-                          ? "bg-primary-soft border-l-primary"
-                          : "bg-surface-elevated border-l-transparent hover:bg-surface-variant",
-                      )}
-                    >
-                      <div className="min-w-0 flex-1 space-y-0.5">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span className="text-sm font-semibold text-on-surface truncate">
-                            {label}
-                          </span>
-                        </div>
-                        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                          <span className="font-mono text-xs font-bold text-on-surface tabular-nums">
-                            {biomarker.latestPoint
-                              ? formatNumericValue(biomarker.latestPoint.value)
-                              : "—"}
-                            {biomarker.series.unit ? (
-                              <span className="ml-1 font-normal text-on-surface-variant">
-                                {biomarker.series.unit}
-                              </span>
-                            ) : null}
-                          </span>
-                          {refText && (
-                            <span className="font-mono text-caption text-on-surface-variant tabular-nums truncate">
-                              {refText}
+                    return (
+                      <button
+                        key={name}
+                        type="button"
+                        aria-pressed={isSelected}
+                        onClick={() => onSelectBiomarker(name)}
+                        className={cn(
+                          "w-full text-left px-3 py-2 flex items-center justify-between gap-2.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/30",
+                          isSelected
+                            ? "bg-primary-soft ring-1 ring-inset ring-primary-container"
+                            : "bg-surface-elevated hover:bg-surface-variant",
+                        )}
+                      >
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            {isSelected && (
+                              <span
+                                aria-hidden="true"
+                                className="w-1.5 h-1.5 rounded-full bg-primary shrink-0"
+                              />
+                            )}
+                            <span className="text-sm font-semibold text-on-surface truncate">
+                              {label}
                             </span>
-                          )}
+                          </div>
+                          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                            <span className="font-mono text-xs font-bold text-on-surface tabular-nums">
+                              {biomarker.latestPoint
+                                ? formatNumericValue(biomarker.latestPoint.value)
+                                : "—"}
+                              {biomarker.series.unit ? (
+                                <span className="ml-1 font-normal text-on-surface-variant">
+                                  {biomarker.series.unit}
+                                </span>
+                              ) : null}
+                            </span>
+                            {refText && (
+                              <span className="font-mono text-caption text-on-surface-variant tabular-nums truncate">
+                                {refText}
+                              </span>
+                            )}
+                          </div>
                         </div>
-                      </div>
 
-                      <div className="flex flex-col items-end gap-1 shrink-0">
-                        <TrendSparkline
-                          points={biomarker.series.points}
-                          label={label}
-                          status={biomarker.status}
-                          refLow={biomarker.refLow}
-                          refHigh={biomarker.refHigh}
-                          className="w-[76px] h-7"
-                        />
-                        <Badge tone={statusTone} icon={<StatusIcon className="w-3 h-3 shrink-0" />}>
-                          {t(`profiles.status.${biomarker.status}`)}
-                        </Badge>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-          );
-        })}
+                        <div className="flex flex-col items-end gap-1 shrink-0">
+                          <TrendSparkline
+                            points={biomarker.series.points}
+                            label={label}
+                            status={biomarker.status}
+                            refLow={biomarker.refLow}
+                            refHigh={biomarker.refHigh}
+                            className="w-[68px] h-6"
+                          />
+                          <Badge
+                            tone={statusTone}
+                            icon={<StatusIcon className="w-3 h-3 shrink-0" />}
+                          >
+                            {t(`profiles.status.${biomarker.status}`)}
+                          </Badge>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+            );
+          })}
+        </div>
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-7 bg-gradient-to-t from-surface-elevated to-transparent"
+        />
       </div>
     </aside>
   );

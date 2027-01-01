@@ -88,16 +88,31 @@ function parseUtcDate(dateStr: string): Date | null {
   return new Date(Date.UTC(year, month - 1, day));
 }
 
-export function formatAxisDate(dateStr: string, locale: string): string {
+export function spansMultipleYears(points: readonly TrendPoint[]): boolean {
+  const years = new Set<string>();
+  for (const point of points) {
+    const year = point.date.slice(0, 4);
+    if (/^\d{4}$/.test(year)) {
+      years.add(year);
+      if (years.size > 1) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+export function formatAxisDate(dateStr: string, locale: string, includeYear = false): string {
   const parsed = parseUtcDate(dateStr);
   if (!parsed) {
     return dateStr;
   }
-  return new Intl.DateTimeFormat(locale, {
-    month: "short",
-    day: "numeric",
-    timeZone: "UTC",
-  }).format(parsed);
+  return new Intl.DateTimeFormat(
+    locale,
+    includeYear
+      ? { month: "short", year: "2-digit", timeZone: "UTC" }
+      : { month: "short", day: "numeric", timeZone: "UTC" },
+  ).format(parsed);
 }
 
 export function formatFullDate(dateStr: string, locale: string): string {
@@ -298,17 +313,19 @@ export const TrendChart: React.FC<TrendChartProps> = ({ series, onExpand, embedd
   };
   const refRangeText = formatReferenceRange(refLow, refHigh, unit);
   const yDomain = computeYDomain(points, refLow, refHigh);
+  const includeYearOnAxis = spansMultipleYears(points);
 
   const chartCanvas = (
     <ResponsiveContainer width="100%" height="100%">
-      <LineChart data={points} margin={{ top: 10, right: 28, left: 4, bottom: 2 }}>
+      <LineChart data={points} margin={{ top: 10, right: 20, left: 4, bottom: 4 }}>
         <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={CHART_COLORS.grid} />
         <XAxis
           dataKey="date"
           axisLine={false}
           tickLine={false}
           tick={{ fill: CHART_COLORS.tick, fontSize: 11, fontFamily: "var(--font-mono)" }}
-          tickFormatter={(value: string) => formatAxisDate(value, locale)}
+          tickFormatter={(value: string) => formatAxisDate(value, locale, includeYearOnAxis)}
+          padding={{ left: 10, right: 16 }}
           dy={6}
           minTickGap={16}
         />
@@ -363,7 +380,7 @@ export const TrendChart: React.FC<TrendChartProps> = ({ series, onExpand, embedd
   );
 
   if (embedded) {
-    return <div className="w-full h-full min-h-[210px]">{chartCanvas}</div>;
+    return <div className="w-full h-full min-h-[250px]">{chartCanvas}</div>;
   }
 
   return (

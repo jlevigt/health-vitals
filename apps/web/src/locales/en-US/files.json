@@ -57,7 +57,11 @@
     "completed": "Completed",
     "processing": "Processing",
     "failed": "Failed",
+    "failedHint": "Extraction failed. Try reprocessing or uploading a clearer PDF.",
     "pending": "Pending"
+  },
+  "actions": {
+    "reprocess": "Reprocess file"
   },
   "empty": {
     "title": "No files uploaded yet",
@@ -75,6 +79,9 @@
     "dropzoneTitle": "Click to upload or drag and drop",
     "dropzoneHint": "PDF files only (max 10MB)",
     "onlyPdfError": "Only PDF files are allowed.",
+    "maxSizeError": "Each PDF must be 10 MB or smaller.",
+    "skippedFilesWarning_one": "{{count}} file was skipped (must be a PDF up to 10 MB).",
+    "skippedFilesWarning_other": "{{count}} files were skipped (must be PDFs up to 10 MB).",
     "selectedCount": "{{count}} file(s) selected",
     "selectedCount_one": "{{count}} file selected",
     "selectedCount_other": "{{count}} files selected",

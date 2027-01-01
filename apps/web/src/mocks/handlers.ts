@@ -299,15 +299,21 @@ export const handlers = [
   // Reports Handlers
   http.get(`${API_URL}/v1/reports`, async () => {
     await delay(500);
-    // Generate 25 mock reports
-    const reports = Array.from({ length: 25 }).map((_, i) => ({
-      id: `report-${i + 1}`,
+    const linkedReports = MOCK_DRAWS.map((draw) => ({
+      id: draw.report_id,
+      fileName: draw.file_name,
+      date: draw.date,
+      lab_name: draw.lab_name,
+      observationsCount: 15,
+    }));
+    const historicalReports = Array.from({ length: 20 }).map((_, i) => ({
+      id: `report-${i + 5}`,
       fileName: `Lab_Report_${2023 - Math.floor(i / 12)}_${(i % 12) + 1}.pdf`,
       date: `2023-${String((i % 12) + 1).padStart(2, "0")}-15`,
       lab_name: "Quest Diagnostics",
-      observationsCount: Math.floor(Math.random() * 20) + 5,
+      observationsCount: 15,
     }));
-    return HttpResponse.json(reports);
+    return HttpResponse.json([...linkedReports, ...historicalReports]);
   }),
 
   http.get(`${API_URL}/v1/reports/:id/observations`, async () => {

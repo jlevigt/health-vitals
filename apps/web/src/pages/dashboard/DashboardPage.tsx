@@ -3,18 +3,22 @@ import {
   Activity,
   AlertTriangle,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   FolderUp,
+  ListFilter,
   RefreshCw,
   Search,
   TrendingUp,
+  X,
 } from "lucide-react";
 import type React from "react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { useDashboardQuery, useFilesQuery } from "@/api/queries";
 import { ChartFocusModal } from "@/components/ChartFocusModal";
-import { evaluatePointStatus, formatFallbackBiomarkerName } from "@/components/TrendChart";
+import { formatFallbackBiomarkerName } from "@/components/TrendChart";
 import { Button, buttonVariants } from "@/components/ui";
 import { cn } from "@/utils/cn";
 import { getLocalizedApiError } from "@/utils/errors";
@@ -27,6 +31,7 @@ import {
   setProfileBiomarkersVisibility,
   toggleBiomarkerVisibility,
 } from "./biomarkerSelection";
+import { classifyBiomarker } from "./healthProfiles";
 import { WorkbenchDetailPane } from "./WorkbenchDetailPane";
 import { WorkbenchIndexPane } from "./WorkbenchIndexPane";
 
@@ -52,11 +57,7 @@ function summarizePanel(seriesList: readonly TrendSeries[]): PanelSummary {
   let outOfRange = 0;
 
   for (const series of seriesList) {
-    const latest = series.points[series.points.length - 1];
-    if (!latest) {
-      continue;
-    }
-    const status = evaluatePointStatus(latest.value, latest.reference_low, latest.reference_high);
+    const { status } = classifyBiomarker(series);
     if (status === "normal") {
       inRange += 1;
     } else if (status === "high" || status === "low") {
@@ -76,11 +77,7 @@ function pickDefaultSelectedSeries(seriesList: readonly TrendSeries[]): string |
     return null;
   }
   const flagged = seriesList.find((series) => {
-    const latest = series.points[series.points.length - 1];
-    if (!latest) {
-      return false;
-    }
-    const status = evaluatePointStatus(latest.value, latest.reference_low, latest.reference_high);
+    const { status } = classifyBiomarker(series);
     return status === "high" || status === "low";
   });
   return (flagged ?? seriesList[0]).canonical_name;
@@ -128,6 +125,8 @@ export const DashboardContent: React.FC<DashboardContentProps> = ({
   onExpandSeries,
 }) => {
   const { t } = useTranslation("dashboard");
+  const [isMobileIndexOpen, setIsMobileIndexOpen] = useState(false);
+
   const getLabel = useCallback(
     (canonicalName: string) =>
       t(`biomarkers.${canonicalName}`, {
@@ -136,22 +135,35 @@ export const DashboardContent: React.FC<DashboardContentProps> = ({
     [t],
   );
 
+  useEffect(() => {
+    if (!isMobileIndexOpen) {
+      return;
+    }
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setIsMobileIndexOpen(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isMobileIndexOpen]);
+
   if (loading) {
     return (
       <div
         role="status"
         aria-label={t("loading")}
-        className="grid grid-cols-1 lg:grid-cols-12 gap-4"
+        className="grid grid-cols-1 lg:grid-cols-[336px_minmax(0,1fr)] gap-4"
       >
-        <div className="lg:col-span-4 bg-surface-elevated border border-outline-variant rounded-lg p-4 space-y-3">
+        <div className="hidden lg:block bg-surface-elevated border border-outline-variant rounded-lg p-4 space-y-3">
           <div className="h-5 w-40 rounded-sm skeleton-shimmer" />
           <div className="h-8 w-full rounded-md skeleton-shimmer" />
           {SKELETON_ROWS.map((key) => (
             <div key={key} className="h-14 w-full rounded-md skeleton-shimmer" />
           ))}
         </div>
-        <div className="lg:col-span-8 space-y-4">
-          <div className="h-[360px] bg-surface-elevated border border-outline-variant rounded-lg p-4">
+        <div className="space-y-4">
+          <div className="h-[380px] bg-surface-elevated border border-outline-variant rounded-lg p-4">
             <div className="h-full w-full rounded-md skeleton-shimmer" />
           </div>
           <div className="h-[190px] bg-surface-elevated border border-outline-variant rounded-lg p-4">
@@ -187,29 +199,137 @@ export const DashboardContent: React.FC<DashboardContentProps> = ({
       data.find((item) => item.canonical_name === selectedCanonicalName) ??
       data.find((item) => item.canonical_name === pickDefaultSelectedSeries(data)) ??
       data[0];
+    const activeIndex = data.findIndex(
+      (item) => item.canonical_name === activeSeries.canonical_name,
+    );
+
+    const handleStepMarker = (delta: -1 | 1) => {
+      if (data.length <= 1 || activeIndex === -1) {
+        return;
+      }
+      const nextIndex = (activeIndex + delta + data.length) % data.length;
+      onSelectBiomarker?.(data[nextIndex].canonical_name);
+    };
 
     return (
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        <WorkbenchIndexPane
-          seriesList={data}
-          totalCount={totalCount ?? data.length}
-          selectedCanonicalName={activeSeries.canonical_name}
-          hiddenInCurrentView={hiddenInCurrentView}
-          statusFilter={statusFilter}
-          searchQuery={searchQuery}
-          getLabel={getLabel}
-          onSelectBiomarker={(name) => onSelectBiomarker?.(name)}
-          onStatusFilterChange={(filter) => onStatusFilterChange?.(filter)}
-          onSearchChange={(query) => onSearchChange?.(query)}
-          onOpenSelector={() => onOpenSelector?.()}
-        />
+      <div className="space-y-3">
+        {/* Mobile Chart-First Biomarker Switcher */}
+        <div className="flex lg:hidden items-center justify-between gap-2 bg-surface-elevated border border-outline-variant rounded-lg px-3 py-2">
+          <button
+            type="button"
+            onClick={() => setIsMobileIndexOpen(true)}
+            className="inline-flex items-center gap-2 min-w-0 text-xs font-semibold text-on-surface cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 rounded-sm"
+          >
+            <ListFilter className="w-4 h-4 text-primary shrink-0" />
+            <span className="truncate">{t("workbench.browseMarkers")}</span>
+            <span className="inline-flex items-center px-1.5 py-0.5 rounded-sm bg-surface-variant border border-outline-variant font-mono text-caption font-semibold text-on-surface-variant tabular-nums shrink-0">
+              {data.length}
+            </span>
+          </button>
 
-        <WorkbenchDetailPane
-          series={activeSeries}
-          label={getLabel(activeSeries.canonical_name)}
-          files={files}
-          onExpandSeries={onExpandSeries}
-        />
+          <div className="flex items-center gap-1 shrink-0">
+            <Button
+              variant="secondary"
+              size="icon"
+              onClick={() => handleStepMarker(-1)}
+              disabled={data.length <= 1}
+              aria-label={t("workbench.prevMarker")}
+              className="w-8 h-8"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </Button>
+            <Button
+              variant="secondary"
+              size="icon"
+              onClick={() => handleStepMarker(1)}
+              disabled={data.length <= 1}
+              aria-label={t("workbench.nextMarker")}
+              className="w-8 h-8"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </Button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-[336px_minmax(0,1fr)] gap-4 items-start">
+          <div className="hidden lg:block">
+            <WorkbenchIndexPane
+              seriesList={data}
+              totalCount={totalCount ?? data.length}
+              selectedCanonicalName={activeSeries.canonical_name}
+              hiddenInCurrentView={hiddenInCurrentView}
+              statusFilter={statusFilter}
+              searchQuery={searchQuery}
+              getLabel={getLabel}
+              onSelectBiomarker={(name) => onSelectBiomarker?.(name)}
+              onStatusFilterChange={(filter) => onStatusFilterChange?.(filter)}
+              onSearchChange={(query) => onSearchChange?.(query)}
+              onOpenSelector={() => onOpenSelector?.()}
+            />
+          </div>
+
+          <WorkbenchDetailPane
+            series={activeSeries}
+            label={getLabel(activeSeries.canonical_name)}
+            files={files}
+            onExpandSeries={onExpandSeries}
+          />
+        </div>
+
+        {/* Mobile Slide-Over Biomarker Index Sheet */}
+        {isMobileIndexOpen && (
+          <div className="fixed inset-0 z-30 flex lg:hidden">
+            <button
+              type="button"
+              tabIndex={-1}
+              aria-label={t("workbench.closeMarkers")}
+              onClick={() => setIsMobileIndexOpen(false)}
+              className="fixed inset-0 bg-on-surface/45 backdrop-blur-xs cursor-default"
+            />
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label={t("profiles.title")}
+              className="relative z-10 w-full max-w-[360px] h-full bg-surface-elevated border-r border-outline-variant flex flex-col overflow-hidden"
+            >
+              <div className="h-[48px] px-3.5 border-b border-outline-variant bg-surface-variant flex items-center justify-between shrink-0">
+                <span className="font-display text-sm font-bold text-on-surface">
+                  {t("workbench.browseMarkers")}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setIsMobileIndexOpen(false)}
+                  aria-label={t("workbench.closeMarkers")}
+                  className="p-1.5 rounded-md text-on-surface-variant hover:text-on-surface hover:bg-surface transition-colors cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="flex-1 min-h-0">
+                <WorkbenchIndexPane
+                  seriesList={data}
+                  totalCount={totalCount ?? data.length}
+                  selectedCanonicalName={activeSeries.canonical_name}
+                  hiddenInCurrentView={hiddenInCurrentView}
+                  statusFilter={statusFilter}
+                  searchQuery={searchQuery}
+                  embeddedInSheet
+                  getLabel={getLabel}
+                  onSelectBiomarker={(name) => {
+                    onSelectBiomarker?.(name);
+                    setIsMobileIndexOpen(false);
+                  }}
+                  onStatusFilterChange={(filter) => onStatusFilterChange?.(filter)}
+                  onSearchChange={(query) => onSearchChange?.(query)}
+                  onOpenSelector={() => {
+                    setIsMobileIndexOpen(false);
+                    onOpenSelector?.();
+                  }}
+                />
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     );
   }
@@ -261,6 +381,7 @@ export const DashboardPage: React.FC = () => {
   const [selectedCanonicalName, setSelectedCanonicalName] = useState<string | null>(null);
   const [selectorOpen, setSelectorOpen] = useState(false);
   const [focusedSeries, setFocusedSeries] = useState<TrendSeries | null>(null);
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const dashboardQuery = useDashboardQuery(category);
   const filesQuery = useFilesQuery();
@@ -276,6 +397,11 @@ export const DashboardPage: React.FC = () => {
         defaultValue: formatFallbackBiomarkerName(canonicalName),
       }),
     [t],
+  );
+
+  const visibleInCategory = useMemo(
+    () => data.filter((series) => !hiddenBiomarkers.has(series.canonical_name)),
+    [data, hiddenBiomarkers],
   );
 
   const filteredData = useMemo(
@@ -320,36 +446,60 @@ export const DashboardPage: React.FC = () => {
     setFocusedSeries(null);
   };
 
+  const handleCategoryKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
+    let nextIndex: number | null = null;
+    if (event.key === "ArrowRight") {
+      nextIndex = (index + 1) % CATEGORIES.length;
+    } else if (event.key === "ArrowLeft") {
+      nextIndex = (index - 1 + CATEGORIES.length) % CATEGORIES.length;
+    } else if (event.key === "Home") {
+      nextIndex = 0;
+    } else if (event.key === "End") {
+      nextIndex = CATEGORIES.length - 1;
+    }
+    if (nextIndex === null) {
+      return;
+    }
+    event.preventDefault();
+    handleCategoryChange(CATEGORIES[nextIndex]);
+    tabRefs.current[nextIndex]?.focus();
+  };
+
   const handleResetFilters = () => {
     setStatusFilter("all");
     setSearchQuery("");
     updateHiddenBiomarkers(() => new Set());
   };
 
-  const summary = useMemo(() => summarizePanel(filteredData), [filteredData]);
+  const summary = useMemo(() => summarizePanel(visibleInCategory), [visibleInCategory]);
 
   return (
-    <div className="flex flex-col space-y-4 pb-4">
-      {/* Compact Workbench Header + Summary Pills */}
-      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3">
-        <div className="space-y-0.5">
-          <h1 className="font-display text-xl sm:text-2xl font-bold text-on-surface tracking-tight">
-            {t("title")}
-          </h1>
-          <p className="text-xs sm:text-sm text-on-surface-variant">{t("subtitle")}</p>
-        </div>
+    <div className="flex flex-col space-y-2.5 pb-4">
+      {/* Compact Workbench Header + Interactive Summary Filter Pills */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="font-display text-lg sm:text-xl font-bold text-on-surface tracking-tight">
+          {t("title")}
+        </h1>
 
-        {!loading && !hasError && filteredData.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-md bg-surface-elevated border border-outline-variant text-xs">
+        {!loading && !hasError && visibleInCategory.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              aria-pressed={statusFilter === "all"}
+              onClick={() => setStatusFilter("all")}
+              className={cn(
+                "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30",
+                statusFilter === "all"
+                  ? "bg-primary-soft border-primary-container text-on-primary-container"
+                  : "bg-surface-elevated border-outline-variant text-on-surface-variant hover:bg-surface-variant",
+              )}
+            >
               <TrendingUp className="w-3.5 h-3.5 text-primary shrink-0" />
-              <span className="text-on-surface-variant">{t("summary.trackedBiomarkers")}</span>
-              <span className="font-mono font-bold text-on-surface tabular-nums">
-                {summary.tracked}
-              </span>
-            </div>
+              <span>{t("summary.trackedBiomarkers")}</span>
+              <span className="font-mono font-bold tabular-nums">{summary.tracked}</span>
+            </button>
 
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-md bg-success-container border border-success-border text-xs">
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-success-container border border-success-border text-xs">
               <CheckCircle2 className="w-3.5 h-3.5 text-success shrink-0" />
               <span className="text-on-success-container">{t("summary.inRange")}</span>
               <span className="font-mono font-bold text-on-success-container tabular-nums">
@@ -357,12 +507,18 @@ export const DashboardPage: React.FC = () => {
               </span>
             </div>
 
-            <div
+            <button
+              type="button"
+              aria-pressed={statusFilter === "attention"}
+              onClick={() =>
+                setStatusFilter((prev) => (prev === "attention" ? "all" : "attention"))
+              }
               className={cn(
-                "inline-flex items-center gap-2 px-3 py-1.5 rounded-md border text-xs",
+                "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-error/30",
                 summary.outOfRange > 0
-                  ? "bg-error-container border-error-border"
-                  : "bg-surface-elevated border-outline-variant",
+                  ? "bg-error-container border-error-border text-on-error-container"
+                  : "bg-surface-elevated border-outline-variant text-on-surface-variant",
+                statusFilter === "attention" && "ring-2 ring-error/25",
               )}
             >
               <AlertTriangle
@@ -371,22 +527,9 @@ export const DashboardPage: React.FC = () => {
                   summary.outOfRange > 0 ? "text-error" : "text-on-surface-variant",
                 )}
               />
-              <span
-                className={
-                  summary.outOfRange > 0 ? "text-on-error-container" : "text-on-surface-variant"
-                }
-              >
-                {t("summary.outOfRange")}
-              </span>
-              <span
-                className={cn(
-                  "font-mono font-bold tabular-nums",
-                  summary.outOfRange > 0 ? "text-on-error-container" : "text-on-surface-variant",
-                )}
-              >
-                {summary.outOfRange}
-              </span>
-            </div>
+              <span>{t("summary.outOfRange")}</span>
+              <span className="font-mono font-bold tabular-nums">{summary.outOfRange}</span>
+            </button>
           </div>
         )}
       </div>
@@ -395,19 +538,24 @@ export const DashboardPage: React.FC = () => {
       <div
         role="tablist"
         aria-label={t("title")}
-        className="inline-flex flex-wrap p-0.5 bg-surface-elevated border border-outline-variant rounded-md self-start"
+        className="inline-flex items-center overflow-x-auto max-w-full p-0.5 bg-surface-elevated border border-outline-variant rounded-md self-start"
       >
-        {CATEGORIES.map((catId) => {
+        {CATEGORIES.map((catId, index) => {
           const isActive = category === catId;
           return (
             <button
               key={catId}
+              ref={(el) => {
+                tabRefs.current[index] = el;
+              }}
               type="button"
               role="tab"
               aria-selected={isActive}
+              tabIndex={isActive ? 0 : -1}
               onClick={() => handleCategoryChange(catId)}
+              onKeyDown={(event) => handleCategoryKeyDown(event, index)}
               className={cn(
-                "px-3 py-1.5 rounded-sm text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30",
+                "px-3 py-1 rounded-sm text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30",
                 isActive
                   ? "bg-primary-soft text-on-primary-container"
                   : "text-on-surface-variant hover:text-on-surface hover:bg-surface-variant",

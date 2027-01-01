@@ -1,21 +1,28 @@
 import { AlertCircle, CheckCircle2, FileText, Loader2, Upload, X } from "lucide-react";
 import type React from "react";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { filesApi } from "@/api/files";
 import { Button, Modal } from "@/components/ui";
 import { cn } from "@/utils/cn";
 import { getLocalizedApiError } from "@/utils/errors";
 
+const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024;
+
+type QueuedFileStatus = "pending" | "uploading" | "uploaded" | "failed";
+
 interface QueuedFile {
   id: string;
   file: File;
+  status: QueuedFileStatus;
 }
 
 interface UploadModalProps {
   isOpen: boolean;
   onClose: () => void;
   onUploadComplete: () => void;
+  initialFiles?: File[] | null;
+  onConsumeInitialFiles?: () => void;
 }
 
 function formatFileSize(bytes: number): string {
@@ -29,19 +36,41 @@ function formatFileSize(bytes: number): string {
   return `${(kb / 1024).toFixed(2)} MB`;
 }
 
-function createQueuedFiles(fileList: FileList): QueuedFile[] {
-  return Array.from(fileList)
-    .filter((f) => f.type === "application/pdf")
-    .map((file) => ({
+function isPdfFile(file: File): boolean {
+  return file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+}
+
+function partitionSelectedFiles(files: readonly File[]): {
+  valid: QueuedFile[];
+  invalidTypeCount: number;
+  oversizedCount: number;
+} {
+  const valid: QueuedFile[] = [];
+  let invalidTypeCount = 0;
+  let oversizedCount = 0;
+
+  for (const file of files) {
+    if (!isPdfFile(file)) {
+      invalidTypeCount += 1;
+      continue;
+    }
+    if (file.size > MAX_FILE_SIZE_BYTES) {
+      oversizedCount += 1;
+      continue;
+    }
+    valid.push({
       id: `${file.name}-${file.size}-${file.lastModified}-${crypto.randomUUID()}`,
       file,
-    }));
+      status: "pending",
+    });
+  }
+
+  return { valid, invalidTypeCount, oversizedCount };
 }
 
 interface QueuedFileListProps {
   files: QueuedFile[];
   uploading: boolean;
-  completedCount: number;
   removeLabel: string;
   onRemove: (id: string) => void;
 }
@@ -49,7 +78,6 @@ interface QueuedFileListProps {
 const QueuedFileList: React.FC<QueuedFileListProps> = ({
   files,
   uploading,
-  completedCount,
   removeLabel,
   onRemove,
 }) => {
@@ -59,9 +87,10 @@ const QueuedFileList: React.FC<QueuedFileListProps> = ({
 
   return (
     <div className="mt-4 max-h-44 overflow-y-auto space-y-2 pr-1">
-      {files.map((entry, idx) => {
-        const isCompleted = uploading && idx < completedCount;
-        const isCurrent = uploading && idx === completedCount;
+      {files.map((entry) => {
+        const isCompleted = entry.status === "uploaded";
+        const isCurrent = entry.status === "uploading";
+        const isFailed = entry.status === "failed";
 
         return (
           <div
@@ -80,8 +109,14 @@ const QueuedFileList: React.FC<QueuedFileListProps> = ({
               </div>
             </div>
 
-            <div className="shrink-0">
-              {!uploading && (
+            <div className="flex items-center gap-1 shrink-0">
+              {isCompleted && <CheckCircle2 className="w-4 h-4 text-success" />}
+              {isCurrent && <Loader2 className="w-4 h-4 text-primary animate-spin" />}
+              {isFailed && !uploading && <AlertCircle className="w-4 h-4 text-error" />}
+              {uploading && entry.status === "pending" && (
+                <span className="block w-2 h-2 rounded-full bg-outline mx-1" />
+              )}
+              {!uploading && !isCompleted && (
                 <button
                   type="button"
                   onClick={() => onRemove(entry.id)}
@@ -91,11 +126,6 @@ const QueuedFileList: React.FC<QueuedFileListProps> = ({
                   <X className="w-4 h-4" />
                 </button>
               )}
-              {isCompleted && <CheckCircle2 className="w-4 h-4 text-success" />}
-              {isCurrent && <Loader2 className="w-4 h-4 text-primary animate-spin" />}
-              {uploading && !isCompleted && !isCurrent && (
-                <span className="block w-2 h-2 rounded-full bg-outline mx-1" />
-              )}
             </div>
           </div>
         );
@@ -104,24 +134,43 @@ const QueuedFileList: React.FC<QueuedFileListProps> = ({
   );
 };
 
-export const UploadModal: React.FC<UploadModalProps> = ({ isOpen, onClose, onUploadComplete }) => {
+export const UploadModal: React.FC<UploadModalProps> = ({
+  isOpen,
+  onClose,
+  onUploadComplete,
+  initialFiles,
+  onConsumeInitialFiles,
+}) => {
   const { t } = useTranslation(["files", "common"]);
   const [queuedFiles, setQueuedFiles] = useState<QueuedFile[]>([]);
   const [isDragOver, setIsDragOver] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
-  const [completedCount, setCompletedCount] = useState(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const closeTimerRef = useRef<number | null>(null);
+
+  const clearCloseTimer = useCallback(() => {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      clearCloseTimer();
+    };
+  }, [clearCloseTimer]);
 
   const resetState = useCallback(() => {
+    clearCloseTimer();
     setQueuedFiles([]);
     setError(null);
     setSuccess(false);
     setUploading(false);
-    setCompletedCount(0);
     setIsDragOver(false);
-  }, []);
+  }, [clearCloseTimer]);
 
   const handleClose = () => {
     if (uploading) {
@@ -132,20 +181,38 @@ export const UploadModal: React.FC<UploadModalProps> = ({ isOpen, onClose, onUpl
   };
 
   const appendFiles = useCallback(
-    (fileList: FileList | null) => {
-      if (!fileList || fileList.length === 0) {
+    (incoming: readonly File[]) => {
+      if (incoming.length === 0) {
         return;
       }
-      const pdfs = createQueuedFiles(fileList);
-      if (pdfs.length > 0) {
-        setQueuedFiles((prev) => [...prev, ...pdfs]);
-        setError(null);
+      const { valid, invalidTypeCount, oversizedCount } = partitionSelectedFiles(incoming);
+      if (valid.length > 0) {
+        setQueuedFiles((prev) => [...prev, ...valid]);
+      }
+
+      const skippedCount = invalidTypeCount + oversizedCount;
+      if (skippedCount > 0) {
+        if (valid.length > 0) {
+          setError(t("files:uploadModal.skippedFilesWarning", { count: skippedCount }));
+        } else if (oversizedCount > 0 && invalidTypeCount === 0) {
+          setError(t("files:uploadModal.maxSizeError"));
+        } else {
+          setError(t("files:uploadModal.onlyPdfError"));
+        }
       } else {
-        setError(t("files:uploadModal.onlyPdfError"));
+        setError(null);
       }
     },
     [t],
   );
+
+  useEffect(() => {
+    if (!isOpen || !initialFiles || initialFiles.length === 0) {
+      return;
+    }
+    appendFiles(initialFiles);
+    onConsumeInitialFiles?.();
+  }, [isOpen, initialFiles, appendFiles, onConsumeInitialFiles]);
 
   const onDragOver = useCallback((e: React.DragEvent) => {
     e.preventDefault();
@@ -161,13 +228,15 @@ export const UploadModal: React.FC<UploadModalProps> = ({ isOpen, onClose, onUpl
     (e: React.DragEvent) => {
       e.preventDefault();
       setIsDragOver(false);
-      appendFiles(e.dataTransfer.files);
+      appendFiles(Array.from(e.dataTransfer.files));
     },
     [appendFiles],
   );
 
   const onFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    appendFiles(e.target.files);
+    if (e.target.files) {
+      appendFiles(Array.from(e.target.files));
+    }
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
     }
@@ -178,39 +247,54 @@ export const UploadModal: React.FC<UploadModalProps> = ({ isOpen, onClose, onUpl
   };
 
   const handleUpload = async () => {
-    if (queuedFiles.length === 0) {
+    const pendingEntries = queuedFiles.filter((entry) => entry.status !== "uploaded");
+    if (pendingEntries.length === 0) {
       return;
     }
 
     setUploading(true);
     setError(null);
-    setCompletedCount(0);
+    let currentFileId: string | null = null;
 
     try {
       const { files: uploadConfigs } = await filesApi.getUploadUrls(
-        queuedFiles.map(({ file }) => ({
+        pendingEntries.map(({ file }) => ({
           original_filename: file.name,
           size_bytes: file.size,
-          content_type: file.type,
+          content_type: file.type || "application/pdf",
         })),
       );
 
-      for (let i = 0; i < queuedFiles.length; i++) {
-        const entry = queuedFiles[i];
+      for (let i = 0; i < pendingEntries.length; i++) {
+        const entry = pendingEntries[i];
         const config = uploadConfigs[i];
+        currentFileId = entry.id;
+
+        setQueuedFiles((prev) =>
+          prev.map((item) => (item.id === entry.id ? { ...item, status: "uploading" } : item)),
+        );
 
         await filesApi.uploadFileToUrl(config.upload_url, entry.file);
         await filesApi.completeUpload(config.file_id);
-        setCompletedCount(i + 1);
+
+        setQueuedFiles((prev) =>
+          prev.map((item) => (item.id === entry.id ? { ...item, status: "uploaded" } : item)),
+        );
       }
 
       setSuccess(true);
-      window.setTimeout(() => {
+      clearCloseTimer();
+      closeTimerRef.current = window.setTimeout(() => {
         onUploadComplete();
         resetState();
         onClose();
       }, 1400);
     } catch (err: unknown) {
+      if (currentFileId) {
+        setQueuedFiles((prev) =>
+          prev.map((item) => (item.id === currentFileId ? { ...item, status: "failed" } : item)),
+        );
+      }
       setError(getLocalizedApiError(err, t, "files:uploadModal.uploadFailed"));
       setUploading(false);
     }
@@ -220,13 +304,15 @@ export const UploadModal: React.FC<UploadModalProps> = ({ isOpen, onClose, onUpl
     return null;
   }
 
+  const completedCount = queuedFiles.filter((entry) => entry.status === "uploaded").length;
+  const remainingCount = queuedFiles.length - completedCount;
   const progressPercent =
     queuedFiles.length > 0 ? Math.round((completedCount / queuedFiles.length) * 100) : 0;
 
   const uploadActionLabel =
-    queuedFiles.length === 0
+    remainingCount === 0
       ? t("files:uploadModal.uploadAction")
-      : t("files:uploadModal.uploadAction", { count: queuedFiles.length });
+      : t("files:uploadModal.uploadAction", { count: remainingCount });
 
   return (
     <Modal
@@ -347,7 +433,6 @@ export const UploadModal: React.FC<UploadModalProps> = ({ isOpen, onClose, onUpl
             <QueuedFileList
               files={queuedFiles}
               uploading={uploading}
-              completedCount={completedCount}
               removeLabel={t("files:uploadModal.removeFile")}
               onRemove={removeFile}
             />
@@ -373,7 +458,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({ isOpen, onClose, onUpl
           </Button>
           <Button
             onClick={handleUpload}
-            disabled={queuedFiles.length === 0}
+            disabled={remainingCount === 0}
             loading={uploading}
             className="py-2 min-w-[120px]"
           >

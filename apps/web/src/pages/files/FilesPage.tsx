@@ -27,6 +27,7 @@ import {
 import { SortButton } from "@/components/SortButton";
 import { UploadModal } from "@/components/UploadModal";
 import { Badge, Button, Modal } from "@/components/ui";
+import { cn } from "@/utils/cn";
 import { getLocalizedApiError } from "@/utils/errors";
 import { type FileSortField, type SortDirection, sortFiles } from "@/utils/tableSort";
 import {
@@ -46,7 +47,7 @@ import {
 } from "./selection";
 
 const SKELETON_ROWS = ["file-sk-1", "file-sk-2", "file-sk-3", "file-sk-4", "file-sk-5"] as const;
-const TABLE_GRID_CLASS = "sm:grid-cols-[32px_minmax(0,1fr)_200px_132px_52px]";
+const TABLE_GRID_CLASS = "sm:grid-cols-[32px_minmax(240px,1.5fr)_190px_136px_116px]";
 
 function formatBulkDeleteFeedback(result: BulkDeleteFilesResponse, t: TFunction): BulkFeedback {
   const deleted = result.deleted_ids.length;
@@ -228,10 +229,12 @@ interface FilesTableBodyProps {
   refreshing: boolean;
   files: FileListItem[];
   selectedIds: ReadonlySet<string>;
+  reprocessingFileId: string | null;
   locale: string;
   onToggleSelect: (fileId: string) => void;
   onRetry: () => void;
   onOpenUpload: () => void;
+  onReprocessFile: (file: FileListItem) => void;
   onRequestDelete: (file: FileListItem) => void;
 }
 
@@ -242,10 +245,12 @@ const FilesTableBody: React.FC<FilesTableBodyProps> = ({
   refreshing,
   files,
   selectedIds,
+  reprocessingFileId,
   locale,
   onToggleSelect,
   onRetry,
   onOpenUpload,
+  onReprocessFile,
   onRequestDelete,
 }) => {
   const { t } = useTranslation(["files", "common"]);
@@ -330,6 +335,8 @@ const FilesTableBody: React.FC<FilesTableBodyProps> = ({
     >
       {files.map((file) => {
         const isSelected = selectedIds.has(file.id);
+        const isFailed = file.status === "FAILED_TERMINAL" || file.status === "FAILED_RETRYABLE";
+        const isReprocessing = reprocessingFileId === file.id;
         return (
           <div
             key={file.id}
@@ -354,12 +361,19 @@ const FilesTableBody: React.FC<FilesTableBodyProps> = ({
                 <div className="w-9 h-9 rounded-lg bg-primary-soft border border-primary-container text-primary flex items-center justify-center shrink-0">
                   <FileText className="w-4 h-4" />
                 </div>
-                <span
-                  className="text-sm font-medium text-on-surface truncate"
-                  title={file.filename}
-                >
-                  {file.filename}
-                </span>
+                <div className="min-w-0">
+                  <span
+                    className="block text-sm font-medium text-on-surface truncate"
+                    title={file.filename}
+                  >
+                    {file.filename}
+                  </span>
+                  {isFailed && (
+                    <p className="text-caption text-on-error-container truncate">
+                      {t("files:status.failedHint")}
+                    </p>
+                  )}
+                </div>
               </div>
             </div>
 
@@ -371,7 +385,20 @@ const FilesTableBody: React.FC<FilesTableBodyProps> = ({
                 <div className="sm:flex sm:justify-end">
                   <StatusBadge status={file.status} />
                 </div>
-                <div className="sm:flex sm:justify-end">
+                <div className="flex items-center justify-end gap-1">
+                  {isFailed && (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => onReprocessFile(file)}
+                      disabled={isReprocessing}
+                      aria-label={`${t("files:actions.reprocess")}: ${file.filename}`}
+                      title={t("files:actions.reprocess")}
+                      className="text-primary hover:bg-primary-soft"
+                    >
+                      <RefreshCw className={cn("w-4 h-4", isReprocessing && "animate-spin")} />
+                    </Button>
+                  )}
                   <Button
                     variant="ghost"
                     size="icon"
@@ -401,6 +428,9 @@ export const FilesPage: React.FC = () => {
   const bulkReprocessMutation = useBulkReprocessFilesMutation();
   const [manualRefreshing, setManualRefreshing] = useState(false);
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
+  const [isDropActive, setIsDropActive] = useState(false);
+  const [droppedFiles, setDroppedFiles] = useState<File[] | null>(null);
+  const [reprocessingFileId, setReprocessingFileId] = useState<string | null>(null);
   const [sortField, setSortField] = useState<FileSortField>("created_at");
   const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
   const [fileToDelete, setFileToDelete] = useState<FileListItem | null>(null);
@@ -535,11 +565,50 @@ export const FilesPage: React.FC = () => {
     setFileToDelete(file);
   }, []);
 
+  const handleReprocessSingleFile = useCallback(
+    async (file: FileListItem) => {
+      setReprocessingFileId(file.id);
+      try {
+        const result = await bulkReprocessMutation.mutateAsync([file.id]);
+        setBulkFeedback(formatBulkReprocessFeedback(result, t));
+      } catch (err: unknown) {
+        setBulkFeedback({
+          tone: "warning",
+          message: getLocalizedApiError(err, t, "files:bulk.reprocessError"),
+        });
+      } finally {
+        setReprocessingFileId(null);
+      }
+    },
+    [bulkReprocessMutation, t],
+  );
+
+  const handleDropzoneDragOver = useCallback((event: React.DragEvent) => {
+    event.preventDefault();
+    setIsDropActive(true);
+  }, []);
+
+  const handleDropzoneDragLeave = useCallback((event: React.DragEvent) => {
+    event.preventDefault();
+    setIsDropActive(false);
+  }, []);
+
+  const handleDropzoneDrop = useCallback((event: React.DragEvent) => {
+    event.preventDefault();
+    setIsDropActive(false);
+    const nextFiles = Array.from(event.dataTransfer.files);
+    if (nextFiles.length === 0) {
+      return;
+    }
+    setDroppedFiles(nextFiles);
+    setIsUploadModalOpen(true);
+  }, []);
+
   const showSelectionControls = !loading && !hasError && files.length > 0;
   const showMobileSort = !loading && !hasError && files.length > 1;
 
   return (
-    <div className="max-w-[1380px] mx-auto flex flex-col space-y-4 pb-6">
+    <div className="max-w-[1120px] mx-auto flex flex-col space-y-4 pb-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div className="space-y-0.5">
@@ -569,11 +638,19 @@ export const FilesPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Compact Quick-Upload Trigger Strip */}
+      {/* Compact Quick-Upload Dropzone Banner */}
       <button
         type="button"
+        onDragOver={handleDropzoneDragOver}
+        onDragLeave={handleDropzoneDragLeave}
+        onDrop={handleDropzoneDrop}
         onClick={() => setIsUploadModalOpen(true)}
-        className="w-full px-4 py-3 rounded-lg border border-dashed border-outline bg-surface-elevated hover:bg-primary-soft hover:border-primary text-left flex flex-wrap items-center justify-between gap-3 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+        className={cn(
+          "w-full px-4 py-3 rounded-lg border border-dashed text-left flex flex-wrap items-center justify-between gap-3 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30",
+          isDropActive
+            ? "border-primary bg-primary-soft"
+            : "border-outline bg-surface-elevated hover:bg-primary-soft hover:border-primary",
+        )}
       >
         <div className="flex items-center gap-3 min-w-0">
           <div className="w-8 h-8 rounded-md bg-primary-soft border border-primary-container text-primary flex items-center justify-center shrink-0">
@@ -683,16 +760,20 @@ export const FilesPage: React.FC = () => {
           refreshing={manualRefreshing}
           files={sortedFiles}
           selectedIds={selectedIds}
+          reprocessingFileId={reprocessingFileId}
           locale={locale}
           onToggleSelect={handleToggleSelect}
           onRetry={() => void handleRefresh()}
           onOpenUpload={() => setIsUploadModalOpen(true)}
+          onReprocessFile={(file) => void handleReprocessSingleFile(file)}
           onRequestDelete={handleRequestDelete}
         />
       </div>
 
       <UploadModal
         isOpen={isUploadModalOpen}
+        initialFiles={droppedFiles}
+        onConsumeInitialFiles={() => setDroppedFiles(null)}
         onClose={() => setIsUploadModalOpen(false)}
         onUploadComplete={() => {
           void invalidateFileDependentQueries(queryClient);

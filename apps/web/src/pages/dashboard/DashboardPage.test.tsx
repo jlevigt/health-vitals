@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, mock } from "bun:test";
 import type { FileListItem, TrendSeries } from "@health-vitals/contracts";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { render, waitFor } from "@testing-library/react";
+import { render, waitFor, within } from "@testing-library/react";
 import { createInstance } from "i18next";
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { MemoryRouter } from "react-router-dom";
@@ -285,9 +285,10 @@ describe("DashboardPage (Biomarker Workbench)", () => {
     expect(view.getByRole("heading", { level: 2, name: "ALT (SGPT)" })).toBeTruthy();
     expect(view.getByText("Hepatic_Nov_2026.pdf")).toBeTruthy();
 
-    // Filter to out-of-range markers only
-    await user.click(view.getByRole("button", { name: "Needs attention" }));
+    // Filter to out-of-range markers only via the interactive summary pill
+    await user.click(view.getByRole("button", { name: /Out of Range/i }));
     expect(view.queryByText("HDL Cholesterol")).toBeNull();
+    expect(view.getByRole("button", { name: /Out of range only/i })).toBeTruthy();
 
     // Search to narrow further to ALT only
     const searchInput = view.getByRole("searchbox", { name: "Search biomarkers" });
@@ -296,8 +297,17 @@ describe("DashboardPage (Biomarker Workbench)", () => {
     expect(view.getByRole("heading", { name: "Hepatic Profile" })).toBeTruthy();
 
     // Reset search & attention filter
-    await user.clear(searchInput);
-    await user.click(view.getByRole("button", { name: "All markers" }));
+    await user.click(view.getByRole("button", { name: "Clear search" }));
+    expect((searchInput as HTMLInputElement).value).toBe("");
+    await user.click(view.getByRole("button", { name: /Tracked Biomarkers/i }));
+
+    // Open mobile switcher sheet and select HDL Cholesterol
+    await user.click(view.getByRole("button", { name: /Browse markers/i }));
+    const sheetDialog = view.getByRole("dialog", { name: "Clinical Health Profiles" });
+    expect(sheetDialog).toBeTruthy();
+    await user.click(within(sheetDialog).getByRole("button", { name: /HDL Cholesterol/i }));
+    expect(view.queryByRole("dialog", { name: "Clinical Health Profiles" })).toBeNull();
+    expect(view.getByRole("heading", { level: 2, name: "HDL Cholesterol" })).toBeTruthy();
 
     // Open biomarker selector modal and hide LDL Cholesterol
     await user.click(view.getByRole("button", { name: /Select markers/i }));

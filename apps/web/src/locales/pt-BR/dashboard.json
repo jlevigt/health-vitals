@@ -16,6 +16,7 @@
   "controls": {
     "searchLabel": "Buscar biomarcadores",
     "searchPlaceholder": "Buscar biomarcadores...",
+    "clearSearch": "Limpar busca",
     "statusAll": "Todos",
     "statusAttention": "Requer atenção",
     "selectMarkers": "Selecionar marcadores",
@@ -47,9 +48,15 @@
     "viewReports": "Abrir laudos",
     "queueTitle": "Fila de extração",
     "queueProcessing": "Processando",
-    "queueFailed": "Requer atenção",
+    "queueFailed": "Falhou",
     "queueIdle": "Todos os PDFs processados",
-    "queueAllFiles": "Ver arquivos"
+    "queueAllFiles": "Ver arquivos",
+    "browseMarkers": "Ver marcadores",
+    "closeMarkers": "Fechar lista de marcadores",
+    "prevMarker": "Biomarcador anterior",
+    "nextMarker": "Próximo biomarcador",
+    "selectedAnnouncement": "Selecionado {{label}}: {{value}} {{unit}}, status {{status}}",
+    "clearAttentionFilter": "Apenas fora da faixa"
   },
   "summary": {
     "trackedBiomarkers": "Biomarcadores monitorados",

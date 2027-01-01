@@ -116,7 +116,16 @@ export const WorkbenchDetailPane: React.FC<WorkbenchDetailPaneProps> = ({
   }, [files]);
 
   return (
-    <div className="lg:col-span-8 flex flex-col gap-4 min-w-0">
+    <div className="flex flex-col gap-4 min-w-0">
+      <div aria-live="polite" className="sr-only">
+        {t("workbench.selectedAnnouncement", {
+          label,
+          value: latestPoint ? formatNumericValue(latestPoint.value) : "—",
+          unit: series.unit || "",
+          status: t(`profiles.status.${classified.status}`),
+        })}
+      </div>
+
       {/* Module 1: Longitudinal Trend Chart Pane */}
       <section className="bg-surface-elevated border border-outline-variant rounded-lg overflow-hidden">
         <div className="px-4 py-3 bg-surface-variant border-b border-outline-variant flex flex-wrap items-start justify-between gap-3">
@@ -172,13 +181,13 @@ export const WorkbenchDetailPane: React.FC<WorkbenchDetailPaneProps> = ({
           </div>
         </div>
 
-        <div className="p-3.5 h-[240px]">
+        <div className="p-3.5 h-[280px] xl:h-[300px]">
           <TrendChart series={series} embedded />
         </div>
       </section>
 
       {/* Modules 2 & 3: History Table + Reference & Source PDF */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
         <section className="xl:col-span-8 bg-surface-elevated border border-outline-variant rounded-lg overflow-hidden">
           <div className="px-4 py-2.5 bg-surface-variant border-b border-outline-variant flex items-center justify-between gap-2">
             <h3 className="font-display text-sm font-bold text-on-surface">
@@ -193,10 +202,10 @@ export const WorkbenchDetailPane: React.FC<WorkbenchDetailPaneProps> = ({
             aria-label={t("chart.historyTitle")}
             // biome-ignore lint/a11y/noNoninteractiveTabindex: Required by axe-core scrollable-region-focusable (WCAG 2.1.1) for keyboard access to overflow-x tables
             tabIndex={0}
-            className="overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/30"
+            className="max-h-[230px] overflow-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/30"
           >
             <table className="w-full text-left border-collapse text-xs">
-              <thead>
+              <thead className="sticky top-0 z-10 bg-surface">
                 <tr className="border-b border-outline-variant bg-surface text-caption font-semibold uppercase tracking-wider text-on-surface-variant">
                   <th className="px-3.5 py-2">{t("chart.dateColumn")}</th>
                   <th className="px-3.5 py-2">{t("workbench.labColumn")}</th>
@@ -247,7 +256,7 @@ export const WorkbenchDetailPane: React.FC<WorkbenchDetailPaneProps> = ({
           </section>
         </section>
 
-        <section className="xl:col-span-4 bg-surface-elevated border border-outline-variant rounded-lg p-4 flex flex-col justify-between gap-4">
+        <section className="xl:col-span-4 bg-surface-elevated border border-outline-variant rounded-lg p-4 flex flex-col gap-3">
           <div className="space-y-3">
             <h3 className="font-display text-sm font-bold text-on-surface">
               {t("workbench.referenceTitle")}
@@ -288,38 +297,39 @@ export const WorkbenchDetailPane: React.FC<WorkbenchDetailPaneProps> = ({
       </div>
 
       {/* Module 4: Live Extraction Queue Strip */}
-      <section className="bg-surface-elevated border border-outline-variant rounded-lg px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+      <section className="bg-surface-elevated border border-outline-variant rounded-lg px-4 py-2.5 flex items-center justify-between gap-3 text-xs">
         <div className="flex items-center gap-2 font-semibold text-on-surface shrink-0">
           <RefreshCw className="w-3.5 h-3.5 text-primary" />
           <span>{t("workbench.queueTitle")}</span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
+        <div className="flex items-center gap-2 flex-1 min-w-0 overflow-x-auto flex-nowrap">
           {queueHighlights.length > 0 ? (
             queueHighlights.map((file) => {
               const isFailed =
                 file.status === "FAILED_TERMINAL" || file.status === "FAILED_RETRYABLE";
               return (
-                <div
+                <Link
                   key={file.id}
-                  className="inline-flex items-center gap-2 px-2.5 py-1 rounded-md border border-outline-variant bg-surface-variant max-w-full"
+                  to="/files"
+                  className="inline-flex items-center gap-2 px-2.5 py-1 rounded-md border border-outline-variant bg-surface-variant hover:border-primary hover:bg-primary-soft transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
                 >
                   {isFailed ? (
                     <AlertCircle className="w-3.5 h-3.5 text-error shrink-0" />
                   ) : (
                     <Clock className="w-3.5 h-3.5 text-warning shrink-0" />
                   )}
-                  <span className="font-mono text-caption text-on-surface truncate max-w-[210px]">
+                  <span className="font-mono text-caption text-on-surface truncate max-w-[200px]">
                     {file.filename}
                   </span>
                   <Badge tone={isFailed ? "error" : "warning"}>
                     {isFailed ? t("workbench.queueFailed") : t("workbench.queueProcessing")}
                   </Badge>
-                </div>
+                </Link>
               );
             })
           ) : (
-            <span className="inline-flex items-center gap-1.5 text-on-surface-variant">
+            <span className="inline-flex items-center gap-1.5 text-on-surface-variant shrink-0">
               <CheckCircle2 className="w-3.5 h-3.5 text-success shrink-0" />
               {t("workbench.queueIdle")}
             </span>

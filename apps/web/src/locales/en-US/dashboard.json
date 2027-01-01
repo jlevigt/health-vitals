@@ -16,6 +16,7 @@
   "controls": {
     "searchLabel": "Search biomarkers",
     "searchPlaceholder": "Search biomarkers...",
+    "clearSearch": "Clear search",
     "statusAll": "All markers",
     "statusAttention": "Needs attention",
     "selectMarkers": "Select markers",
@@ -47,9 +48,15 @@
     "viewReports": "Open Lab Reports",
     "queueTitle": "Extraction Queue",
     "queueProcessing": "Processing",
-    "queueFailed": "Needs attention",
+    "queueFailed": "Failed",
     "queueIdle": "All uploaded PDFs processed",
-    "queueAllFiles": "All files"
+    "queueAllFiles": "All files",
+    "browseMarkers": "Browse markers",
+    "closeMarkers": "Close marker list",
+    "prevMarker": "Previous biomarker",
+    "nextMarker": "Next biomarker",
+    "selectedAnnouncement": "Selected {{label}}: {{value}} {{unit}}, status {{status}}",
+    "clearAttentionFilter": "Out of range only"
   },
   "summary": {
     "trackedBiomarkers": "Tracked Biomarkers",

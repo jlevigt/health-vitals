@@ -149,4 +149,30 @@ describe("FilesPage bulk selection and actions", () => {
     listSpy.mockRestore();
     bulkReprocessSpy.mockRestore();
   });
+
+  it("supports inline reprocess on a failed file row with recovery hint", async () => {
+    const bulkReprocessSpy = spyOn(filesApi, "bulkReprocessFiles").mockResolvedValue({
+      queued_ids: [SAMPLE_FILES[1].id],
+      skipped_ids: [],
+    });
+    const user = createUser();
+    const view = await renderFilesPage();
+
+    expect(
+      await view.findByText("Extraction failed. Try reprocessing or uploading a clearer PDF."),
+    ).toBeTruthy();
+
+    const listSpy = spyOn(filesApi, "listFiles").mockResolvedValue([
+      SAMPLE_FILES[0],
+      { ...SAMPLE_FILES[1], status: "QUEUED", processed_at: null },
+    ]);
+    await user.click(view.getByRole("button", { name: "Reprocess file: glucose-panel.pdf" }));
+
+    await waitFor(() => {
+      expect(bulkReprocessSpy).toHaveBeenCalledWith([SAMPLE_FILES[1].id]);
+    });
+    expect(await view.findByText("1 file queued for reprocessing.")).toBeTruthy();
+    listSpy.mockRestore();
+    bulkReprocessSpy.mockRestore();
+  });
 });

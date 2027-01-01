@@ -13,7 +13,7 @@ import {
   Search,
 } from "lucide-react";
 import type React from "react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router-dom";
 import { useReportObservationsQuery, useReportsQuery } from "@/api/queries";
@@ -25,7 +25,7 @@ import { formatReferenceRange } from "@/utils/formatters";
 import { type ReportSortField, type SortDirection, sortReports } from "@/utils/tableSort";
 
 const ITEMS_PER_PAGE = 10;
-const OBS_PER_PAGE = 6;
+const REPORT_GRID_CLASS = "md:grid-cols-[minmax(240px,1.5fr)_130px_minmax(160px,1fr)_150px_32px]";
 const SKELETON_ROWS = ["rep-1", "rep-2", "rep-3", "rep-4", "rep-5", "rep-6"] as const;
 
 const InterpretationPill: React.FC<{ interpretation: string | null }> = ({ interpretation }) => {
@@ -93,7 +93,7 @@ const ReportsListBody: React.FC<ReportsListBodyProps> = ({
         {SKELETON_ROWS.map((key) => (
           <div
             key={key}
-            className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_120px_180px_150px_32px] gap-3 md:gap-4 px-6 py-4 items-center"
+            className={`grid grid-cols-1 ${REPORT_GRID_CLASS} gap-3 md:gap-4 px-5 sm:px-6 py-4 items-center`}
           >
             <div className="flex items-center gap-3">
               <div className="w-9 h-9 rounded-lg skeleton-shimmer shrink-0" />
@@ -174,12 +174,7 @@ export const ReportsPage: React.FC = () => {
   const [expandedReportId, setExpandedReportId] = useState<string | null>(linkedReportId);
   const [sortField, setSortField] = useState<ReportSortField>("date");
   const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
-
-  useEffect(() => {
-    if (linkedReportId) {
-      setExpandedReportId(linkedReportId);
-    }
-  }, [linkedReportId]);
+  const handledLinkedReportRef = useRef<string | null>(null);
 
   const locale = i18n.language || "pt-BR";
   const reportsQuery = useReportsQuery();
@@ -218,6 +213,28 @@ export const ReportsPage: React.FC = () => {
     [filteredReports, sortField, sortDirection, locale],
   );
 
+  useEffect(() => {
+    if (!linkedReportId || sortedReports.length === 0) {
+      return;
+    }
+    if (handledLinkedReportRef.current === linkedReportId) {
+      return;
+    }
+    const targetIndex = sortedReports.findIndex((report) => report.id === linkedReportId);
+    if (targetIndex < 0) {
+      return;
+    }
+    const targetPage = Math.floor(targetIndex / ITEMS_PER_PAGE) + 1;
+    setCurrentPage(targetPage);
+    setExpandedReportId(linkedReportId);
+    handledLinkedReportRef.current = linkedReportId;
+
+    window.requestAnimationFrame(() => {
+      const targetRow = document.querySelector(`[data-report-id="${CSS.escape(linkedReportId)}"]`);
+      targetRow?.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
+    });
+  }, [linkedReportId, sortedReports]);
+
   const totalPages = Math.max(1, Math.ceil(sortedReports.length / ITEMS_PER_PAGE));
   const currentReports = sortedReports.slice(
     (currentPage - 1) * ITEMS_PER_PAGE,
@@ -229,7 +246,7 @@ export const ReportsPage: React.FC = () => {
   const showPagination = hasLoadedReports && totalPages > 1;
 
   return (
-    <div className="max-w-[1380px] mx-auto flex flex-col space-y-4 pb-6">
+    <div className="max-w-[1120px] mx-auto flex flex-col space-y-4 pb-6">
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div className="space-y-0.5">
@@ -310,7 +327,9 @@ export const ReportsPage: React.FC = () => {
       {/* Reports Card */}
       <div className="bg-surface-elevated rounded-lg border border-outline-variant shadow-card overflow-hidden">
         {/* Desktop Column Headers */}
-        <div className="hidden md:grid md:grid-cols-[minmax(0,1fr)_120px_180px_150px_32px] gap-4 px-5 py-2.5 border-b border-outline-variant bg-surface-variant text-caption font-semibold text-on-surface-variant uppercase tracking-wider items-center">
+        <div
+          className={`hidden md:grid ${REPORT_GRID_CLASS} gap-4 px-5 sm:px-6 py-2.5 border-b border-outline-variant bg-surface-variant text-caption font-semibold text-on-surface-variant uppercase tracking-wider items-center`}
+        >
           <div>
             <SortButton
               label={t("reports:table.reportName")}
@@ -400,9 +419,7 @@ interface ReportObservationsPanelProps {
   hasObsError: boolean;
   errorMessage?: string;
   fetched: boolean;
-  obsPage: number;
   onRetry: () => void;
-  onPageChange: (nextPage: number) => void;
 }
 
 const ReportObservationsPanel: React.FC<ReportObservationsPanelProps> = ({
@@ -411,13 +428,9 @@ const ReportObservationsPanel: React.FC<ReportObservationsPanelProps> = ({
   hasObsError,
   errorMessage,
   fetched,
-  obsPage,
   onRetry,
-  onPageChange,
 }) => {
   const { t } = useTranslation(["reports", "common"]);
-  const totalObsPages = Math.max(1, Math.ceil(observations.length / OBS_PER_PAGE));
-  const currentObs = observations.slice((obsPage - 1) * OBS_PER_PAGE, obsPage * OBS_PER_PAGE);
 
   const renderBody = () => {
     if (obsLoading) {
@@ -453,71 +466,46 @@ const ReportObservationsPanel: React.FC<ReportObservationsPanelProps> = ({
     }
 
     return (
-      <>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm text-left">
-            <thead className="text-caption font-semibold text-on-surface-variant uppercase tracking-wider bg-surface border-b border-outline-variant">
-              <tr>
-                <th className="px-4 py-2.5">{t("reports:expanded.testName")}</th>
-                <th className="px-4 py-2.5 text-right">{t("reports:expanded.value")}</th>
-                <th className="px-4 py-2.5">{t("reports:expanded.unit")}</th>
-                <th className="px-4 py-2.5">{t("reports:expanded.reference")}</th>
-                <th className="px-4 py-2.5">{t("reports:expanded.interpretation")}</th>
+      <section
+        aria-label={t("reports:expanded.extractedObservations")}
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: Required by axe-core scrollable-region-focusable (WCAG 2.1.1) for keyboard access to scrollable observations table
+        tabIndex={0}
+        className="max-h-[420px] overflow-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/30"
+      >
+        <table className="w-full text-sm text-left">
+          <thead className="sticky top-0 z-10 text-caption font-semibold text-on-surface-variant uppercase tracking-wider bg-surface border-b border-outline-variant">
+            <tr>
+              <th className="px-4 py-2.5">{t("reports:expanded.testName")}</th>
+              <th className="px-4 py-2.5 text-right">{t("reports:expanded.value")}</th>
+              <th className="px-4 py-2.5">{t("reports:expanded.unit")}</th>
+              <th className="px-4 py-2.5">{t("reports:expanded.reference")}</th>
+              <th className="px-4 py-2.5">{t("reports:expanded.interpretation")}</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-outline-variant/70">
+            {observations.map((obs) => (
+              <tr key={obs.id} className="hover:bg-surface/60 transition-colors">
+                <td className="px-4 py-2.5 font-medium text-on-surface">{obs.name}</td>
+                <td className="px-4 py-2.5 text-right font-mono font-semibold text-on-surface tabular-nums">
+                  {obs.value}
+                </td>
+                <td className="px-4 py-2.5 font-mono text-xs text-on-surface-variant">
+                  {obs.unit || "—"}
+                </td>
+                <td className="px-4 py-2.5 font-mono text-xs text-on-surface-variant tabular-nums">
+                  {formatReferenceRange(obs.reference_low, obs.reference_high, {
+                    emptyFallback: "—",
+                    formatNumbers: false,
+                  })}
+                </td>
+                <td className="px-4 py-2.5">
+                  <InterpretationPill interpretation={obs.interpretation} />
+                </td>
               </tr>
-            </thead>
-            <tbody className="divide-y divide-outline-variant/70">
-              {currentObs.map((obs) => (
-                <tr key={obs.id} className="hover:bg-surface/60 transition-colors">
-                  <td className="px-4 py-2.5 font-medium text-on-surface">{obs.name}</td>
-                  <td className="px-4 py-2.5 text-right font-mono font-semibold text-on-surface tabular-nums">
-                    {obs.value}
-                  </td>
-                  <td className="px-4 py-2.5 font-mono text-xs text-on-surface-variant">
-                    {obs.unit || "—"}
-                  </td>
-                  <td className="px-4 py-2.5 font-mono text-xs text-on-surface-variant tabular-nums">
-                    {formatReferenceRange(obs.reference_low, obs.reference_high, {
-                      emptyFallback: "—",
-                      formatNumbers: false,
-                    })}
-                  </td>
-                  <td className="px-4 py-2.5">
-                    <InterpretationPill interpretation={obs.interpretation} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-
-        {totalObsPages > 1 && (
-          <div className="px-4 py-2.5 border-t border-outline-variant flex items-center justify-end gap-2 bg-surface/60">
-            <Button
-              variant="secondary"
-              size="icon"
-              onClick={() => onPageChange(Math.max(1, obsPage - 1))}
-              disabled={obsPage === 1}
-              aria-label={t("common:pagination.previous")}
-              className="p-1.5"
-            >
-              <ChevronLeft className="w-3.5 h-3.5" />
-            </Button>
-            <span className="text-xs font-medium text-on-surface-variant tabular-nums px-1">
-              {obsPage} / {totalObsPages}
-            </span>
-            <Button
-              variant="secondary"
-              size="icon"
-              onClick={() => onPageChange(Math.min(totalObsPages, obsPage + 1))}
-              disabled={obsPage === totalObsPages}
-              aria-label={t("common:pagination.next")}
-              className="p-1.5"
-            >
-              <ChevronRight className="w-3.5 h-3.5" />
-            </Button>
-          </div>
-        )}
-      </>
+            ))}
+          </tbody>
+        </table>
+      </section>
     );
   };
 
@@ -549,7 +537,6 @@ interface ReportRowProps {
 
 const ReportRow: React.FC<ReportRowProps> = ({ report, isExpanded, onToggle }) => {
   const { t } = useTranslation(["reports", "common"]);
-  const [obsPage, setObsPage] = useState(1);
 
   const observationsQuery = useReportObservationsQuery(report.id, isExpanded);
   const observations = observationsQuery.data ?? [];
@@ -558,13 +545,13 @@ const ReportRow: React.FC<ReportRowProps> = ({ report, isExpanded, onToggle }) =
   const fetched = observationsQuery.isSuccess;
 
   return (
-    <div>
+    <div data-report-id={report.id}>
       <button
         type="button"
         onClick={onToggle}
         aria-expanded={isExpanded}
         className={cn(
-          "w-full text-left flex flex-col md:grid md:grid-cols-[minmax(0,1fr)_120px_180px_150px_32px] gap-2.5 md:gap-4 px-5 sm:px-6 py-4 md:items-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/30",
+          `w-full text-left flex flex-col md:grid ${REPORT_GRID_CLASS} gap-2.5 md:gap-4 px-5 sm:px-6 py-4 md:items-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/30`,
           isExpanded ? "bg-primary-soft/70" : "bg-surface-elevated hover:bg-surface",
         )}
       >
@@ -630,9 +617,7 @@ const ReportRow: React.FC<ReportRowProps> = ({ report, isExpanded, onToggle }) =
               : undefined
           }
           fetched={fetched}
-          obsPage={obsPage}
           onRetry={() => void observationsQuery.refetch()}
-          onPageChange={setObsPage}
         />
       )}
     </div>
