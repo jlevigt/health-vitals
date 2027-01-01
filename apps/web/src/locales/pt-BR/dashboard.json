@@ -3,9 +3,38 @@
   "subtitle": "Acompanhe a evolução dos seus biomarcadores ao longo do tempo.",
   "loading": "Atualizando tendências...",
   "categories": {
+    "all": "Todos os Perfis",
     "lipid_panel": "Perfil Lipídico",
     "glucose_metabolism": "Metabolismo da Glicose",
-    "renal_function": "Função Renal"
+    "renal_function": "Função Renal",
+    "liver_function": "Função Hepática",
+    "hematology": "Hematologia",
+    "hormones": "Hormônios",
+    "blood_pressure": "Pressão Arterial",
+    "other": "Outros"
+  },
+  "controls": {
+    "searchLabel": "Buscar biomarcadores",
+    "searchPlaceholder": "Buscar biomarcadores...",
+    "statusAll": "Todos",
+    "statusAttention": "Requer atenção",
+    "selectMarkers": "Selecionar marcadores",
+    "hiddenBadge": "{{count}} oculto(s)"
+  },
+  "selector": {
+    "title": "Selecionar biomarcadores",
+    "subtitle": "Escolha quais biomarcadores aparecem nos seus perfis de saúde. Salvo neste dispositivo.",
+    "close": "Fechar seletor de biomarcadores",
+    "visibleCount": "Exibindo {{visible}} de {{total}} biomarcadores",
+    "resetAll": "Mostrar todos",
+    "showAll": "Mostrar todos",
+    "hideAll": "Ocultar todos",
+    "done": "Concluir"
+  },
+  "filteredEmpty": {
+    "title": "Nenhum biomarcador corresponde ao filtro",
+    "subtitle": "Ajuste sua busca, filtro de status ou marcadores selecionados para ver tendências.",
+    "resetCta": "Limpar filtros"
   },
   "summary": {
     "trackedBiomarkers": "Biomarcadores monitorados",

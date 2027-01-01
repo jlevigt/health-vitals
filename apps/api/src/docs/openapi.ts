@@ -748,7 +748,8 @@ export function buildOpenApiDocument(): JsonObject {
               name: "category",
               in: "path",
               required: true,
-              description: "Clinical biomarker category",
+              description:
+                "Clinical biomarker category ('all' aggregates trends across all extracted categories)",
               schema: schemaRef("DashboardCategory"),
             },
           ],

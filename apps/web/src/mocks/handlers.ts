@@ -1,72 +1,297 @@
-import { ErrorCode } from "@health-vitals/contracts";
+import {
+  DASHBOARD_CATEGORIES,
+  type DashboardCategory,
+  ErrorCode,
+  type TrendSeries,
+} from "@health-vitals/contracts";
 import { delay, HttpResponse, http } from "msw";
 
 const API_URL = "http://localhost:3000";
 
+const MOCK_DRAWS = [
+  {
+    date: "2024-05-10",
+    report_id: "report-4",
+    lab_name: "Quest Diagnostics",
+    file_name: "Lab_Report_2024_05.pdf",
+  },
+  {
+    date: "2025-05-04",
+    report_id: "report-3",
+    lab_name: "Fleury Medicina",
+    file_name: "Exame_Anual_Mai_2025.pdf",
+  },
+  {
+    date: "2025-11-10",
+    report_id: "report-2",
+    lab_name: "Fleury Medicina",
+    file_name: "Checkup_Nov_2025.pdf",
+  },
+  {
+    date: "2026-05-18",
+    report_id: "report-1",
+    lab_name: "Quest Diagnostics",
+    file_name: "Lab_Report_2026_05.pdf",
+  },
+  {
+    date: "2026-11-14",
+    report_id: "report-0",
+    lab_name: "Fleury Medicina",
+    file_name: "Exame_Perfil_Lipidico_Nov_2026.pdf",
+  },
+] as const;
+
+interface MockMetricConfig {
+  canonical_name: string;
+  unit: string;
+  low: number;
+  high: number;
+  loinc_code: string;
+  raw_name: string;
+  values: readonly [number, number, number, number, number];
+}
+
+const MOCK_CATEGORY_SERIES: Readonly<Record<string, readonly MockMetricConfig[]>> = {
+  lipid_panel: [
+    {
+      canonical_name: "total_cholesterol",
+      unit: "mg/dL",
+      low: 125,
+      high: 200,
+      loinc_code: "2093-3",
+      raw_name: "Colesterol Total",
+      values: [176, 182, 188, 194, 196],
+    },
+    {
+      canonical_name: "ldl_cholesterol",
+      unit: "mg/dL",
+      low: 0,
+      high: 100,
+      loinc_code: "13457-7",
+      raw_name: "Colesterol LDL",
+      values: [86, 91, 95, 108, 118],
+    },
+    {
+      canonical_name: "hdl_cholesterol",
+      unit: "mg/dL",
+      low: 40,
+      high: 60,
+      loinc_code: "2085-9",
+      raw_name: "Colesterol HDL",
+      values: [48, 51, 52, 54, 56],
+    },
+    {
+      canonical_name: "triglycerides",
+      unit: "mg/dL",
+      low: 0,
+      high: 150,
+      loinc_code: "2571-8",
+      raw_name: "Triglicerídeos",
+      values: [118, 129, 142, 155, 168],
+    },
+    {
+      canonical_name: "non_hdl_cholesterol",
+      unit: "mg/dL",
+      low: 0,
+      high: 130,
+      loinc_code: "43396-1",
+      raw_name: "Colesterol Não-HDL",
+      values: [112, 118, 124, 128, 129],
+    },
+  ],
+  glucose_metabolism: [
+    {
+      canonical_name: "fasting_glucose",
+      unit: "mg/dL",
+      low: 70,
+      high: 99,
+      loinc_code: "1558-6",
+      raw_name: "Glicemia em Jejum",
+      values: [86, 89, 92, 90, 94],
+    },
+    {
+      canonical_name: "hba1c",
+      unit: "%",
+      low: 4.0,
+      high: 5.6,
+      loinc_code: "4548-4",
+      raw_name: "Hemoglobina Glicada",
+      values: [5.2, 5.3, 5.5, 5.6, 5.8],
+    },
+    {
+      canonical_name: "insulin",
+      unit: "uIU/mL",
+      low: 2.6,
+      high: 24.9,
+      loinc_code: "20448-7",
+      raw_name: "Insulina",
+      values: [6.4, 7.1, 7.8, 8.2, 8.9],
+    },
+    {
+      canonical_name: "estimated_average_glucose",
+      unit: "mg/dL",
+      low: 70,
+      high: 126,
+      loinc_code: "27353-2",
+      raw_name: "Glicemia Média Estimada",
+      values: [103, 105, 111, 114, 119],
+    },
+  ],
+  renal_function: [
+    {
+      canonical_name: "creatinine",
+      unit: "mg/dL",
+      low: 0.7,
+      high: 1.3,
+      loinc_code: "2160-0",
+      raw_name: "Creatinina",
+      values: [0.92, 0.95, 0.94, 0.97, 0.96],
+    },
+    {
+      canonical_name: "estimated_gfr",
+      unit: "mL/min/1.73m²",
+      low: 90,
+      high: 120,
+      loinc_code: "62238-1",
+      raw_name: "TFG Estimada",
+      values: [104, 103, 102, 101, 101],
+    },
+    {
+      canonical_name: "urea",
+      unit: "mg/dL",
+      low: 7,
+      high: 20,
+      loinc_code: "3094-0",
+      raw_name: "Ureia",
+      values: [13, 14, 15, 14, 15],
+    },
+    {
+      canonical_name: "uric_acid",
+      unit: "mg/dL",
+      low: 3.4,
+      high: 7.0,
+      loinc_code: "3084-1",
+      raw_name: "Ácido Úrico",
+      values: [5.0, 5.2, 5.4, 5.3, 5.6],
+    },
+    {
+      canonical_name: "albumin",
+      unit: "g/dL",
+      low: 3.4,
+      high: 5.4,
+      loinc_code: "1751-7",
+      raw_name: "Albumina",
+      values: [4.3, 4.4, 4.4, 4.5, 4.4],
+    },
+  ],
+  liver_function: [
+    {
+      canonical_name: "ast",
+      unit: "U/L",
+      low: 10,
+      high: 40,
+      loinc_code: "1920-8",
+      raw_name: "TGO (AST)",
+      values: [22, 24, 23, 27, 29],
+    },
+    {
+      canonical_name: "alt",
+      unit: "U/L",
+      low: 7,
+      high: 40,
+      loinc_code: "1742-6",
+      raw_name: "TGP (ALT)",
+      values: [25, 29, 34, 39, 44],
+    },
+    {
+      canonical_name: "ggt",
+      unit: "U/L",
+      low: 8,
+      high: 61,
+      loinc_code: "2324-2",
+      raw_name: "GGT",
+      values: [24, 26, 28, 30, 32],
+    },
+    {
+      canonical_name: "total_bilirubin",
+      unit: "mg/dL",
+      low: 0.2,
+      high: 1.2,
+      loinc_code: "1975-2",
+      raw_name: "Bilirrubina Total",
+      values: [0.6, 0.7, 0.6, 0.7, 0.7],
+    },
+  ],
+  hematology: [
+    {
+      canonical_name: "hemoglobin",
+      unit: "g/dL",
+      low: 13.5,
+      high: 17.5,
+      loinc_code: "718-7",
+      raw_name: "Hemoglobina",
+      values: [14.6, 14.4, 14.5, 14.3, 14.7],
+    },
+    {
+      canonical_name: "hematocrit",
+      unit: "%",
+      low: 41,
+      high: 50,
+      loinc_code: "4544-3",
+      raw_name: "Hematócrito",
+      values: [43.2, 42.8, 43.5, 43.1, 44.0],
+    },
+    {
+      canonical_name: "platelets",
+      unit: "/mm³",
+      low: 150000,
+      high: 450000,
+      loinc_code: "777-3",
+      raw_name: "Plaquetas",
+      values: [238000, 245000, 241000, 252000, 248000],
+    },
+    {
+      canonical_name: "ferritin",
+      unit: "ng/mL",
+      low: 30,
+      high: 400,
+      loinc_code: "2276-4",
+      raw_name: "Ferritina",
+      values: [112, 108, 96, 102, 118],
+    },
+  ],
+};
+
+function buildCategorySeries(category: string): TrendSeries[] {
+  const configs = MOCK_CATEGORY_SERIES[category] ?? [];
+  return configs.map((config) => ({
+    canonical_name: config.canonical_name,
+    unit: config.unit,
+    category,
+    loinc_code: config.loinc_code,
+    raw_name: config.raw_name,
+    points: MOCK_DRAWS.map((draw, idx) => ({
+      date: draw.date,
+      value: config.values[idx],
+      reference_low: config.low,
+      reference_high: config.high,
+      report_id: draw.report_id,
+      lab_name: draw.lab_name,
+      file_name: draw.file_name,
+    })),
+  }));
+}
+
+const VALID_DASHBOARD_CATEGORIES = new Set<string>(DASHBOARD_CATEGORIES);
+
 const mockTrendData = (category: string) => {
-  const dates = ["2023-01-10", "2023-03-15", "2023-06-20", "2023-09-05", "2023-11-20"];
-
-  const seriesConfig: Record<string, { name: string; unit: string; low: number; high: number }> = {
-    // Lipid Panel
-    total_cholesterol: { name: "Total Cholesterol", unit: "mg/dL", low: 125, high: 200 },
-    ldl_cholesterol: { name: "LDL Cholesterol", unit: "mg/dL", low: 0, high: 100 },
-    hdl_cholesterol: { name: "HDL Cholesterol", unit: "mg/dL", low: 40, high: 60 },
-    triglycerides: { name: "Triglycerides", unit: "mg/dL", low: 0, high: 150 },
-    non_hdl_cholesterol: { name: "Non-HDL Cholesterol", unit: "mg/dL", low: 0, high: 130 },
-    // Glucose Metabolism
-    fasting_glucose: { name: "Fasting Glucose", unit: "mg/dL", low: 70, high: 99 },
-    hba1c: { name: "HbA1c", unit: "%", low: 4.0, high: 5.6 },
-    insulin: { name: "Insulin", unit: "uIU/mL", low: 2.6, high: 24.9 },
-    estimated_average_glucose: { name: "Estimated Avg Glucose", unit: "mg/dL", low: 70, high: 126 },
-    // Renal Function
-    creatinine: { name: "Creatinine", unit: "mg/dL", low: 0.7, high: 1.3 },
-    estimated_gfr: { name: "Estimated GFR", unit: "mL/min/1.73m²", low: 90, high: 120 },
-    urea: { name: "Urea", unit: "mg/dL", low: 7, high: 20 },
-    uric_acid: { name: "Uric Acid", unit: "mg/dL", low: 3.4, high: 7.0 },
-    albumin: { name: "Albumin", unit: "g/dL", low: 3.4, high: 5.4 },
-  };
-
-  const getMetrics = (cat: string) => {
-    switch (cat) {
-      case "lipid_panel":
-        return [
-          "total_cholesterol",
-          "ldl_cholesterol",
-          "hdl_cholesterol",
-          "triglycerides",
-          "non_hdl_cholesterol",
-        ];
-      case "glucose_metabolism":
-        return ["fasting_glucose", "hba1c", "insulin", "estimated_average_glucose"];
-      case "renal_function":
-        return ["creatinine", "estimated_gfr", "urea", "uric_acid", "albumin"];
-      default:
-        return [];
-    }
-  };
-
+  if (category === "all") {
+    const series = Object.keys(MOCK_CATEGORY_SERIES).flatMap((cat) => buildCategorySeries(cat));
+    return { category, series };
+  }
   return {
     category,
-    series: getMetrics(category).map((key) => {
-      const config = seriesConfig[key];
-      return {
-        canonical_name: key,
-        unit: config.unit,
-        points: dates.map((date, i) => {
-          // Generate semi-random values around the range
-          const base = (config.low + config.high) / 2;
-          const variance = (config.high - config.low) * 0.4;
-          const value = i === 2 ? config.high * 1.1 : base + (Math.random() - 0.5) * variance; // One point out of range
-
-          return {
-            date,
-            value: parseFloat(value.toFixed(2)),
-            reference_low: config.low,
-            reference_high: config.high,
-          };
-        }),
-      };
-    }),
+    series: buildCategorySeries(category),
   };
 };
 
@@ -235,11 +460,11 @@ export const handlers = [
 
   // New Dashboards
   http.get(`${API_URL}/v1/dashboard/:category`, async ({ params }) => {
-    await delay(600);
-    const { category } = params;
+    await delay(400);
+    const category = String(params.category) as DashboardCategory;
 
-    if (["lipid_panel", "glucose_metabolism", "renal_function"].includes(category as string)) {
-      return HttpResponse.json(mockTrendData(category as string));
+    if (VALID_DASHBOARD_CATEGORIES.has(category)) {
+      return HttpResponse.json(mockTrendData(category));
     }
 
     return HttpResponse.json(

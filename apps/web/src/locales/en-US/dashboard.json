@@ -3,9 +3,38 @@
   "subtitle": "Track your biomarkers and clinical trends over time.",
   "loading": "Updating trends...",
   "categories": {
+    "all": "All Profiles",
     "lipid_panel": "Lipid Panel",
     "glucose_metabolism": "Glucose Metabolism",
-    "renal_function": "Renal Function"
+    "renal_function": "Renal Function",
+    "liver_function": "Hepatic Function",
+    "hematology": "Hematology",
+    "hormones": "Hormones",
+    "blood_pressure": "Blood Pressure",
+    "other": "Other"
+  },
+  "controls": {
+    "searchLabel": "Search biomarkers",
+    "searchPlaceholder": "Search biomarkers...",
+    "statusAll": "All markers",
+    "statusAttention": "Needs attention",
+    "selectMarkers": "Select markers",
+    "hiddenBadge": "{{count}} hidden"
+  },
+  "selector": {
+    "title": "Select biomarkers",
+    "subtitle": "Choose which biomarkers appear across your health profiles. Saved on this device.",
+    "close": "Close biomarker selector",
+    "visibleCount": "Showing {{visible}} of {{total}} biomarkers",
+    "resetAll": "Show all biomarkers",
+    "showAll": "Show all",
+    "hideAll": "Hide all",
+    "done": "Done"
+  },
+  "filteredEmpty": {
+    "title": "No matching biomarkers",
+    "subtitle": "Adjust your search query, status filter, or selected markers to view trends.",
+    "resetCta": "Reset filters"
   },
   "summary": {
     "trackedBiomarkers": "Tracked Biomarkers",

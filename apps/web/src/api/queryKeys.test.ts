@@ -32,12 +32,15 @@ describe("queryKeys", () => {
     ]);
 
     expect(queryKeys.dashboard.all).toEqual(["dashboard"]);
+    expect(queryKeys.dashboard.category("all")).toEqual(["dashboard", "all"]);
     expect(queryKeys.dashboard.category("lipid_panel")).toEqual(["dashboard", "lipid_panel"]);
     expect(queryKeys.dashboard.category("glucose_metabolism")).toEqual([
       "dashboard",
       "glucose_metabolism",
     ]);
     expect(queryKeys.dashboard.category("renal_function")).toEqual(["dashboard", "renal_function"]);
+    expect(queryKeys.dashboard.category("liver_function")).toEqual(["dashboard", "liver_function"]);
+    expect(queryKeys.dashboard.category("hematology")).toEqual(["dashboard", "hematology"]);
   });
 
   it("produces distinct keys per report and dashboard category", () => {

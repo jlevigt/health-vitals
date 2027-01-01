@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import {
+  DASHBOARD_CATEGORIES,
   DocumentCategory,
   ErrorCode,
   FileStatus,
@@ -138,12 +139,8 @@ describe("OpenAPI & Swagger UI Docs", () => {
       "skipped_ids",
     ]);
 
-    // Verify DashboardCategory enum matches controller allow-list
-    expect(doc.components.schemas.DashboardCategory?.enum).toEqual([
-      "lipid_panel",
-      "glucose_metabolism",
-      "renal_function",
-    ]);
+    // Verify DashboardCategory enum matches controller validation schema
+    expect(doc.components.schemas.DashboardCategory?.enum).toEqual([...DASHBOARD_CATEGORIES]);
 
     // Ensure no $schema metadata leaked into OpenAPI 3.0 component schemas
     for (const schema of Object.values(doc.components.schemas)) {

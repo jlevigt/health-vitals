@@ -14,10 +14,7 @@ export const HEALTH_PROFILE_ORDER: readonly HealthProfileId[] = [
 
 export type ClinicalStatus = "normal" | "low" | "high" | "unknown";
 
-export interface BiomarkerSeriesInput extends TrendSeries {
-  loinc_code?: string | null;
-  raw_name?: string | null;
-}
+export type BiomarkerSeriesInput = TrendSeries;
 
 export interface ClassifiedBiomarker {
   series: BiomarkerSeriesInput;
@@ -346,14 +343,23 @@ function matchProfileByToken(token: string): HealthProfileId | null {
   return null;
 }
 
+const CATEGORY_TO_PROFILE: Readonly<Record<string, HealthProfileId>> = {
+  lipid_panel: "lipid",
+  glucose_metabolism: "metabolic",
+  renal_function: "renal",
+  liver_function: "hepatic",
+  hematology: "hematology",
+};
+
 /**
  * Resolve a biomarker into one of the five clinical health profiles or the `other` fallback.
- * Precedence: LOINC code -> canonical_name -> raw_name -> "other".
+ * Precedence: LOINC code -> canonical_name -> raw_name -> category -> "other".
  */
 export function resolveHealthProfileId(input: {
   canonical_name: string;
   loinc_code?: string | null;
   raw_name?: string | null;
+  category?: string | null;
 }): HealthProfileId {
   const trimmedLoinc = input.loinc_code?.trim();
   if (trimmedLoinc && trimmedLoinc in LOINC_TO_PROFILE) {
@@ -370,6 +376,11 @@ export function resolveHealthProfileId(input: {
     if (rawMatch) {
       return rawMatch;
     }
+  }
+
+  const trimmedCategory = input.category?.trim();
+  if (trimmedCategory && trimmedCategory in CATEGORY_TO_PROFILE) {
+    return CATEGORY_TO_PROFILE[trimmedCategory];
   }
 
   return "other";

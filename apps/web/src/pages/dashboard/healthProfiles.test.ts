@@ -127,6 +127,33 @@ describe("resolveHealthProfileId", () => {
     expect(resolveHealthProfileId({ canonical_name: "TSH" })).toBe("other");
     expect(resolveHealthProfileId({ canonical_name: "   " })).toBe("other");
   });
+
+  it("falls back to backend category when LOINC and name do not match", () => {
+    expect(
+      resolveHealthProfileId({
+        canonical_name: "novel_hepatic_marker",
+        category: "liver_function",
+      }),
+    ).toBe("hepatic");
+    expect(
+      resolveHealthProfileId({
+        canonical_name: "novel_blood_marker",
+        category: "hematology",
+      }),
+    ).toBe("hematology");
+    expect(
+      resolveHealthProfileId({
+        canonical_name: "novel_lipid_marker",
+        category: "lipid_panel",
+      }),
+    ).toBe("lipid");
+    expect(
+      resolveHealthProfileId({
+        canonical_name: "novel_hormone_marker",
+        category: "hormones",
+      }),
+    ).toBe("other");
+  });
 });
 
 describe("classifyClinicalStatus", () => {

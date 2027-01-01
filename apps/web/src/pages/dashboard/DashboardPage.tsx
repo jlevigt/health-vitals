@@ -5,25 +5,43 @@ import {
   CheckCircle2,
   FolderUp,
   RefreshCw,
+  Search,
+  SlidersHorizontal,
   TrendingUp,
 } from "lucide-react";
 import type React from "react";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { useDashboardQuery } from "@/api/queries";
 import { ChartFocusModal } from "@/components/ChartFocusModal";
 import { HealthProfileCard } from "@/components/HealthProfileCard";
-import { evaluatePointStatus, TrendChart } from "@/components/TrendChart";
-import { Button, buttonVariants } from "@/components/ui";
+import {
+  evaluatePointStatus,
+  formatFallbackBiomarkerName,
+  TrendChart,
+} from "@/components/TrendChart";
+import { Badge, Button, buttonVariants } from "@/components/ui";
 import { cn } from "@/utils/cn";
 import { getLocalizedApiError } from "@/utils/errors";
+import { BiomarkerSelectorModal } from "./BiomarkerSelectorModal";
+import {
+  type BiomarkerStatusFilter,
+  filterDashboardSeries,
+  loadHiddenBiomarkers,
+  saveHiddenBiomarkers,
+  setProfileBiomarkersVisibility,
+  toggleBiomarkerVisibility,
+} from "./biomarkerSelection";
 import { groupBiomarkersByProfile } from "./healthProfiles";
 
 const CATEGORIES: readonly DashboardCategory[] = [
+  "all",
   "lipid_panel",
   "glucose_metabolism",
   "renal_function",
+  "liver_function",
+  "hematology",
 ];
 
 const SKELETON_KEYS = ["sk-1", "sk-2", "sk-3", "sk-4", "sk-5", "sk-6"] as const;
@@ -34,7 +52,7 @@ interface PanelSummary {
   outOfRange: number;
 }
 
-function summarizePanel(seriesList: TrendSeries[]): PanelSummary {
+function summarizePanel(seriesList: readonly TrendSeries[]): PanelSummary {
   let inRange = 0;
   let outOfRange = 0;
 
@@ -64,6 +82,8 @@ export interface DashboardContentProps {
   errorMessage?: string;
   isRetrying: boolean;
   data: TrendSeries[];
+  totalCount?: number;
+  onResetFilters?: () => void;
   onRetry: () => void;
   onExpandSeries: (series: TrendSeries) => void;
 }
@@ -74,6 +94,8 @@ export const DashboardContent: React.FC<DashboardContentProps> = ({
   errorMessage,
   isRetrying,
   data,
+  totalCount,
+  onResetFilters,
   onRetry,
   onExpandSeries,
 }) => {
@@ -172,6 +194,25 @@ export const DashboardContent: React.FC<DashboardContentProps> = ({
     );
   }
 
+  if ((totalCount ?? 0) > 0 && onResetFilters) {
+    return (
+      <div className="bg-surface-elevated rounded-2xl border border-outline-variant p-12 text-center flex flex-col items-center justify-center space-y-4">
+        <div className="w-12 h-12 rounded-2xl bg-surface-variant border border-outline-variant text-on-surface-variant flex items-center justify-center">
+          <Search className="w-6 h-6" />
+        </div>
+        <div className="space-y-1">
+          <h2 className="font-display text-lg font-bold text-on-surface">
+            {t("filteredEmpty.title")}
+          </h2>
+          <p className="text-sm text-on-surface-variant max-w-md">{t("filteredEmpty.subtitle")}</p>
+        </div>
+        <Button variant="secondary" onClick={onResetFilters}>
+          {t("filteredEmpty.resetCta")}
+        </Button>
+      </div>
+    );
+  }
+
   return (
     <div className="bg-surface-elevated rounded-2xl border border-outline-variant p-12 text-center flex flex-col items-center justify-center space-y-4">
       <div className="w-12 h-12 rounded-2xl bg-primary-soft border border-primary-container text-primary flex items-center justify-center">
@@ -191,7 +232,13 @@ export const DashboardContent: React.FC<DashboardContentProps> = ({
 
 export const DashboardPage: React.FC = () => {
   const { t } = useTranslation("dashboard");
-  const [category, setCategory] = useState<DashboardCategory>("lipid_panel");
+  const [category, setCategory] = useState<DashboardCategory>("all");
+  const [statusFilter, setStatusFilter] = useState<BiomarkerStatusFilter>("all");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [hiddenBiomarkers, setHiddenBiomarkers] = useState<Set<string>>(() =>
+    loadHiddenBiomarkers(),
+  );
+  const [selectorOpen, setSelectorOpen] = useState(false);
   const [focusedSeries, setFocusedSeries] = useState<TrendSeries | null>(null);
 
   const dashboardQuery = useDashboardQuery(category);
@@ -200,17 +247,55 @@ export const DashboardPage: React.FC = () => {
   const hasError = dashboardQuery.isError;
   const isRetrying = dashboardQuery.isFetching;
 
+  const getBiomarkerLabel = useCallback(
+    (canonicalName: string) =>
+      t(`biomarkers.${canonicalName}`, {
+        defaultValue: formatFallbackBiomarkerName(canonicalName),
+      }),
+    [t],
+  );
+
+  const filteredData = useMemo(
+    () =>
+      filterDashboardSeries(data, {
+        hiddenBiomarkers,
+        statusFilter,
+        searchQuery,
+        getLabel: getBiomarkerLabel,
+      }),
+    [data, hiddenBiomarkers, statusFilter, searchQuery, getBiomarkerLabel],
+  );
+
+  const hiddenInCurrentView = useMemo(
+    () => data.filter((series) => hiddenBiomarkers.has(series.canonical_name)).length,
+    [data, hiddenBiomarkers],
+  );
+
+  const updateHiddenBiomarkers = useCallback((updater: (prev: Set<string>) => Set<string>) => {
+    setHiddenBiomarkers((prev) => {
+      const next = updater(prev);
+      saveHiddenBiomarkers(next);
+      return next;
+    });
+  }, []);
+
   const handleCategoryChange = (nextCategory: DashboardCategory) => {
     setCategory(nextCategory);
     setFocusedSeries(null);
   };
 
-  const summary = useMemo(() => summarizePanel(data), [data]);
+  const handleResetFilters = () => {
+    setStatusFilter("all");
+    setSearchQuery("");
+    updateHiddenBiomarkers(() => new Set());
+  };
+
+  const summary = useMemo(() => summarizePanel(filteredData), [filteredData]);
 
   return (
     <div className="flex flex-col space-y-6 pb-6">
       {/* Page Header & Segmented Category Control */}
-      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+      <div className="flex flex-col gap-4">
         <div className="space-y-1">
           <h1 className="font-display text-2xl font-bold text-on-surface tracking-tight">
             {t("title")}
@@ -221,7 +306,7 @@ export const DashboardPage: React.FC = () => {
         <div
           role="tablist"
           aria-label={t("title")}
-          className="inline-flex flex-wrap p-1 bg-surface-variant border border-outline-variant rounded-xl self-start lg:self-auto"
+          className="inline-flex flex-wrap p-1 bg-surface-variant border border-outline-variant rounded-xl self-start"
         >
           {CATEGORIES.map((catId) => {
             const isActive = category === catId;
@@ -233,7 +318,7 @@ export const DashboardPage: React.FC = () => {
                 aria-selected={isActive}
                 onClick={() => handleCategoryChange(catId)}
                 className={cn(
-                  "px-3.5 py-2 rounded-lg text-xs sm:text-sm transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30",
+                  "px-3 py-1.5 rounded-lg text-xs sm:text-sm transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30",
                   isActive
                     ? "bg-surface-elevated text-primary font-semibold shadow-xs"
                     : "text-on-surface-variant font-medium hover:text-on-surface",
@@ -246,8 +331,74 @@ export const DashboardPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Compact Panel Summary Strip */}
+      {/* Biomarker Filter & Selection Bar */}
       {!loading && !hasError && data.length > 0 && (
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex p-1 bg-surface-variant border border-outline-variant rounded-xl">
+              <button
+                type="button"
+                aria-pressed={statusFilter === "all"}
+                onClick={() => setStatusFilter("all")}
+                className={cn(
+                  "px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30",
+                  statusFilter === "all"
+                    ? "bg-surface-elevated text-on-surface shadow-xs"
+                    : "text-on-surface-variant hover:text-on-surface",
+                )}
+              >
+                {t("controls.statusAll")}
+              </button>
+              <button
+                type="button"
+                aria-pressed={statusFilter === "attention"}
+                onClick={() => setStatusFilter("attention")}
+                className={cn(
+                  "px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30",
+                  statusFilter === "attention"
+                    ? "bg-error-container text-on-error-container"
+                    : "text-on-surface-variant hover:text-on-surface",
+                )}
+              >
+                {t("controls.statusAttention")}
+              </button>
+            </div>
+
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setSelectorOpen(true)}
+              className="gap-1.5"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <span>{t("controls.selectMarkers")}</span>
+              {hiddenInCurrentView > 0 && (
+                <Badge tone="warning" className="tabular-nums">
+                  {t("controls.hiddenBadge", { count: hiddenInCurrentView })}
+                </Badge>
+              )}
+            </Button>
+          </div>
+
+          <div className="relative w-full md:w-72">
+            <Search
+              aria-hidden="true"
+              className="w-4 h-4 text-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+            />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+              aria-label={t("controls.searchLabel")}
+              placeholder={t("controls.searchPlaceholder")}
+              className="w-full pl-9 pr-3 py-2 text-xs sm:text-sm rounded-xl border border-outline-variant bg-surface-elevated text-on-surface placeholder:text-on-surface-variant focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Compact Panel Summary Strip */}
+      {!loading && !hasError && filteredData.length > 0 && (
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div className="bg-surface-elevated rounded-xl border border-outline-variant px-4 py-3 flex items-center justify-between">
             <div className="flex items-center gap-2.5">
@@ -313,9 +464,26 @@ export const DashboardPage: React.FC = () => {
           hasError ? getLocalizedApiError(dashboardQuery.error, t, "error.message") : undefined
         }
         isRetrying={isRetrying}
-        data={data}
+        data={filteredData}
+        totalCount={data.length}
+        onResetFilters={handleResetFilters}
         onRetry={() => void dashboardQuery.refetch()}
         onExpandSeries={setFocusedSeries}
+      />
+
+      <BiomarkerSelectorModal
+        open={selectorOpen}
+        seriesList={data}
+        hiddenBiomarkers={hiddenBiomarkers}
+        getLabel={getBiomarkerLabel}
+        onToggleBiomarker={(name) =>
+          updateHiddenBiomarkers((prev) => toggleBiomarkerVisibility(prev, name))
+        }
+        onSetProfileVisibility={(names, visible) =>
+          updateHiddenBiomarkers((prev) => setProfileBiomarkersVisibility(prev, names, visible))
+        }
+        onResetAll={() => updateHiddenBiomarkers(() => new Set())}
+        onClose={() => setSelectorOpen(false)}
       />
 
       <ChartFocusModal series={focusedSeries} onClose={() => setFocusedSeries(null)} />
