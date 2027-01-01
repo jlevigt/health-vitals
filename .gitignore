@@ -47,3 +47,11 @@ test-results/
 !**/*.tfvars.example
 **/backend.hcl
 !**/backend.hcl.example
+
+# Impeccable local overrides & transient review artifacts
+**/.impeccable/config.local.json
+**/.impeccable/review/
+**/.impeccable/mocks/
+**/.impeccable/build/
+**/.impeccable/critique/*.md
+!**/.impeccable/critique/ignore.md

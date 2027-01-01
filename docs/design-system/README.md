@@ -40,3 +40,17 @@ All visual tokens are declared inside Tailwind CSS 4's `@theme` block in [`apps/
 - **HTTP Client:** Use the native `fetch` client in [`apps/web/src/api/client.ts`](../../apps/web/src/api/client.ts) (handles `Authorization: Bearer` headers and transparent `401` `/auth/refresh` rotation). Never add `axios`.
 - **Shared Contracts:** Import request/response DTO types from `@health-vitals/contracts`.
 - **Mock Service Worker (`src/mocks/handlers.ts`):** Keep MSW handlers aligned with backend contracts so `bun --filter @health-vitals/web dev:mock` works completely offline without a running API, database, or broker.
+
+---
+
+## 5. Direction C Spec & Impeccable UI/UX Workflow
+
+Product truth lives at root [`PRODUCT.md`](../../PRODUCT.md) (inherited by `apps/web` and `packages/emails`). The approved web redesign target lives at [`apps/web/DESIGN.md`](../../apps/web/DESIGN.md) (**Direction C — Biomarker Workbench**, finalized in [Stitch Canvas](https://stitch.google.com/projects/11481129349438358633)). Note that [`apps/web/src/index.css`](../../apps/web/src/index.css) continues running the baseline tokens documented in Section 1 until [#62](https://github.com/jlevigt/health-vitals/issues/62) lands (with expanded profiles & biomarker selection tracked in [#60](https://github.com/jlevigt/health-vitals/issues/60)).
+
+**Impeccable** is the sole UI/UX skill for `apps/web`, paired with Health Vitals' thin engineering guardrails in [`.agents/skills/frontend-design-system/SKILL.md`](../../.agents/skills/frontend-design-system/SKILL.md):
+
+1. **Onboard & maintain context:** `PRODUCT.md` (`/impeccable init`) → `apps/web/DESIGN.md` (`/impeccable document`, stamped with `apps/web/.impeccable/design.json` once `#62` lands) → `impeccable doctor --target apps/web/src`.
+2. **Plan & build:** `/impeccable shape` / `new-work` verified live against `bun --filter @health-vitals/web dev:mock`. (Google Stitch Canvas `11481129349438358633` is optional for exploring competing multi-screen layouts and shares the same `DESIGN.md` spec.)
+3. **Review, audit & polish:** `/impeccable critique`, `/impeccable audit`, targeted fixes (`/impeccable polish`, `clarify`, `adapt`, `harden`, `layout`, `typeset`), live-URL `impeccable detect --json`, `bun test apps/web/src/locales/i18n.test.ts`, and Playwright/axe-core E2E checks.
+
+> **Repository hygiene:** Third-party global agent skills (`impeccable`, optional `stitch`) stay machine-local under `~/.gemini/config/` and are never committed to `.agents/skills/`. See [`CONTRIBUTING.md`](../../CONTRIBUTING.md) for install and update commands.

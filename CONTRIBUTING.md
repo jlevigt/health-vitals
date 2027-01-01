@@ -76,6 +76,23 @@ bun run stack:down
 - **Forward-Only Database Migrations:** Generate migrations with `bun run migration:create <name>`. Never edit applied migrations or include top-level `BEGIN;`/`COMMIT;` (the migrator wraps each file in its own transaction under `pg_advisory_lock(1769100000000)` and verifies SHA-256 checksums).
 - **Frontend & i18n:** Use `apps/web/src/api/client.ts` (`fetch`, no `axios`), semantic Tailwind v4 `@theme` tokens (`apps/web/src/index.css`), and keep `pt-BR` and `en-US` locale keys synchronized (`apps/web/src/locales/`).
 
+### AI-Assisted UI/UX Tooling (Optional)
+
+UI/UX design, critique, auditing, and polishing in `apps/web` standardize on **Impeccable** (machine-local global skill—never committed to `.agents/skills/`), paired with the thin repo-local guardrails in [`.agents/skills/frontend-design-system/SKILL.md`](./.agents/skills/frontend-design-system/SKILL.md). Anthropic's standalone `frontend-design` skill is superseded by Impeccable and is not used here.
+
+```bash
+# Install or update Impeccable globally (auto-detects supported agent harnesses)
+npx impeccable install --global
+npx impeccable update
+
+# Verify repo context (PRODUCT.md & apps/web/DESIGN.md) from a fresh clone
+impeccable doctor --target apps/web/src
+```
+
+- **Committed in git:** [`PRODUCT.md`](./PRODUCT.md), [`apps/web/DESIGN.md`](./apps/web/DESIGN.md), and (once generated) `apps/web/.impeccable/config.json`, `apps/web/.impeccable/design.json`, and `apps/web/.impeccable/critique/ignore.md`.
+- **Gitignored local/ephemeral artifacts:** `config.local.json`, `review/`, `mocks/`, `build/`, and `critique/*.md` snapshots.
+- **Optional visual exploration:** Google Stitch (Antigravity Marketplace `stitch` plugin) can be used for multi-direction canvas exploration and shares the same `DESIGN.md` spec.
+
 ## Testing & Quality Gates
 
 Follow [`docs/engineering/testing-strategy.md`](./docs/engineering/testing-strategy.md) and [`docs/engineering/quality-gates.md`](./docs/engineering/quality-gates.md):

@@ -62,4 +62,4 @@ Run from repository root unless noted:
 ## Git, PR & Agent Guardrails
 
 - **Trunk-Based & Scoped:** Short-lived branches merged via Squash and Merge; Conventional Commits & staged secret/format checks enforced by `.githooks/`. Stay strictly within the task Allowed Scope (`.github/ISSUE_TEMPLATE/task.yml`) and never read, print, or commit `.env*` or `.neon`.
-- **Skills (`.agents/skills/`):** Read `migration-architect` for DB schema/migrator work, `contract-first-api` for DTO/route/queue/OpenAPI/AsyncAPI changes, and `pr-review` before finalizing changes.
+- **Skills (`.agents/skills/`):** Read `migration-architect` for DB schema/migrator work, `contract-first-api` for DTO/route/queue/OpenAPI/AsyncAPI changes, `frontend-design-system` for `apps/web` UI/UX guardrails (paired with the global `impeccable` skill and `PRODUCT.md` + `apps/web/DESIGN.md`), and `pr-review` before finalizing changes.
