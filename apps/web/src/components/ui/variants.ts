@@ -17,9 +17,9 @@ const BUTTON_VARIANT_CLASSES: Record<ButtonVariant, string> = {
 };
 
 const BUTTON_SIZE_CLASSES: Record<ButtonSize, string> = {
-  sm: "px-3 py-1.5 rounded-lg text-xs",
-  md: "px-4 py-2.5 rounded-xl text-sm",
-  icon: "p-2 rounded-lg",
+  sm: "px-3 py-1.5 rounded-md text-xs",
+  md: "px-4 py-2 rounded-lg text-sm",
+  icon: "p-2 rounded-md",
 };
 
 export interface ButtonVariantsOptions {

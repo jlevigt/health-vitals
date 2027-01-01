@@ -30,7 +30,8 @@ test.describe("Critical browser user flows", () => {
     await expect(page).toHaveURL(/\/dashboard$/);
     await expect(page.getByRole("heading", { level: 1, name: "Painel de Saúde" })).toBeVisible();
     await expect(page.getByText("Perfis Clínicos de Saúde")).toBeVisible();
-    await expect(page.getByText("Tendências Detalhadas")).toBeVisible();
+    await expect(page.locator("#detailed-trends-heading")).toBeVisible();
+    await expect(page.getByText("Fila de extração")).toBeVisible();
     await expect(page.getByText("Colesterol Total").first()).toBeVisible();
     await expect(page.locator(".recharts-surface").first()).toBeVisible();
 
@@ -42,7 +43,7 @@ test.describe("Critical browser user flows", () => {
     await expect(page.getByText("Creatinina").first()).toBeVisible();
 
     // 4. Files: Upload deterministic synthetic PDF
-    await page.getByRole("link", { name: "Arquivos" }).click();
+    await page.getByRole("link", { name: "Arquivos", exact: true }).click();
     await expect(page).toHaveURL(/\/files$/);
     await expect(page.getByRole("heading", { level: 1, name: "Arquivos" })).toBeVisible();
     await expect(page.getByText("Exame_Perfil_Lipidico_Nov_2026.pdf")).toBeVisible();
@@ -64,7 +65,7 @@ test.describe("Critical browser user flows", () => {
     await expect(page.getByText("Exame_Perfil_Lipidico_Nov_2026.pdf")).toBeVisible();
 
     // 5. Reports: View extracted report & observations table
-    await page.getByRole("link", { name: "Laudos" }).click();
+    await page.getByRole("link", { name: "Laudos", exact: true }).click();
     await expect(page).toHaveURL(/\/reports$/);
     await expect(
       page.getByRole("heading", { level: 1, name: "Laudos Laboratoriais" }),

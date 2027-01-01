@@ -72,7 +72,7 @@ export const BulkActionsBar: React.FC<BulkActionsBarProps> = ({
     <div
       role="toolbar"
       aria-label={t("bulk.toolbarLabel")}
-      className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-primary-soft border border-primary-container"
+      className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-2.5 rounded-lg bg-primary-soft border border-primary-container"
     >
       <span className="text-sm font-semibold text-on-primary-container tabular-nums">
         {t("bulk.selectedCount", { count: selectedCount })}

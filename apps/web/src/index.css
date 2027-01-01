@@ -1,50 +1,58 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-display: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, sans-serif;
+  /* Direction C — Biomarker Workbench Typography */
+  --font-sans:
+    "IBM Plex Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display:
+    "IBM Plex Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
   /* Clinical Teal Brand Tokens */
   --color-primary: #0f766e;
-  --color-primary-hover: #0d5d56;
+  --color-primary-hover: #0b5c56;
   --color-on-primary: #ffffff;
-  --color-primary-container: #ccfbf1;
+  --color-primary-container: #99f6e4;
   --color-primary-soft: #f0fdfa;
   --color-on-primary-container: #134e4a;
 
-  /* Slate Neutrals & Surfaces */
-  --color-surface: #f8fafc;
+  /* Mineral-Slate Neutrals & Surfaces */
+  --color-surface: #f1f4f7;
   --color-surface-elevated: #ffffff;
   --color-on-surface: #0f172a;
-  --color-surface-variant: #f1f5f9;
+  --color-surface-variant: #f8fafc;
   --color-on-surface-variant: #475569;
   --color-surface-showcase: #0f172a;
+  --color-showcase-card: #1e293b;
+  --color-showcase-border: #334155;
+  --color-on-showcase-muted: #cbd5e1;
+  --color-on-showcase-subtle: #94a3b8;
 
-  --color-outline: #cbd5e1;
-  --color-outline-variant: #e2e8f0;
+  --color-outline: #94a3b8;
+  --color-outline-variant: #d8e0e8;
 
-  /* Semantic Statuses (Clinical & System) */
-  --color-success: #059669;
+  /* Semantic Statuses (WCAG AA >= 4.5:1 text contrast) */
+  --color-success: #047857;
   --color-success-container: #ecfdf5;
   --color-success-border: #a7f3d0;
   --color-on-success-container: #065f46;
 
-  --color-warning: #d97706;
+  --color-warning: #b45309;
   --color-warning-container: #fffbeb;
   --color-warning-border: #fde68a;
   --color-on-warning-container: #92400e;
 
-  --color-error: #e11d48;
-  --color-error-hover: #be123c;
+  --color-error: #be123c;
+  --color-error-hover: #9f1239;
   --color-on-error: #ffffff;
   --color-error-container: #fff1f2;
   --color-error-border: #fecdd3;
-  --color-on-error-container: #9f1239;
+  --color-on-error-container: #881337;
 
   /* Data Visualization & Showcase Accents */
   --color-chart-grid: #e2e8f0;
   --color-chart-axis: #cbd5e1;
-  --color-chart-tick: #64748b;
+  --color-chart-tick: #475569;
   --color-chart-cursor: #94a3b8;
   --color-chart-ref-label: #047857;
   --color-showcase-accent: #14b8a6;
@@ -54,18 +62,18 @@
   --color-showcase-in-range-line: #34d399;
   --color-showcase-out-of-range: #fb7185;
 
-  /* Micro-typography & Showcase Headline */
-  --text-2xs: 0.625rem;
-  --text-2xs--line-height: 0.875rem;
-  --text-caption: 0.6875rem;
+  /* Typography Scale (12px legibility floor on captions) */
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 0.9375rem;
+  --text-caption: 0.75rem;
   --text-caption--line-height: 1rem;
   --text-showcase: 1.75rem;
   --text-showcase--line-height: 2.25rem;
 
-  /* Named Elevation Shadows */
-  --shadow-card: 0 1px 3px rgba(15, 23, 42, 0.04);
-  --shadow-card-hover: 0 4px 12px rgba(15, 23, 42, 0.06);
-  --shadow-auth-card: 0 10px 35px -12px rgba(15, 23, 42, 0.08);
+  /* Restrained Workbench Elevation */
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.03);
+  --shadow-card-hover: 0 2px 6px rgba(15, 23, 42, 0.05);
+  --shadow-auth-card: 0 8px 24px -8px rgba(15, 23, 42, 0.06);
 }
 
 @layer base {
@@ -133,4 +141,17 @@
   );
   background-size: 200% 100%;
   animation: hv-shimmer 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-shimmer {
+    animation: none;
+  }
+
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms;
+    animation-duration: 0.01ms;
+  }
 }

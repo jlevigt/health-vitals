@@ -3,6 +3,11 @@
   "subtitle": "Gerencie seus documentos enviados e acompanhe o status de processamento.",
   "uploadButton": "Enviar arquivos",
   "refreshButton": "Atualizar",
+  "quickUpload": {
+    "title": "Arraste ou selecione laudos em PDF para extrair biomarcadores automaticamente",
+    "hint": "Suporta laudos clínicos estruturados e digitalizados até 10 MB",
+    "action": "Selecionar PDF"
+  },
   "table": {
     "filename": "Arquivo",
     "uploadedAt": "Enviado em",

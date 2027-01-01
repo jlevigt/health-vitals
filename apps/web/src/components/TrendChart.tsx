@@ -25,6 +25,7 @@ export type BiomarkerStatus = "normal" | "high" | "low" | "neutral";
 interface TrendChartProps {
   series: TrendSeries;
   onExpand?: () => void;
+  embedded?: boolean;
 }
 
 const UPPERCASE_TOKENS: Record<string, string> = {
@@ -266,7 +267,7 @@ export const CustomTooltip: React.FC<CustomTooltipProps> = ({
   );
 };
 
-export const TrendChart: React.FC<TrendChartProps> = ({ series, onExpand }) => {
+export const TrendChart: React.FC<TrendChartProps> = ({ series, onExpand, embedded = false }) => {
   const { t, i18n } = useTranslation("dashboard");
   const { points, unit, canonical_name } = series;
   const locale = i18n.language || "pt-BR";
@@ -298,8 +299,75 @@ export const TrendChart: React.FC<TrendChartProps> = ({ series, onExpand }) => {
   const refRangeText = formatReferenceRange(refLow, refHigh, unit);
   const yDomain = computeYDomain(points, refLow, refHigh);
 
+  const chartCanvas = (
+    <ResponsiveContainer width="100%" height="100%">
+      <LineChart data={points} margin={{ top: 10, right: 28, left: 4, bottom: 2 }}>
+        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={CHART_COLORS.grid} />
+        <XAxis
+          dataKey="date"
+          axisLine={false}
+          tickLine={false}
+          tick={{ fill: CHART_COLORS.tick, fontSize: 11, fontFamily: "var(--font-mono)" }}
+          tickFormatter={(value: string) => formatAxisDate(value, locale)}
+          dy={6}
+          minTickGap={16}
+        />
+        <YAxis
+          axisLine={false}
+          tickLine={false}
+          width={46}
+          tick={{ fill: CHART_COLORS.tick, fontSize: 11, fontFamily: "var(--font-mono)" }}
+          domain={yDomain}
+          tickCount={4}
+        />
+        <Tooltip
+          content={<CustomTooltip unit={unit} locale={locale} statusLabels={statusLabels} />}
+          cursor={{ stroke: CHART_COLORS.axis, strokeWidth: 1, strokeDasharray: "3 3" }}
+        />
+        {refLow !== null && refHigh !== null && (
+          <ReferenceArea
+            y1={refLow}
+            y2={refHigh}
+            fill={CHART_COLORS.referenceFill}
+            fillOpacity={0.09}
+            stroke="none"
+          />
+        )}
+        {refLow !== null && (
+          <ReferenceLine
+            y={refLow}
+            stroke={CHART_COLORS.referenceStroke}
+            strokeOpacity={0.5}
+            strokeDasharray="4 3"
+          />
+        )}
+        {refHigh !== null && (
+          <ReferenceLine
+            y={refHigh}
+            stroke={CHART_COLORS.referenceStroke}
+            strokeOpacity={0.5}
+            strokeDasharray="4 3"
+          />
+        )}
+        <Line
+          type="monotone"
+          dataKey="value"
+          stroke={CHART_COLORS.line}
+          strokeWidth={2.5}
+          dot={<CustomDot radius={4} />}
+          activeDot={<ActiveDot radius={6} />}
+          isAnimationActive={false}
+        />
+      </LineChart>
+    </ResponsiveContainer>
+  );
+
+  if (embedded) {
+    return <div className="w-full h-full min-h-[210px]">{chartCanvas}</div>;
+  }
+
   return (
-    <div className="group bg-surface-elevated p-4 sm:p-5 rounded-2xl border border-outline-variant shadow-card hover:border-primary/40 hover:shadow-card-hover transition-all flex flex-col h-full overflow-hidden">
+    <div className="group bg-surface-elevated p-4 sm:p-5 rounded-lg border border-outline-variant shadow-card hover:border-primary/40 hover:shadow-card-hover transition-colors flex flex-col h-full overflow-hidden">
       {/* Header: Name + Status Pill + Expand Button */}
       <div className="flex items-start justify-between gap-2">
         {onExpand ? (
@@ -331,7 +399,7 @@ export const TrendChart: React.FC<TrendChartProps> = ({ series, onExpand }) => {
               onClick={onExpand}
               aria-label={`${t("chart.expand")}: ${displayName}`}
               title={t("chart.expand")}
-              className="p-1 rounded-lg text-on-surface-variant hover:text-primary hover:bg-primary-soft transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+              className="p-1 rounded-md text-on-surface-variant hover:text-primary hover:bg-primary-soft transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
             >
               <Maximize2 className="w-3.5 h-3.5" />
             </button>
@@ -342,14 +410,16 @@ export const TrendChart: React.FC<TrendChartProps> = ({ series, onExpand }) => {
       {/* Latest Value & Reference Range */}
       <div className="mt-1.5 mb-3 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <div className="flex items-baseline gap-1.5">
-          <span className="text-2xl font-bold text-on-surface tabular-nums leading-none">
+          <span className="font-mono text-2xl font-bold text-on-surface tabular-nums leading-none">
             {latestPoint ? formatNumericValue(latestPoint.value) : "—"}
           </span>
-          {unit && <span className="text-xs font-medium text-on-surface-variant">{unit}</span>}
+          {unit && (
+            <span className="font-mono text-xs font-medium text-on-surface-variant">{unit}</span>
+          )}
         </div>
 
         {refRangeText ? (
-          <span className="text-caption font-medium text-on-surface-variant tabular-nums">
+          <span className="font-mono text-caption font-medium text-on-surface-variant tabular-nums">
             {refRangeText}
           </span>
         ) : (
@@ -360,68 +430,7 @@ export const TrendChart: React.FC<TrendChartProps> = ({ series, onExpand }) => {
       </div>
 
       {/* Chart Canvas */}
-      <div className="flex-1 w-full min-h-[140px]">
-        <ResponsiveContainer width="100%" height="100%">
-          <LineChart data={points} margin={{ top: 8, right: 12, left: 0, bottom: 2 }}>
-            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={CHART_COLORS.grid} />
-            <XAxis
-              dataKey="date"
-              axisLine={false}
-              tickLine={false}
-              tick={{ fill: CHART_COLORS.tick, fontSize: 10 }}
-              tickFormatter={(value: string) => formatAxisDate(value, locale)}
-              dy={6}
-              minTickGap={16}
-            />
-            <YAxis
-              axisLine={false}
-              tickLine={false}
-              width={40}
-              tick={{ fill: CHART_COLORS.tick, fontSize: 10 }}
-              domain={yDomain}
-              tickCount={4}
-            />
-            <Tooltip
-              content={<CustomTooltip unit={unit} locale={locale} statusLabels={statusLabels} />}
-              cursor={{ stroke: CHART_COLORS.axis, strokeWidth: 1, strokeDasharray: "3 3" }}
-            />
-            {refLow !== null && refHigh !== null && (
-              <ReferenceArea
-                y1={refLow}
-                y2={refHigh}
-                fill={CHART_COLORS.referenceFill}
-                fillOpacity={0.07}
-                stroke="none"
-              />
-            )}
-            {refLow !== null && (
-              <ReferenceLine
-                y={refLow}
-                stroke={CHART_COLORS.referenceStroke}
-                strokeOpacity={0.35}
-                strokeDasharray="3 3"
-              />
-            )}
-            {refHigh !== null && (
-              <ReferenceLine
-                y={refHigh}
-                stroke={CHART_COLORS.referenceStroke}
-                strokeOpacity={0.35}
-                strokeDasharray="3 3"
-              />
-            )}
-            <Line
-              type="monotone"
-              dataKey="value"
-              stroke={CHART_COLORS.line}
-              strokeWidth={2}
-              dot={<CustomDot />}
-              activeDot={<ActiveDot />}
-              isAnimationActive={false}
-            />
-          </LineChart>
-        </ResponsiveContainer>
-      </div>
+      <div className="flex-1 w-full min-h-[140px]">{chartCanvas}</div>
     </div>
   );
 };

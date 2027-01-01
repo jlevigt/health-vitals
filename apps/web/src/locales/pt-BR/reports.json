@@ -2,6 +2,8 @@
   "title": "Laudos Laboratoriais",
   "subtitle": "Visualize e acompanhe os documentos clínicos já processados.",
   "totalReports": "Total de laudos",
+  "searchLabel": "Buscar laudos laboratoriais",
+  "searchPlaceholder": "Filtrar por arquivo ou laboratório...",
   "table": {
     "reportName": "Nome do laudo",
     "date": "Data",

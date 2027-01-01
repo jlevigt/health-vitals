@@ -2,13 +2,15 @@
   "brand": {
     "name": "HealthVitals",
     "tagline": "Clinical intelligence for your lab reports",
-    "portal": "Clinical Portal"
+    "portal": "Clinical Portal",
+    "workbench": "Workbench"
   },
   "nav": {
     "workspace": "Workspace",
     "dashboard": "Dashboard",
     "files": "Files",
     "reports": "Reports",
+    "uploadPdf": "Upload Lab PDF",
     "openMenu": "Open navigation menu",
     "closeMenu": "Close navigation menu"
   },

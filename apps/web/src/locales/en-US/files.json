@@ -3,6 +3,11 @@
   "subtitle": "Manage your uploaded documents and track processing status.",
   "uploadButton": "Upload Files",
   "refreshButton": "Refresh",
+  "quickUpload": {
+    "title": "Drop or select PDF lab reports to extract biomarkers automatically",
+    "hint": "Supports structured and scanned clinical PDFs up to 10 MB",
+    "action": "Select PDF"
+  },
   "table": {
     "filename": "Filename",
     "uploadedAt": "Uploaded At",

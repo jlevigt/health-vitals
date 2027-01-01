@@ -364,7 +364,7 @@ const FilesTableBody: React.FC<FilesTableBodyProps> = ({
             </div>
 
             <div className="flex items-center justify-between gap-2 sm:contents pl-12 sm:pl-0">
-              <span className="text-xs text-on-surface-variant tabular-nums">
+              <span className="font-mono text-xs text-on-surface-variant tabular-nums">
                 {formatUploadedAt(file.created_at, locale)}
               </span>
               <div className="flex items-center gap-2 sm:contents">
@@ -539,35 +539,57 @@ export const FilesPage: React.FC = () => {
   const showMobileSort = !loading && !hasError && files.length > 1;
 
   return (
-    <div className="flex flex-col space-y-6 pb-6">
+    <div className="max-w-[1380px] mx-auto flex flex-col space-y-4 pb-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div className="space-y-1">
-          <h1 className="font-display text-2xl font-bold text-on-surface tracking-tight">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+        <div className="space-y-0.5">
+          <h1 className="font-display text-xl sm:text-2xl font-bold text-on-surface tracking-tight">
             {t("files:title")}
           </h1>
-          <p className="text-sm text-on-surface-variant">{t("files:subtitle")}</p>
+          <p className="text-xs sm:text-sm text-on-surface-variant">{t("files:subtitle")}</p>
         </div>
 
-        <div className="flex items-center gap-2.5 self-start sm:self-auto">
+        <div className="flex items-center gap-2 self-start sm:self-auto">
           <Button
             variant="secondary"
+            size="sm"
             onClick={() => void handleRefresh()}
             disabled={loading || manualRefreshing}
-            className="px-3.5"
           >
             <RefreshCw
-              className={`w-4 h-4 ${manualRefreshing || (isFetching && !loading) ? "animate-spin text-primary" : ""}`}
+              className={`w-3.5 h-3.5 ${manualRefreshing || (isFetching && !loading) ? "animate-spin text-primary" : ""}`}
             />
             {t("files:refreshButton")}
           </Button>
 
-          <Button onClick={() => setIsUploadModalOpen(true)}>
-            <Upload className="w-4 h-4" />
+          <Button size="sm" onClick={() => setIsUploadModalOpen(true)}>
+            <Upload className="w-3.5 h-3.5" />
             {t("files:uploadButton")}
           </Button>
         </div>
       </div>
+
+      {/* Compact Quick-Upload Trigger Strip */}
+      <button
+        type="button"
+        onClick={() => setIsUploadModalOpen(true)}
+        className="w-full px-4 py-3 rounded-lg border border-dashed border-outline bg-surface-elevated hover:bg-primary-soft hover:border-primary text-left flex flex-wrap items-center justify-between gap-3 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+      >
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-8 h-8 rounded-md bg-primary-soft border border-primary-container text-primary flex items-center justify-center shrink-0">
+            <Upload className="w-4 h-4" />
+          </div>
+          <div className="min-w-0">
+            <p className="text-xs sm:text-sm font-semibold text-on-surface">
+              {t("files:quickUpload.title")}
+            </p>
+            <p className="text-caption text-on-surface-variant">{t("files:quickUpload.hint")}</p>
+          </div>
+        </div>
+        <span className="text-xs font-semibold text-primary shrink-0">
+          {t("files:quickUpload.action")}
+        </span>
+      </button>
 
       {/* Feedback Banner */}
       <BulkFeedbackBanner feedback={bulkFeedback} onDismiss={() => setBulkFeedback(null)} />
@@ -612,10 +634,10 @@ export const FilesPage: React.FC = () => {
       )}
 
       {/* Files Table Card */}
-      <div className="bg-surface-elevated rounded-2xl border border-outline-variant shadow-card overflow-hidden">
+      <div className="bg-surface-elevated rounded-lg border border-outline-variant shadow-card overflow-hidden">
         {/* Column Headers */}
         <div
-          className={`${showSelectionControls ? "flex" : "hidden"} sm:grid ${TABLE_GRID_CLASS} gap-3 sm:gap-4 px-5 sm:px-6 py-3 border-b border-outline-variant bg-surface text-caption font-semibold text-on-surface-variant uppercase tracking-wider items-center`}
+          className={`${showSelectionControls ? "flex" : "hidden"} sm:grid ${TABLE_GRID_CLASS} gap-3 sm:gap-4 px-5 py-2.5 border-b border-outline-variant bg-surface-variant text-caption font-semibold text-on-surface-variant uppercase tracking-wider items-center`}
         >
           <div className="flex items-center gap-2">
             {showSelectionControls && (

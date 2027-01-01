@@ -36,6 +36,21 @@
     "subtitle": "Ajuste sua busca, filtro de status ou marcadores selecionados para ver tendências.",
     "resetCta": "Limpar filtros"
   },
+  "workbench": {
+    "chartSubtitle": "Medições longitudinais exibidas com a faixa clínica de referência.",
+    "vsPrev": "vs anterior",
+    "labColumn": "Laboratório",
+    "deltaColumn": "Variação",
+    "referenceTitle": "Referência e origem",
+    "latestLab": "Último laboratório",
+    "netChange": "Variação total",
+    "viewReports": "Abrir laudos",
+    "queueTitle": "Fila de extração",
+    "queueProcessing": "Processando",
+    "queueFailed": "Requer atenção",
+    "queueIdle": "Todos os PDFs processados",
+    "queueAllFiles": "Ver arquivos"
+  },
   "summary": {
     "trackedBiomarkers": "Biomarcadores monitorados",
     "inRange": "Na faixa ideal",

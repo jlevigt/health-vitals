@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it, mock } from "bun:test";
-import type { TrendSeries } from "@health-vitals/contracts";
+import type { FileListItem, TrendSeries } from "@health-vitals/contracts";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { render, waitFor } from "@testing-library/react";
 import { createInstance } from "i18next";
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { MemoryRouter } from "react-router-dom";
 import { dashboardApi } from "@/api/dashboard";
+import { filesApi } from "@/api/files";
 import { createQueryClient } from "@/api/queryClient";
 import { DEFAULT_LANGUAGE, I18N_NAMESPACES, resources, type SupportedLanguage } from "@/i18n";
 import { createUser, setupDom } from "@/test/dom";
@@ -15,9 +16,11 @@ import { DashboardContent, DashboardPage } from "./DashboardPage";
 setupDom();
 
 const originalGetCategorySeries = dashboardApi.getCategorySeries;
+const originalListFiles = filesApi.listFiles;
 
 afterEach(() => {
   dashboardApi.getCategorySeries = originalGetCategorySeries;
+  filesApi.listFiles = originalListFiles;
   localStorage.clear();
 });
 
@@ -65,21 +68,47 @@ async function renderDashboardPage(language: SupportedLanguage = "en-US") {
 }
 
 describe("DashboardContent", () => {
-  it("renders grouped health profile cards, status badges, and sparklines for mixed biomarkers", async () => {
+  it("renders workbench split-pane index, sparklines, detail history, and extraction queue strip", async () => {
     const onExpandSeries = mock((_series: TrendSeries) => {});
     const data: TrendSeries[] = [
       {
         canonical_name: "total_cholesterol",
         unit: "mg/dL",
         points: [
-          { date: "2025-01-10", value: 185, reference_low: 125, reference_high: 200 },
-          { date: "2025-06-10", value: 192, reference_low: 125, reference_high: 200 },
+          {
+            date: "2025-01-10",
+            value: 185,
+            reference_low: 125,
+            reference_high: 200,
+            lab_name: "Quest Diagnostics",
+            report_id: "rep-1",
+            file_name: "Lipid_2025.pdf",
+          },
+          {
+            date: "2025-06-10",
+            value: 192,
+            reference_low: 125,
+            reference_high: 200,
+            lab_name: "Fleury Medicina",
+            report_id: "rep-2",
+            file_name: "Lipid_2025_06.pdf",
+          },
         ],
       },
       {
         canonical_name: "ast",
         unit: "U/L",
-        points: [{ date: "2025-06-10", value: 55, reference_low: 10, reference_high: 40 }],
+        points: [
+          {
+            date: "2025-06-10",
+            value: 55,
+            reference_low: 10,
+            reference_high: 40,
+            lab_name: "Fleury Medicina",
+            report_id: "rep-2",
+            file_name: "Hepatic_2025_06.pdf",
+          },
+        ],
       },
       {
         canonical_name: "hemoglobin",
@@ -92,12 +121,22 @@ describe("DashboardContent", () => {
         points: [{ date: "2025-06-10", value: 34, reference_low: null, reference_high: null }],
       },
     ];
+    const files: FileListItem[] = [
+      {
+        id: "f-1",
+        filename: "Pending_Lab_Dec_2026.pdf",
+        status: "PROCESSING",
+        created_at: "2026-12-31T10:00:00.000Z",
+        processed_at: null,
+      },
+    ];
 
     const view = await renderDashboardContent({
       loading: false,
       hasError: false,
       isRetrying: false,
       data,
+      files,
       onRetry: () => {},
       onExpandSeries,
     });
@@ -107,7 +146,10 @@ describe("DashboardContent", () => {
     expect(view.getByRole("heading", { name: "Hepatic Profile" })).toBeTruthy();
     expect(view.getByRole("heading", { name: "Hematology Profile" })).toBeTruthy();
     expect(view.getByRole("heading", { name: "Other Biomarkers" })).toBeTruthy();
-
+    // Defaults to first out-of-range marker (AST)
+    expect(view.getByRole("heading", { level: 2, name: "AST (SGOT)" })).toBeTruthy();
+    expect(view.getByText("Hepatic_2025_06.pdf")).toBeTruthy();
+    expect(view.getByText("Pending_Lab_Dec_2026.pdf")).toBeTruthy();
     expect(view.getAllByRole("img")).toHaveLength(4);
   });
 
@@ -167,14 +209,34 @@ describe("DashboardContent", () => {
   });
 });
 
-describe("DashboardPage (expanded profiles & biomarker selection)", () => {
-  it("loads 'all' profiles by default, filters by attention and search, and curates markers via modal", async () => {
+describe("DashboardPage (Biomarker Workbench)", () => {
+  it("loads 'all' profiles, switches active biomarker detail pane, filters, and curates markers", async () => {
     const sampleSeries: TrendSeries[] = [
       {
         canonical_name: "ldl_cholesterol",
         unit: "mg/dL",
         category: "lipid_panel",
-        points: [{ date: "2026-11-14", value: 118, reference_low: 0, reference_high: 100 }],
+        loinc_code: "2089-1",
+        points: [
+          {
+            date: "2026-05-18",
+            value: 108,
+            reference_low: 0,
+            reference_high: 100,
+            lab_name: "Quest Diagnostics",
+            report_id: "rep-1",
+            file_name: "Quest_May_2026.pdf",
+          },
+          {
+            date: "2026-11-14",
+            value: 118,
+            reference_low: 0,
+            reference_high: 100,
+            lab_name: "Fleury Medicina",
+            report_id: "rep-2",
+            file_name: "Fleury_Nov_2026.pdf",
+          },
+        ],
       },
       {
         canonical_name: "hdl_cholesterol",
@@ -186,12 +248,24 @@ describe("DashboardPage (expanded profiles & biomarker selection)", () => {
         canonical_name: "alt",
         unit: "U/L",
         category: "liver_function",
-        points: [{ date: "2026-11-14", value: 44, reference_low: 7, reference_high: 40 }],
+        points: [
+          {
+            date: "2026-11-14",
+            value: 44,
+            reference_low: 7,
+            reference_high: 40,
+            lab_name: "Fleury Medicina",
+            report_id: "rep-3",
+            file_name: "Hepatic_Nov_2026.pdf",
+          },
+        ],
       },
     ];
 
     const getCategorySeries = mock(async (_category: string) => sampleSeries);
+    const listFiles = mock(async (): Promise<FileListItem[]> => []);
     dashboardApi.getCategorySeries = getCategorySeries;
+    filesApi.listFiles = listFiles;
 
     const user = createUser();
     const view = await renderDashboardPage();
@@ -202,10 +276,17 @@ describe("DashboardPage (expanded profiles & biomarker selection)", () => {
     });
     expect(getCategorySeries).toHaveBeenCalledWith("all");
 
+    // Default active detail pane is first flagged biomarker (LDL Cholesterol)
+    expect(view.getByRole("heading", { level: 2, name: "LDL Cholesterol" })).toBeTruthy();
+    expect(view.getByText("Fleury_Nov_2026.pdf")).toBeTruthy();
+
+    // Selecting ALT in index updates the right detail pane
+    await user.click(view.getByRole("button", { name: /ALT \(SGPT\)/i }));
+    expect(view.getByRole("heading", { level: 2, name: "ALT (SGPT)" })).toBeTruthy();
+    expect(view.getByText("Hepatic_Nov_2026.pdf")).toBeTruthy();
+
     // Filter to out-of-range markers only
     await user.click(view.getByRole("button", { name: "Needs attention" }));
-    expect(view.getByRole("heading", { name: "Lipid Profile" })).toBeTruthy();
-    expect(view.getByRole("heading", { name: "Hepatic Profile" })).toBeTruthy();
     expect(view.queryByText("HDL Cholesterol")).toBeNull();
 
     // Search to narrow further to ALT only
@@ -227,6 +308,5 @@ describe("DashboardPage (expanded profiles & biomarker selection)", () => {
     expect(JSON.parse(localStorage.getItem(HIDDEN_BIOMARKERS_STORAGE_KEY) ?? "[]")).toEqual([
       "ldl_cholesterol",
     ]);
-    expect(view.getByText("1 hidden")).toBeTruthy();
   });
 });

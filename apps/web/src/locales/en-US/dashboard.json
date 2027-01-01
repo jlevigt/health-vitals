@@ -36,6 +36,21 @@
     "subtitle": "Adjust your search query, status filter, or selected markers to view trends.",
     "resetCta": "Reset filters"
   },
+  "workbench": {
+    "chartSubtitle": "Longitudinal readings plotted against the clinical reference band.",
+    "vsPrev": "vs previous",
+    "labColumn": "Lab",
+    "deltaColumn": "Delta",
+    "referenceTitle": "Reference & Source",
+    "latestLab": "Latest lab",
+    "netChange": "Net change",
+    "viewReports": "Open Lab Reports",
+    "queueTitle": "Extraction Queue",
+    "queueProcessing": "Processing",
+    "queueFailed": "Needs attention",
+    "queueIdle": "All uploaded PDFs processed",
+    "queueAllFiles": "All files"
+  },
   "summary": {
     "trackedBiomarkers": "Tracked Biomarkers",
     "inRange": "In Range",

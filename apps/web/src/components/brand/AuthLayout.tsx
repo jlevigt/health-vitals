@@ -1,9 +1,10 @@
-import { Activity, FileSearch, ShieldCheck } from "lucide-react";
+import { Activity, CheckCircle2, FileSearch, ShieldCheck } from "lucide-react";
 import type React from "react";
 import { useTranslation } from "react-i18next";
 import { BrandLogo } from "@/components/brand/BrandLogo";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
-import { SHOWCASE_COLORS } from "@/theme/chartColors";
+import { Badge } from "@/components/ui";
+import { CHART_COLORS, SHOWCASE_COLORS } from "@/theme/chartColors";
 
 export interface AuthLayoutProps {
   children: React.ReactNode;
@@ -21,207 +22,203 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({ children, headerSlot }) 
 
   return (
     <div className="min-h-dvh lg:h-dvh lg:overflow-hidden bg-surface lg:grid lg:grid-cols-12">
-      {/* Analytical Brand Showcase Panel (Desktop) */}
-      <aside className="hidden lg:flex lg:col-span-5 relative flex-col justify-between bg-surface-showcase text-on-primary px-8 py-7 xl:px-10 xl:py-8 overflow-hidden">
-        {/* Ambient Clinical Teal Radial Glow */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-24 -left-24 w-[400px] h-[400px] rounded-full opacity-35 blur-3xl"
-          style={{
-            background: `radial-gradient(circle, ${SHOWCASE_COLORS.glowPrimary} 0%, transparent 70%)`,
-          }}
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -bottom-32 -right-24 w-[380px] h-[380px] rounded-full opacity-25 blur-3xl"
-          style={{
-            background: `radial-gradient(circle, ${SHOWCASE_COLORS.glowAccent} 0%, transparent 70%)`,
-          }}
-        />
+      {/* Direction C Analytical Showcase Panel (7-col desktop) */}
+      <aside className="hidden lg:flex lg:col-span-7 relative flex-col justify-between bg-surface-showcase text-on-primary px-10 py-8 xl:px-14 xl:py-10 overflow-hidden">
         {/* Subtle Architectural Grid */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 opacity-[0.07]"
+          className="pointer-events-none absolute inset-0 opacity-[0.06]"
           style={{
             backgroundImage: `linear-gradient(to right, ${SHOWCASE_COLORS.grid} 1px, transparent 1px), linear-gradient(to bottom, ${SHOWCASE_COLORS.grid} 1px, transparent 1px)`,
-            backgroundSize: "36px 36px",
+            backgroundSize: "32px 32px",
+          }}
+        />
+        {/* Subtle Ambient Teal Glow */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-28 -left-24 w-[420px] h-[420px] rounded-full opacity-25 blur-3xl"
+          style={{
+            background: `radial-gradient(circle, ${SHOWCASE_COLORS.glowPrimary} 0%, transparent 70%)`,
           }}
         />
 
         {/* Top Brand */}
         <div className="relative z-10 shrink-0">
-          <BrandLogo tone="inverted" size="md" />
+          <BrandLogo tone="inverted" size="md" badge={t("common:brand.workbench")} />
         </div>
 
-        {/* Center Narrative & Mini Biomarker Card */}
-        <div className="relative z-10 space-y-5 xl:space-y-6 my-4">
-          <div className="space-y-2">
-            <h2 className="font-display text-2xl xl:text-showcase font-bold leading-snug tracking-tight text-on-primary">
-              {t("auth:showcase.headline")}
-            </h2>
-            <p className="text-xs xl:text-sm text-slate-300 leading-relaxed max-w-md">
-              {t("auth:showcase.subheadline")}
-            </p>
+        {/* Center Narrative & Embedded Light-Mode Workbench Card */}
+        <div className="relative z-10 grid grid-cols-1 xl:grid-cols-12 gap-8 items-center my-4">
+          <div className="xl:col-span-6 space-y-5">
+            <div className="space-y-2.5">
+              <h2 className="font-display text-showcase font-bold leading-tight tracking-tight text-on-primary">
+                {t("auth:showcase.headline")}
+              </h2>
+              <p className="text-sm text-on-showcase-muted leading-relaxed max-w-md">
+                {t("auth:showcase.subheadline")}
+              </p>
+            </div>
+
+            <ul className="space-y-3.5">
+              {HIGHLIGHTS.map((item) => (
+                <li key={item.id} className="flex items-start gap-3">
+                  <div className="mt-0.5 shrink-0 w-8 h-8 rounded-md bg-showcase-card border border-showcase-border flex items-center justify-center text-showcase-line">
+                    <item.icon className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-on-primary">
+                      {t(`auth:showcase.features.${item.id}.title`)}
+                    </p>
+                    <p className="text-xs text-on-showcase-subtle leading-snug mt-0.5">
+                      {t(`auth:showcase.features.${item.id}.description`)}
+                    </p>
+                  </div>
+                </li>
+              ))}
+            </ul>
           </div>
 
-          <ul className="space-y-3">
-            {HIGHLIGHTS.map((item) => (
-              <li key={item.id} className="flex items-start gap-3">
-                <div className="mt-0.5 shrink-0 w-8 h-8 rounded-lg bg-teal-500/15 border border-teal-400/25 flex items-center justify-center text-teal-300">
-                  <item.icon className="w-4 h-4" />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-xs xl:text-sm font-semibold text-white">
-                    {t(`auth:showcase.features.${item.id}.title`)}
-                  </p>
-                  <p className="text-xs text-slate-400 leading-snug mt-0.5">
-                    {t(`auth:showcase.features.${item.id}.description`)}
-                  </p>
-                </div>
-              </li>
-            ))}
-          </ul>
-
-          {/* Decorative Mini Biomarker Card */}
-          <div className="rounded-2xl bg-white/[0.04] backdrop-blur-md border border-white/10 p-4 shadow-xl shadow-slate-950/30">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-2xs font-medium uppercase tracking-wider text-slate-400">
+          {/* Embedded Light-Mode Mini Biomarker Workbench Preview */}
+          <div className="xl:col-span-6">
+            <div className="rounded-lg bg-surface-elevated border border-outline-variant text-on-surface overflow-hidden">
+              <div className="px-4 py-2.5 bg-surface-variant border-b border-outline-variant flex items-center justify-between gap-2">
+                <span className="font-mono text-caption font-semibold text-on-surface-variant uppercase tracking-wider">
                   {t("auth:showcase.preview.title")}
-                </p>
-                <div className="flex items-baseline gap-2 mt-0.5">
-                  <span className="font-display text-xs xl:text-sm font-semibold text-on-primary">
+                </span>
+                <Badge tone="success" icon={<CheckCircle2 className="w-3 h-3 shrink-0" />}>
+                  {t("auth:showcase.preview.statusInRange")}
+                </Badge>
+              </div>
+
+              <div className="p-4 space-y-3">
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="font-display text-sm font-bold text-on-surface">
                     {t("auth:showcase.preview.biomarkerSample")}
                   </span>
-                  <span className="text-xl font-bold text-on-primary tabular-nums">
+                  <span className="font-mono text-xl font-bold text-on-surface tabular-nums">
                     {t("auth:showcase.preview.valueSample")}
                   </span>
                 </div>
+
+                {/* Inline SVG Longitudinal Preview with Shaded Clinical Reference Corridor */}
+                <div className="rounded-md bg-surface-variant border border-outline-variant p-3">
+                  <svg
+                    viewBox="0 0 280 76"
+                    fill="none"
+                    aria-hidden="true"
+                    className="w-full h-[76px] overflow-visible"
+                  >
+                    <rect
+                      x="0"
+                      y="18"
+                      width="280"
+                      height="38"
+                      rx="2"
+                      fill={CHART_COLORS.referenceFill}
+                      fillOpacity="0.1"
+                    />
+                    <line
+                      x1="0"
+                      y1="18"
+                      x2="280"
+                      y2="18"
+                      stroke={CHART_COLORS.referenceStroke}
+                      strokeOpacity="0.55"
+                      strokeDasharray="4 3"
+                    />
+                    <line
+                      x1="0"
+                      y1="56"
+                      x2="280"
+                      y2="56"
+                      stroke={CHART_COLORS.referenceStroke}
+                      strokeOpacity="0.55"
+                      strokeDasharray="4 3"
+                    />
+                    <path
+                      d="M14 28 L78 13 L142 32 L206 39 L266 43"
+                      stroke={CHART_COLORS.line}
+                      strokeWidth="2.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                    <circle
+                      cx="14"
+                      cy="28"
+                      r="3.5"
+                      fill={CHART_COLORS.statusNormal}
+                      stroke={CHART_COLORS.dotStroke}
+                      strokeWidth="1.5"
+                    />
+                    <circle
+                      cx="78"
+                      cy="13"
+                      r="3.5"
+                      fill={CHART_COLORS.statusOutOfRange}
+                      stroke={CHART_COLORS.dotStroke}
+                      strokeWidth="1.5"
+                    />
+                    <circle
+                      cx="142"
+                      cy="32"
+                      r="3.5"
+                      fill={CHART_COLORS.statusNormal}
+                      stroke={CHART_COLORS.dotStroke}
+                      strokeWidth="1.5"
+                    />
+                    <circle
+                      cx="206"
+                      cy="39"
+                      r="3.5"
+                      fill={CHART_COLORS.statusNormal}
+                      stroke={CHART_COLORS.dotStroke}
+                      strokeWidth="1.5"
+                    />
+                    <circle
+                      cx="266"
+                      cy="43"
+                      r="4.5"
+                      fill={CHART_COLORS.statusNormal}
+                      stroke={CHART_COLORS.dotStroke}
+                      strokeWidth="2"
+                    />
+                  </svg>
+                </div>
+
+                <div className="pt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-2xs font-mono text-on-surface-variant tabular-nums border-t border-outline-variant">
+                  <span>{t("auth:showcase.preview.referenceLabel")}</span>
+                  <span>{t("auth:showcase.preview.updatedLabel")}</span>
+                </div>
               </div>
-              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-2xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-400/30">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                {t("auth:showcase.preview.statusInRange")}
-              </span>
-            </div>
-
-            {/* Inline SVG Sparkline with Reference Corridor */}
-            <div className="mt-3">
-              <svg
-                viewBox="0 0 280 56"
-                fill="none"
-                aria-hidden="true"
-                className="w-full h-[52px] overflow-visible"
-              >
-                <rect
-                  x="0"
-                  y="12"
-                  width="280"
-                  height="30"
-                  rx="4"
-                  fill={SHOWCASE_COLORS.inRange}
-                  fillOpacity="0.1"
-                />
-                <line
-                  x1="0"
-                  y1="12"
-                  x2="280"
-                  y2="12"
-                  stroke={SHOWCASE_COLORS.inRangeLine}
-                  strokeOpacity="0.35"
-                  strokeDasharray="3 3"
-                />
-                <line
-                  x1="0"
-                  y1="42"
-                  x2="280"
-                  y2="42"
-                  stroke={SHOWCASE_COLORS.inRangeLine}
-                  strokeOpacity="0.35"
-                  strokeDasharray="3 3"
-                />
-                <path
-                  d="M12 18 L76 9 L140 22 L204 27 L268 30"
-                  stroke={SHOWCASE_COLORS.line}
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-                <circle
-                  cx="12"
-                  cy="18"
-                  r="3"
-                  fill={SHOWCASE_COLORS.inRange}
-                  stroke={SHOWCASE_COLORS.surface}
-                  strokeWidth="1.5"
-                />
-                <circle
-                  cx="76"
-                  cy="9"
-                  r="3"
-                  fill={SHOWCASE_COLORS.outOfRange}
-                  stroke={SHOWCASE_COLORS.surface}
-                  strokeWidth="1.5"
-                />
-                <circle
-                  cx="140"
-                  cy="22"
-                  r="3"
-                  fill={SHOWCASE_COLORS.inRange}
-                  stroke={SHOWCASE_COLORS.surface}
-                  strokeWidth="1.5"
-                />
-                <circle
-                  cx="204"
-                  cy="27"
-                  r="3"
-                  fill={SHOWCASE_COLORS.inRange}
-                  stroke={SHOWCASE_COLORS.surface}
-                  strokeWidth="1.5"
-                />
-                <circle
-                  cx="268"
-                  cy="30"
-                  r="4"
-                  fill={SHOWCASE_COLORS.inRange}
-                  stroke={SHOWCASE_COLORS.dotStrokeLight}
-                  strokeWidth="1.5"
-                />
-              </svg>
-            </div>
-
-            <div className="mt-1.5 flex items-center justify-between text-2xs text-slate-400 tabular-nums">
-              <span>{t("auth:showcase.preview.referenceLabel")}</span>
-              <span>{t("auth:showcase.preview.updatedLabel")}</span>
             </div>
           </div>
         </div>
 
         {/* Bottom Footnote */}
-        <div className="relative z-10 shrink-0 flex items-center justify-between text-xs text-slate-400">
+        <div className="relative z-10 shrink-0 flex items-center justify-between text-xs font-mono text-on-showcase-subtle">
           <span>binderlex.com</span>
-          <span className="text-slate-500">{t("common:brand.portal")}</span>
+          <span>{t("common:brand.portal")}</span>
         </div>
       </aside>
 
-      {/* Form Panel */}
-      <div className="lg:col-span-7 flex flex-col min-h-dvh lg:h-dvh lg:overflow-y-auto">
+      {/* Sign-In Panel (5-col desktop) */}
+      <div className="lg:col-span-5 flex flex-col min-h-dvh lg:h-dvh lg:overflow-y-auto bg-surface">
         {/* Top Utility Bar */}
-        <div className="shrink-0 flex items-center justify-between px-5 sm:px-8 pt-4 pb-1 min-h-[48px]">
+        <div className="shrink-0 flex items-center justify-between px-5 sm:px-8 pt-4 pb-1 min-h-[52px]">
           <div className="lg:hidden">
-            <BrandLogo size="sm" />
+            <BrandLogo size="sm" badge={t("common:brand.workbench")} />
           </div>
           <div className="ml-auto">{headerSlot ?? <LanguageSwitcher />}</div>
         </div>
 
-        {/* Centered Form Card */}
-        <div className="flex-1 flex items-center justify-center px-4 py-4 sm:px-8">
-          <div className="w-full max-w-[430px] bg-surface-elevated rounded-2xl border border-outline-variant shadow-auth-card p-6 sm:p-8">
+        {/* Centered Auth Card */}
+        <div className="flex-1 flex items-center justify-center px-4 py-6 sm:px-8">
+          <div className="w-full max-w-[410px] bg-surface-elevated rounded-lg border border-outline-variant shadow-auth-card p-6 sm:p-8">
             {children}
           </div>
         </div>
 
-        {/* Mobile / Right Footer */}
-        <footer className="shrink-0 px-6 py-3 text-center text-xs text-on-surface-variant">
+        <footer className="shrink-0 px-6 py-3 text-center text-xs font-mono text-on-surface-variant">
           {t("common:brand.name")} &middot; binderlex.com
         </footer>
       </div>

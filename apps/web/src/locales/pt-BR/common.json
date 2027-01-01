@@ -2,13 +2,15 @@
   "brand": {
     "name": "HealthVitals",
     "tagline": "Inteligência clínica para seus exames laboratoriais",
-    "portal": "Portal Clínico"
+    "portal": "Portal Clínico",
+    "workbench": "Workbench"
   },
   "nav": {
     "workspace": "Espaço de Trabalho",
     "dashboard": "Painel",
     "files": "Arquivos",
     "reports": "Laudos",
+    "uploadPdf": "Enviar PDF",
     "openMenu": "Abrir menu de navegação",
     "closeMenu": "Fechar menu de navegação"
   },
