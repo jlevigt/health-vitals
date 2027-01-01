@@ -56,7 +56,8 @@
     "prevMarker": "Previous biomarker",
     "nextMarker": "Next biomarker",
     "selectedAnnouncement": "Selected {{label}}: {{value}} {{unit}}, status {{status}}",
-    "clearAttentionFilter": "Out of range only"
+    "clearAttentionFilter": "Out of range only",
+    "clearNormalFilter": "In range only"
   },
   "summary": {
     "trackedBiomarkers": "Tracked Biomarkers",

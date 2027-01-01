@@ -1,5 +1,5 @@
 import type React from "react";
-import { useEffect, useRef } from "react";
+import { type RefObject, useEffect, useRef } from "react";
 import { cn } from "@/utils/cn";
 
 export type ModalSize = "md" | "lg" | "4xl";
@@ -58,17 +58,19 @@ function handleFocusTrap(event: KeyboardEvent, container: HTMLElement): void {
   }
 }
 
-export const Modal: React.FC<ModalProps> = ({
+export interface UseDialogFocusTrapOptions {
+  isOpen: boolean;
+  containerRef: RefObject<HTMLElement | null>;
+  onClose: () => void;
+  closeDisabled?: boolean;
+}
+
+export function useDialogFocusTrap({
   isOpen,
+  containerRef,
   onClose,
-  titleId,
-  closeLabel,
-  size = "lg",
   closeDisabled = false,
-  className,
-  children,
-}) => {
-  const dialogRef = useRef<HTMLDivElement>(null);
+}: UseDialogFocusTrapOptions): void {
   const onCloseRef = useRef(onClose);
   const closeDisabledRef = useRef(closeDisabled);
 
@@ -84,7 +86,7 @@ export const Modal: React.FC<ModalProps> = ({
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
 
-    const container = dialogRef.current;
+    const container = containerRef.current;
     const focusable = container ? getFocusableElements(container) : [];
     if (focusable.length > 0) {
       focusable[0].focus();
@@ -101,8 +103,8 @@ export const Modal: React.FC<ModalProps> = ({
         return;
       }
 
-      if (event.key === "Tab" && dialogRef.current) {
-        handleFocusTrap(event, dialogRef.current);
+      if (event.key === "Tab" && containerRef.current) {
+        handleFocusTrap(event, containerRef.current);
       }
     };
 
@@ -112,7 +114,27 @@ export const Modal: React.FC<ModalProps> = ({
       document.body.style.overflow = previousOverflow;
       previousActive?.focus?.();
     };
-  }, [isOpen]);
+  }, [isOpen, containerRef]);
+}
+
+export const Modal: React.FC<ModalProps> = ({
+  isOpen,
+  onClose,
+  titleId,
+  closeLabel,
+  size = "lg",
+  closeDisabled = false,
+  className,
+  children,
+}) => {
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  useDialogFocusTrap({
+    isOpen,
+    containerRef: dialogRef,
+    onClose,
+    closeDisabled,
+  });
 
   if (!isOpen) {
     return null;
@@ -139,7 +161,7 @@ export const Modal: React.FC<ModalProps> = ({
         aria-labelledby={titleId}
         tabIndex={-1}
         className={cn(
-          "relative z-10 w-full max-h-[92dvh] overflow-y-auto bg-surface-elevated rounded-2xl border border-outline-variant shadow-2xl outline-none",
+          "relative z-10 w-full max-h-[92dvh] overflow-y-auto bg-surface-elevated rounded-lg border border-outline-variant shadow-2xl outline-none",
           MODAL_SIZE_CLASSES[size],
           className,
         )}

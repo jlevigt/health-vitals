@@ -56,7 +56,8 @@
     "prevMarker": "Biomarcador anterior",
     "nextMarker": "Próximo biomarcador",
     "selectedAnnouncement": "Selecionado {{label}}: {{value}} {{unit}}, status {{status}}",
-    "clearAttentionFilter": "Apenas fora da faixa"
+    "clearAttentionFilter": "Apenas fora da faixa",
+    "clearNormalFilter": "Apenas na faixa"
   },
   "summary": {
     "trackedBiomarkers": "Biomarcadores monitorados",

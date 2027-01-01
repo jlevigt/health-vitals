@@ -3,6 +3,8 @@
   "subtitle": "Manage your uploaded documents and track processing status.",
   "uploadButton": "Upload Files",
   "refreshButton": "Refresh",
+  "loadMore": "Load more files",
+  "loadingMore": "Loading more...",
   "quickUpload": {
     "title": "Drop or select PDF lab reports to extract biomarkers automatically",
     "hint": "Supports structured and scanned clinical PDFs up to 10 MB",
@@ -92,6 +94,7 @@
     "removeFile": "Remove file",
     "successTitle": "Upload Complete!",
     "successSubtitle": "Your reports are being processed.",
-    "uploadFailed": "Failed to upload files. Please try again."
+    "uploadFailed": "Failed to upload files. Please try again.",
+    "fileUploadFailed": "Failed to upload \"{{filename}}\": {{reason}}"
   }
 }

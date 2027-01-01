@@ -1,5 +1,12 @@
-import type { DashboardCategory, FileListItem } from "@health-vitals/contracts";
-import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { DashboardCategory, FileListItem, ListFilesResponse } from "@health-vitals/contracts";
+import {
+  type InfiniteData,
+  type QueryClient,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { dashboardApi } from "./dashboard";
 import { filesApi } from "./files";
 import { queryKeys, shouldPollFiles } from "./queryKeys";
@@ -19,6 +26,35 @@ export function useFilesQuery() {
     queryFn: filesApi.listFiles,
     refetchInterval: (query) => shouldPollFiles(query.state.data),
   });
+}
+
+export function useFilesInfiniteQuery() {
+  return useInfiniteQuery({
+    queryKey: queryKeys.files.paginated(),
+    queryFn: ({ pageParam }) =>
+      filesApi.listFilesPage(pageParam ? { cursor: pageParam } : undefined),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (lastPage) =>
+      lastPage.has_more && lastPage.next_cursor ? lastPage.next_cursor : undefined,
+    refetchInterval: (query) =>
+      shouldPollFiles(query.state.data?.pages.flatMap((page) => page.files)),
+  });
+}
+
+function updateInfiniteFilesCache(
+  prev: InfiniteData<ListFilesResponse> | undefined,
+  updater: (files: FileListItem[]) => FileListItem[] | undefined,
+): InfiniteData<ListFilesResponse> | undefined {
+  if (!prev) {
+    return prev;
+  }
+  return {
+    ...prev,
+    pages: prev.pages.map((page) => ({
+      ...page,
+      files: updater(page.files) ?? page.files,
+    })),
+  };
 }
 
 export function removeFilesFromCache(
@@ -54,6 +90,10 @@ export function useDeleteFileMutation() {
       queryClient.setQueryData<FileListItem[]>(queryKeys.files.list(), (prev) =>
         removeFilesFromCache(prev, [fileId]),
       );
+      queryClient.setQueryData<InfiniteData<ListFilesResponse>>(
+        queryKeys.files.paginated(),
+        (prev) => updateInfiniteFilesCache(prev, (files) => removeFilesFromCache(files, [fileId])),
+      );
       void invalidateFileDependentQueries(queryClient);
     },
   });
@@ -68,6 +108,11 @@ export function useBulkDeleteFilesMutation() {
       queryClient.setQueryData<FileListItem[]>(queryKeys.files.list(), (prev) =>
         removeFilesFromCache(prev, data.deleted_ids),
       );
+      queryClient.setQueryData<InfiniteData<ListFilesResponse>>(
+        queryKeys.files.paginated(),
+        (prev) =>
+          updateInfiniteFilesCache(prev, (files) => removeFilesFromCache(files, data.deleted_ids)),
+      );
       void invalidateFileDependentQueries(queryClient);
     },
   });
@@ -81,6 +126,11 @@ export function useBulkReprocessFilesMutation() {
     onSuccess: (data) => {
       queryClient.setQueryData<FileListItem[]>(queryKeys.files.list(), (prev) =>
         markFilesQueuedInCache(prev, data.queued_ids),
+      );
+      queryClient.setQueryData<InfiniteData<ListFilesResponse>>(
+        queryKeys.files.paginated(),
+        (prev) =>
+          updateInfiniteFilesCache(prev, (files) => markFilesQueuedInCache(files, data.queued_ids)),
       );
       void invalidateFileDependentQueries(queryClient);
     },

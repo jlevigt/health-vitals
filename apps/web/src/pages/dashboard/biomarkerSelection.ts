@@ -1,7 +1,7 @@
 import type { TrendSeries } from "@health-vitals/contracts";
 import { classifyBiomarker, normalizeBiomarkerToken } from "./healthProfiles";
 
-export type BiomarkerStatusFilter = "all" | "attention";
+export type BiomarkerStatusFilter = "all" | "normal" | "attention";
 
 export const HIDDEN_BIOMARKERS_STORAGE_KEY = "hv_dashboard_hidden_biomarkers";
 
@@ -89,33 +89,40 @@ export interface FilterDashboardSeriesOptions {
   getLabel?: (canonicalName: string) => string;
 }
 
+function matchesStatusFilter(series: TrendSeries, statusFilter: BiomarkerStatusFilter): boolean {
+  if (statusFilter === "all") {
+    return true;
+  }
+  const status = classifyBiomarker(series).status;
+  return statusFilter === "normal" ? status === "normal" : status === "high" || status === "low";
+}
+
+function matchesSearchQuery(
+  series: TrendSeries,
+  queryToken: string,
+  getLabel?: (canonicalName: string) => string,
+): boolean {
+  if (!queryToken) {
+    return true;
+  }
+  const candidates = [
+    getLabel ? getLabel(series.canonical_name) : "",
+    series.canonical_name,
+    series.raw_name ?? "",
+  ];
+  return candidates.some((candidate) => normalizeBiomarkerToken(candidate).includes(queryToken));
+}
+
 export function filterDashboardSeries(
   seriesList: readonly TrendSeries[],
   options: FilterDashboardSeriesOptions,
 ): TrendSeries[] {
   const queryToken = normalizeBiomarkerToken(options.searchQuery.trim());
 
-  return seriesList.filter((series) => {
-    if (options.hiddenBiomarkers.has(series.canonical_name)) {
-      return false;
-    }
-
-    if (options.statusFilter === "attention") {
-      const status = classifyBiomarker(series).status;
-      if (status !== "high" && status !== "low") {
-        return false;
-      }
-    }
-
-    if (!queryToken) {
-      return true;
-    }
-
-    const candidates = [
-      options.getLabel ? options.getLabel(series.canonical_name) : "",
-      series.canonical_name,
-      series.raw_name ?? "",
-    ];
-    return candidates.some((candidate) => normalizeBiomarkerToken(candidate).includes(queryToken));
-  });
+  return seriesList.filter(
+    (series) =>
+      !options.hiddenBiomarkers.has(series.canonical_name) &&
+      matchesStatusFilter(series, options.statusFilter) &&
+      matchesSearchQuery(series, queryToken, options.getLabel),
+  );
 }

@@ -17,7 +17,7 @@ import { invalidateFileDependentQueries } from "@/api/queries";
 import { BrandLogo } from "@/components/brand/BrandLogo";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { UploadModal } from "@/components/UploadModal";
-import { Button } from "@/components/ui";
+import { Button, useDialogFocusTrap } from "@/components/ui";
 import { useAuth } from "@/context/AuthContext";
 import { cn } from "@/utils/cn";
 
@@ -31,12 +31,6 @@ const NAV_ITEMS = [
   { to: "/files", key: "files", icon: FolderOpen },
 ] as const;
 
-const DRAWER_NAV_ITEMS = [
-  { to: "/dashboard", key: "dashboard", icon: LayoutDashboard },
-  { to: "/files", key: "files", icon: FolderOpen },
-  { to: "/reports", key: "reports", icon: FileText },
-] as const;
-
 export const MainLayout: React.FC<MainLayoutProps> = ({ headerActions }) => {
   const { t } = useTranslation("common");
   const { user, logout } = useAuth();
@@ -46,6 +40,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ headerActions }) => {
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [isUploadOpen, setIsUploadOpen] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const drawerRef = useRef<HTMLElement>(null);
   const drawerCloseRef = useRef<HTMLButtonElement>(null);
   const userMenuButtonRef = useRef<HTMLButtonElement>(null);
 
@@ -53,32 +48,26 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ headerActions }) => {
   const userInitial = user?.name?.[0]?.toUpperCase() || user?.email?.[0]?.toUpperCase() || "U";
   const displayName = user?.name?.trim() || user?.email || t("userMenu.account");
 
-  useEffect(() => {
-    if (!isDrawerOpen) {
-      return;
-    }
-    drawerCloseRef.current?.focus();
-  }, [isDrawerOpen]);
+  useDialogFocusTrap({
+    isOpen: isDrawerOpen,
+    containerRef: drawerRef,
+    onClose: () => setIsDrawerOpen(false),
+  });
 
   useEffect(() => {
-    if (!isDrawerOpen && !isUserMenuOpen) {
+    if (!isUserMenuOpen) {
       return;
     }
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") {
         return;
       }
-      if (isDrawerOpen) {
-        setIsDrawerOpen(false);
-        menuButtonRef.current?.focus();
-      } else if (isUserMenuOpen) {
-        setIsUserMenuOpen(false);
-        userMenuButtonRef.current?.focus();
-      }
+      setIsUserMenuOpen(false);
+      userMenuButtonRef.current?.focus();
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isDrawerOpen, isUserMenuOpen]);
+  }, [isUserMenuOpen]);
 
   return (
     <div className="min-h-screen flex flex-col bg-surface">
@@ -107,7 +96,9 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ headerActions }) => {
             to="/dashboard"
             className="shrink-0 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 focus-visible:ring-offset-1"
           >
-            <BrandLogo size="sm" badge={t("brand.workbench")} />
+            <BrandLogo size="sm" showWordmark={false} className="sm:hidden" />
+            <span className="sr-only sm:hidden">{t("brand.name")}</span>
+            <BrandLogo size="sm" badge={t("brand.workbench")} className="hidden sm:inline-flex" />
           </NavLink>
 
           {/* Primary Desktop Navigation */}
@@ -143,10 +134,11 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ headerActions }) => {
             <Button
               size="sm"
               onClick={() => setIsUploadOpen(true)}
-              className="hidden sm:inline-flex gap-1.5 whitespace-nowrap"
+              aria-label={t("nav.uploadPdf")}
+              className="inline-flex gap-1.5 whitespace-nowrap px-2.5 sm:px-3"
             >
               <Upload className="w-3.5 h-3.5 shrink-0" />
-              <span>{t("nav.uploadPdf")}</span>
+              <span className="hidden sm:inline">{t("nav.uploadPdf")}</span>
             </Button>
           )}
 
@@ -196,23 +188,13 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ headerActions }) => {
                     <p className="text-xs font-semibold text-on-surface truncate">
                       {user?.name || t("userMenu.user")}
                     </p>
-                    <p className="text-caption font-mono text-on-surface-variant truncate mt-0.5">
-                      {user?.email}
-                    </p>
+                    {user?.email && (
+                      <p className="text-caption font-mono text-on-surface-variant truncate mt-0.5">
+                        {user.email}
+                      </p>
+                    )}
                   </div>
                   <div className="p-1">
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setIsUserMenuOpen(false);
-                        setIsUploadOpen(true);
-                      }}
-                      className="sm:hidden w-full text-left px-2.5 py-2 rounded-md text-xs font-medium text-on-surface hover:bg-surface-variant transition-colors flex items-center gap-2 cursor-pointer"
-                    >
-                      <Upload className="w-3.5 h-3.5 text-primary" />
-                      {t("nav.uploadPdf")}
-                    </button>
                     <button
                       type="button"
                       role="menuitem"
@@ -244,10 +226,12 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ headerActions }) => {
             className="fixed inset-0 bg-on-surface/45 backdrop-blur-xs cursor-default"
           />
           <aside
+            ref={drawerRef}
             role="dialog"
             aria-modal="true"
             aria-label={t("nav.workspace")}
-            className="relative z-10 w-64 max-w-[82vw] h-full bg-surface-elevated border-r border-outline-variant flex flex-col"
+            tabIndex={-1}
+            className="relative z-10 w-64 max-w-[82vw] h-full bg-surface-elevated border-r border-outline-variant flex flex-col outline-none"
           >
             <div className="h-[52px] px-4 border-b border-outline-variant flex items-center justify-between">
               <BrandLogo size="sm" />
@@ -263,7 +247,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ headerActions }) => {
             </div>
 
             <nav aria-label={t("nav.workspace")} className="p-3 space-y-1 flex-1">
-              {DRAWER_NAV_ITEMS.map((item) => (
+              {NAV_ITEMS.map((item) => (
                 <NavLink
                   key={item.to}
                   to={item.to}

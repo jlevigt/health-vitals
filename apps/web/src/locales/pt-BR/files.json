@@ -3,6 +3,8 @@
   "subtitle": "Gerencie seus documentos enviados e acompanhe o status de processamento.",
   "uploadButton": "Enviar arquivos",
   "refreshButton": "Atualizar",
+  "loadMore": "Carregar mais arquivos",
+  "loadingMore": "Carregando mais...",
   "quickUpload": {
     "title": "Arraste ou selecione laudos em PDF para extrair biomarcadores automaticamente",
     "hint": "Suporta laudos clínicos estruturados e digitalizados até 10 MB",
@@ -92,6 +94,7 @@
     "removeFile": "Remover arquivo",
     "successTitle": "Envio concluído!",
     "successSubtitle": "Seus laudos estão sendo processados.",
-    "uploadFailed": "Falha ao enviar os arquivos. Tente novamente."
+    "uploadFailed": "Falha ao enviar os arquivos. Tente novamente.",
+    "fileUploadFailed": "Falha ao enviar \"{{filename}}\": {{reason}}"
   }
 }

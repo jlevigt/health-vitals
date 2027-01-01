@@ -380,6 +380,8 @@ export const handlers = [
           processed_at: null,
         },
       ],
+      next_cursor: null,
+      has_more: false,
     });
   }),
 
@@ -485,6 +487,20 @@ export const handlers = [
     return HttpResponse.json({
       accessToken: "mock-access-token",
       user: { id: "user-1", name: "Mock User", email: "mock@example.com" },
+    });
+  }),
+
+  http.post(`${API_URL}/v1/auth/password/recovery/request`, async () => {
+    await delay(400);
+    return HttpResponse.json({
+      message: "If an account exists with that email, a recovery link has been sent.",
+    });
+  }),
+
+  http.post(`${API_URL}/v1/auth/password/reset`, async () => {
+    await delay(400);
+    return HttpResponse.json({
+      message: "Password reset successfully.",
     });
   }),
 ];

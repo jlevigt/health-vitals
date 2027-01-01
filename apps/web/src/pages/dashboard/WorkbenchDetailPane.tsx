@@ -198,11 +198,58 @@ export const WorkbenchDetailPane: React.FC<WorkbenchDetailPaneProps> = ({
             </span>
           </div>
 
+          {/* Mobile Stacked History Rows (avoids horizontal clipping on < sm) */}
+          <ul className="sm:hidden divide-y divide-outline-variant/70 max-h-[260px] overflow-y-auto">
+            {historyRows.map((row) => {
+              const RowStatusIcon = STATUS_ICONS[row.status];
+              const rowTone = getClinicalStatusTone(row.status);
+              const deltaText =
+                row.previousValue !== null ? formatDelta(row.point.value, row.previousValue) : null;
+
+              return (
+                <li
+                  key={`mob-${row.point.report_id ?? row.point.date}-${row.point.date}-${row.point.value}`}
+                  className="px-3.5 py-2.5 flex items-start justify-between gap-3"
+                >
+                  <div className="min-w-0 space-y-0.5">
+                    <p className="font-mono text-xs font-semibold text-on-surface tabular-nums">
+                      {formatFullDate(row.point.date, locale)}
+                    </p>
+                    <p className="text-caption text-on-surface-variant truncate">
+                      {row.point.lab_name || "—"}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-col items-end gap-1 shrink-0">
+                    <div className="flex items-baseline gap-1.5">
+                      <span className="font-mono text-xs font-bold text-on-surface tabular-nums">
+                        {formatNumericValue(row.point.value)}
+                        {series.unit ? (
+                          <span className="ml-0.5 font-normal text-on-surface-variant">
+                            {series.unit}
+                          </span>
+                        ) : null}
+                      </span>
+                      {deltaText && (
+                        <span className="font-mono text-caption text-on-surface-variant tabular-nums">
+                          {deltaText}
+                        </span>
+                      )}
+                    </div>
+                    <Badge tone={rowTone} icon={<RowStatusIcon className="w-3 h-3 shrink-0" />}>
+                      {t(`profiles.status.${row.status}`)}
+                    </Badge>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+
           <section
             aria-label={t("chart.historyTitle")}
             // biome-ignore lint/a11y/noNoninteractiveTabindex: Required by axe-core scrollable-region-focusable (WCAG 2.1.1) for keyboard access to overflow-x tables
             tabIndex={0}
-            className="max-h-[230px] overflow-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/30"
+            className="hidden sm:block max-h-[230px] overflow-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/30"
           >
             <table className="w-full text-left border-collapse text-xs">
               <thead className="sticky top-0 z-10 bg-surface">

@@ -60,7 +60,11 @@ async function renderFilesPage(language: SupportedLanguage = "en-US") {
 
 describe("FilesPage bulk selection and actions", () => {
   beforeEach(() => {
-    spyOn(filesApi, "listFiles").mockResolvedValue([...SAMPLE_FILES]);
+    spyOn(filesApi, "listFilesPage").mockResolvedValue({
+      files: [...SAMPLE_FILES],
+      next_cursor: null,
+      has_more: false,
+    });
   });
 
   it("supports row selection, indeterminate select-all state, and clearing selection", async () => {
@@ -109,7 +113,11 @@ describe("FilesPage bulk selection and actions", () => {
     expect(view.getByRole("dialog")).toBeTruthy();
     expect(view.getByText("Delete selected files?")).toBeTruthy();
 
-    const listSpy = spyOn(filesApi, "listFiles").mockResolvedValue([]);
+    const listSpy = spyOn(filesApi, "listFilesPage").mockResolvedValue({
+      files: [],
+      next_cursor: null,
+      has_more: false,
+    });
     await user.click(view.getByRole("button", { name: "Delete" }));
 
     await waitFor(() => {
@@ -136,10 +144,11 @@ describe("FilesPage bulk selection and actions", () => {
     expect(view.getByRole("dialog")).toBeTruthy();
     expect(view.getByText("Reprocess selected files?")).toBeTruthy();
 
-    const listSpy = spyOn(filesApi, "listFiles").mockResolvedValue([
-      { ...SAMPLE_FILES[0], status: "QUEUED", processed_at: null },
-      SAMPLE_FILES[1],
-    ]);
+    const listSpy = spyOn(filesApi, "listFilesPage").mockResolvedValue({
+      files: [{ ...SAMPLE_FILES[0], status: "QUEUED", processed_at: null }, SAMPLE_FILES[1]],
+      next_cursor: null,
+      has_more: false,
+    });
     await user.click(view.getByRole("button", { name: "Reprocess" }));
 
     await waitFor(() => {
@@ -162,10 +171,11 @@ describe("FilesPage bulk selection and actions", () => {
       await view.findByText("Extraction failed. Try reprocessing or uploading a clearer PDF."),
     ).toBeTruthy();
 
-    const listSpy = spyOn(filesApi, "listFiles").mockResolvedValue([
-      SAMPLE_FILES[0],
-      { ...SAMPLE_FILES[1], status: "QUEUED", processed_at: null },
-    ]);
+    const listSpy = spyOn(filesApi, "listFilesPage").mockResolvedValue({
+      files: [SAMPLE_FILES[0], { ...SAMPLE_FILES[1], status: "QUEUED", processed_at: null }],
+      next_cursor: null,
+      has_more: false,
+    });
     await user.click(view.getByRole("button", { name: "Reprocess file: glucose-panel.pdf" }));
 
     await waitFor(() => {
@@ -174,5 +184,34 @@ describe("FilesPage bulk selection and actions", () => {
     expect(await view.findByText("1 file queued for reprocessing.")).toBeTruthy();
     listSpy.mockRestore();
     bulkReprocessSpy.mockRestore();
+  });
+
+  it("loads additional cursor-paginated pages via Load more files", async () => {
+    const page2File: FileListItem = {
+      id: "33333333-3333-4333-8333-333333333333",
+      filename: "thyroid-panel.pdf",
+      status: "SUCCEEDED",
+      created_at: "2026-10-01T12:00:00.000Z",
+      processed_at: "2026-10-01T12:01:00.000Z",
+    };
+
+    const pageSpy = spyOn(filesApi, "listFilesPage").mockImplementation(async (params) => {
+      if (params?.cursor === "cursor-page-2") {
+        return { files: [page2File], next_cursor: null, has_more: false };
+      }
+      return { files: [...SAMPLE_FILES], next_cursor: "cursor-page-2", has_more: true };
+    });
+
+    const user = createUser();
+    const view = await renderFilesPage();
+
+    expect(await view.findByText("lipid-panel.pdf")).toBeTruthy();
+    const loadMoreBtn = await view.findByRole("button", { name: "Load more files" });
+    await user.click(loadMoreBtn);
+
+    expect(await view.findByText("thyroid-panel.pdf")).toBeTruthy();
+    expect(pageSpy).toHaveBeenCalledWith({ cursor: "cursor-page-2" });
+    expect(view.queryByRole("button", { name: "Load more files" })).toBeNull();
+    pageSpy.mockRestore();
   });
 });

@@ -4,6 +4,7 @@
   "totalReports": "Total de laudos",
   "searchLabel": "Buscar laudos laboratoriais",
   "searchPlaceholder": "Filtrar por arquivo ou laboratório...",
+  "clearSearch": "Limpar busca",
   "table": {
     "reportName": "Nome do laudo",
     "date": "Data",
@@ -29,6 +30,11 @@
     "normal": "Normal",
     "high": "Elevado",
     "low": "Baixo"
+  },
+  "filteredEmpty": {
+    "title": "Nenhum laudo corresponde à busca",
+    "subtitle": "Tente ajustar o filtro por nome de arquivo ou laboratório.",
+    "clearCta": "Limpar busca"
   },
   "empty": {
     "title": "Nenhum laudo encontrado",

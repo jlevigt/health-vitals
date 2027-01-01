@@ -137,6 +137,15 @@ describe("filterDashboardSeries", () => {
     expect(result.map((s) => s.canonical_name)).toEqual(["ldl_cholesterol", "hemoglobin"]);
   });
 
+  it("filters to in-range (normal) biomarkers when statusFilter is normal", () => {
+    const result = filterDashboardSeries(sample, {
+      hiddenBiomarkers: new Set(),
+      statusFilter: "normal",
+      searchQuery: "",
+    });
+    expect(result.map((s) => s.canonical_name)).toEqual(["hdl_cholesterol", "uric_acid"]);
+  });
+
   it("filters to out-of-range (high/low) biomarkers when statusFilter is attention", () => {
     const result = filterDashboardSeries(sample, {
       hiddenBiomarkers: new Set(),

@@ -22,7 +22,7 @@ import {
   useBulkDeleteFilesMutation,
   useBulkReprocessFilesMutation,
   useDeleteFileMutation,
-  useFilesQuery,
+  useFilesInfiniteQuery,
 } from "@/api/queries";
 import { SortButton } from "@/components/SortButton";
 import { UploadModal } from "@/components/UploadModal";
@@ -419,10 +419,30 @@ const FilesTableBody: React.FC<FilesTableBodyProps> = ({
   );
 };
 
+const MOBILE_SELECT_ALL_ID = "files-mobile-select-all";
+
+const LoadMoreFilesFooter: React.FC<{
+  hasNextPage: boolean;
+  isFetchingNextPage: boolean;
+  onLoadMore: () => void;
+}> = ({ hasNextPage, isFetchingNextPage, onLoadMore }) => {
+  const { t } = useTranslation("files");
+  if (!hasNextPage) {
+    return null;
+  }
+  return (
+    <div className="px-5 sm:px-6 py-3 border-t border-outline-variant bg-surface flex justify-center">
+      <Button variant="secondary" size="sm" loading={isFetchingNextPage} onClick={onLoadMore}>
+        {isFetchingNextPage ? t("loadingMore") : t("loadMore")}
+      </Button>
+    </div>
+  );
+};
+
 export const FilesPage: React.FC = () => {
   const { t, i18n } = useTranslation(["files", "common"]);
   const queryClient = useQueryClient();
-  const filesQuery = useFilesQuery();
+  const filesQuery = useFilesInfiniteQuery();
   const deleteFileMutation = useDeleteFileMutation();
   const bulkDeleteMutation = useBulkDeleteFilesMutation();
   const bulkReprocessMutation = useBulkReprocessFilesMutation();
@@ -443,7 +463,10 @@ export const FilesPage: React.FC = () => {
   const [bulkFeedback, setBulkFeedback] = useState<BulkFeedback | null>(null);
 
   const locale = i18n.language || "pt-BR";
-  const files = filesQuery.data ?? [];
+  const files = useMemo(
+    () => filesQuery.data?.pages.flatMap((page) => page.files) ?? [],
+    [filesQuery.data],
+  );
   const loading = filesQuery.isPending;
   const hasError = filesQuery.isError;
   const deleting = deleteFileMutation.isPending;
@@ -615,7 +638,9 @@ export const FilesPage: React.FC = () => {
           <h1 className="font-display text-xl sm:text-2xl font-bold text-on-surface tracking-tight">
             {t("files:title")}
           </h1>
-          <p className="text-xs sm:text-sm text-on-surface-variant">{t("files:subtitle")}</p>
+          <p className="text-xs sm:text-sm text-on-surface-variant text-pretty">
+            {t("files:subtitle")}
+          </p>
         </div>
 
         <div className="flex items-center gap-2 self-start sm:self-auto">
@@ -714,12 +739,16 @@ export const FilesPage: React.FC = () => {
       <div className="bg-surface-elevated rounded-lg border border-outline-variant shadow-card overflow-hidden">
         {/* Column Headers */}
         <div
-          className={`${showSelectionControls ? "flex" : "hidden"} sm:grid ${TABLE_GRID_CLASS} gap-3 sm:gap-4 px-5 py-2.5 border-b border-outline-variant bg-surface-variant text-caption font-semibold text-on-surface-variant uppercase tracking-wider items-center`}
+          className={`${showSelectionControls ? "flex" : "hidden"} sm:grid ${TABLE_GRID_CLASS} gap-3 sm:gap-4 px-5 sm:px-6 py-2.5 border-b border-outline-variant bg-surface-variant text-caption font-semibold text-on-surface-variant uppercase tracking-wider items-center`}
         >
           <div className="flex items-center gap-2">
             {showSelectionControls && (
-              <>
+              <label
+                htmlFor={MOBILE_SELECT_ALL_ID}
+                className="flex items-center gap-2 cursor-pointer"
+              >
                 <SelectAllCheckbox
+                  id={MOBILE_SELECT_ALL_ID}
                   allSelected={selectionState.allSelected}
                   isIndeterminate={selectionState.isIndeterminate}
                   onChange={handleToggleSelectAll}
@@ -727,7 +756,7 @@ export const FilesPage: React.FC = () => {
                 <span className="sm:hidden normal-case tracking-normal text-xs font-medium">
                   {t("files:bulk.selectAll")}
                 </span>
-              </>
+              </label>
             )}
           </div>
           <div className="hidden sm:block">
@@ -768,6 +797,14 @@ export const FilesPage: React.FC = () => {
           onReprocessFile={(file) => void handleReprocessSingleFile(file)}
           onRequestDelete={handleRequestDelete}
         />
+
+        {!loading && !hasError && (
+          <LoadMoreFilesFooter
+            hasNextPage={filesQuery.hasNextPage}
+            isFetchingNextPage={filesQuery.isFetchingNextPage}
+            onLoadMore={() => void filesQuery.fetchNextPage()}
+          />
+        )}
       </div>
 
       <UploadModal

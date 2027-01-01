@@ -19,7 +19,7 @@ import { Link } from "react-router-dom";
 import { useDashboardQuery, useFilesQuery } from "@/api/queries";
 import { ChartFocusModal } from "@/components/ChartFocusModal";
 import { formatFallbackBiomarkerName } from "@/components/TrendChart";
-import { Button, buttonVariants } from "@/components/ui";
+import { Button, buttonVariants, useDialogFocusTrap } from "@/components/ui";
 import { cn } from "@/utils/cn";
 import { getLocalizedApiError } from "@/utils/errors";
 import { BiomarkerSelectorModal } from "./BiomarkerSelectorModal";
@@ -126,6 +126,7 @@ export const DashboardContent: React.FC<DashboardContentProps> = ({
 }) => {
   const { t } = useTranslation("dashboard");
   const [isMobileIndexOpen, setIsMobileIndexOpen] = useState(false);
+  const mobileSheetRef = useRef<HTMLDivElement>(null);
 
   const getLabel = useCallback(
     (canonicalName: string) =>
@@ -135,18 +136,11 @@ export const DashboardContent: React.FC<DashboardContentProps> = ({
     [t],
   );
 
-  useEffect(() => {
-    if (!isMobileIndexOpen) {
-      return;
-    }
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setIsMobileIndexOpen(false);
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isMobileIndexOpen]);
+  useDialogFocusTrap({
+    isOpen: isMobileIndexOpen,
+    containerRef: mobileSheetRef,
+    onClose: () => setIsMobileIndexOpen(false),
+  });
 
   if (loading) {
     return (
@@ -287,10 +281,12 @@ export const DashboardContent: React.FC<DashboardContentProps> = ({
               className="fixed inset-0 bg-on-surface/45 backdrop-blur-xs cursor-default"
             />
             <div
+              ref={mobileSheetRef}
               role="dialog"
               aria-modal="true"
               aria-label={t("profiles.title")}
-              className="relative z-10 w-full max-w-[360px] h-full bg-surface-elevated border-r border-outline-variant flex flex-col overflow-hidden"
+              tabIndex={-1}
+              className="relative z-10 w-full max-w-[360px] h-full bg-surface-elevated border-r border-outline-variant flex flex-col overflow-hidden outline-none"
             >
               <div className="h-[48px] px-3.5 border-b border-outline-variant bg-surface-variant flex items-center justify-between shrink-0">
                 <span className="font-display text-sm font-bold text-on-surface">
@@ -490,8 +486,8 @@ export const DashboardPage: React.FC = () => {
               className={cn(
                 "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30",
                 statusFilter === "all"
-                  ? "bg-primary-soft border-primary-container text-on-primary-container"
-                  : "bg-surface-elevated border-outline-variant text-on-surface-variant hover:bg-surface-variant",
+                  ? "bg-primary-soft border-primary text-on-primary-container font-semibold"
+                  : "bg-surface-elevated border-outline-variant text-on-surface-variant hover:bg-surface-variant hover:text-on-surface",
               )}
             >
               <TrendingUp className="w-3.5 h-3.5 text-primary shrink-0" />
@@ -499,13 +495,21 @@ export const DashboardPage: React.FC = () => {
               <span className="font-mono font-bold tabular-nums">{summary.tracked}</span>
             </button>
 
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-success-container border border-success-border text-xs">
+            <button
+              type="button"
+              aria-pressed={statusFilter === "normal"}
+              onClick={() => setStatusFilter((prev) => (prev === "normal" ? "all" : "normal"))}
+              className={cn(
+                "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-success/30",
+                statusFilter === "normal"
+                  ? "bg-success-container border-success text-on-success-container font-semibold"
+                  : "bg-surface-elevated border-outline-variant text-on-surface-variant hover:bg-surface-variant hover:text-on-surface",
+              )}
+            >
               <CheckCircle2 className="w-3.5 h-3.5 text-success shrink-0" />
-              <span className="text-on-success-container">{t("summary.inRange")}</span>
-              <span className="font-mono font-bold text-on-success-container tabular-nums">
-                {summary.inRange}
-              </span>
-            </div>
+              <span>{t("summary.inRange")}</span>
+              <span className="font-mono font-bold tabular-nums">{summary.inRange}</span>
+            </button>
 
             <button
               type="button"
@@ -515,10 +519,9 @@ export const DashboardPage: React.FC = () => {
               }
               className={cn(
                 "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-error/30",
-                summary.outOfRange > 0
-                  ? "bg-error-container border-error-border text-on-error-container"
-                  : "bg-surface-elevated border-outline-variant text-on-surface-variant",
-                statusFilter === "attention" && "ring-2 ring-error/25",
+                statusFilter === "attention"
+                  ? "bg-error-container border-error text-on-error-container font-semibold"
+                  : "bg-surface-elevated border-outline-variant text-on-surface-variant hover:bg-surface-variant hover:text-on-surface",
               )}
             >
               <AlertTriangle

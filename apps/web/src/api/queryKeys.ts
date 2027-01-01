@@ -12,6 +12,7 @@ export const queryKeys = {
   files: {
     all: ["files"] as const,
     list: () => [...queryKeys.files.all, "list"] as const,
+    paginated: () => [...queryKeys.files.all, "paginated"] as const,
   },
   reports: {
     all: ["reports"] as const,

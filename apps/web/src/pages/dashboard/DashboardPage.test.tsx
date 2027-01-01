@@ -285,6 +285,11 @@ describe("DashboardPage (Biomarker Workbench)", () => {
     expect(view.getByRole("heading", { level: 2, name: "ALT (SGPT)" })).toBeTruthy();
     expect(view.getByText("Hepatic_Nov_2026.pdf")).toBeTruthy();
 
+    // Filter to in-range markers via the interactive In Range pill
+    await user.click(view.getByRole("button", { name: /In Range/i }));
+    expect(view.queryByText("LDL Cholesterol")).toBeNull();
+    expect(view.getByRole("button", { name: /In range only/i })).toBeTruthy();
+
     // Filter to out-of-range markers only via the interactive summary pill
     await user.click(view.getByRole("button", { name: /Out of Range/i }));
     expect(view.queryByText("HDL Cholesterol")).toBeNull();

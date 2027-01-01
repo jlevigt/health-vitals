@@ -12,6 +12,7 @@ export interface BulkFeedback {
 }
 
 interface SelectAllCheckboxProps {
+  id?: string;
   allSelected: boolean;
   isIndeterminate: boolean;
   disabled?: boolean;
@@ -19,6 +20,7 @@ interface SelectAllCheckboxProps {
 }
 
 export const SelectAllCheckbox: React.FC<SelectAllCheckboxProps> = ({
+  id,
   allSelected,
   isIndeterminate,
   disabled = false,
@@ -36,6 +38,7 @@ export const SelectAllCheckbox: React.FC<SelectAllCheckboxProps> = ({
   return (
     <input
       ref={inputRef}
+      id={id}
       type="checkbox"
       checked={allSelected}
       aria-checked={isIndeterminate ? "mixed" : allSelected}

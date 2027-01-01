@@ -4,6 +4,7 @@
   "totalReports": "Total reports",
   "searchLabel": "Search lab reports",
   "searchPlaceholder": "Filter by filename or lab...",
+  "clearSearch": "Clear search",
   "table": {
     "reportName": "Report Name",
     "date": "Date",
@@ -29,6 +30,11 @@
     "normal": "Normal",
     "high": "High",
     "low": "Low"
+  },
+  "filteredEmpty": {
+    "title": "No matching reports",
+    "subtitle": "Try adjusting your filename or laboratory filter.",
+    "clearCta": "Clear search"
   },
   "empty": {
     "title": "No reports found",

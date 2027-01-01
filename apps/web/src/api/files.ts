@@ -77,7 +77,7 @@ export const filesApi = {
       method: "PUT",
       body: file,
       headers: {
-        "Content-Type": file.type,
+        "Content-Type": file.type || "application/pdf",
       },
     });
 

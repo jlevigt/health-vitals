@@ -176,6 +176,10 @@ export const UploadModal: React.FC<UploadModalProps> = ({
     if (uploading) {
       return;
     }
+    const hadUploadedFiles = queuedFiles.some((entry) => entry.status === "uploaded");
+    if (hadUploadedFiles) {
+      onUploadComplete();
+    }
     resetState();
     onClose();
   };
@@ -255,6 +259,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
     setUploading(true);
     setError(null);
     let currentFileId: string | null = null;
+    let currentFileName: string | null = null;
 
     try {
       const { files: uploadConfigs } = await filesApi.getUploadUrls(
@@ -269,6 +274,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
         const entry = pendingEntries[i];
         const config = uploadConfigs[i];
         currentFileId = entry.id;
+        currentFileName = entry.file.name;
 
         setQueuedFiles((prev) =>
           prev.map((item) => (item.id === entry.id ? { ...item, status: "uploading" } : item)),
@@ -295,7 +301,12 @@ export const UploadModal: React.FC<UploadModalProps> = ({
           prev.map((item) => (item.id === currentFileId ? { ...item, status: "failed" } : item)),
         );
       }
-      setError(getLocalizedApiError(err, t, "files:uploadModal.uploadFailed"));
+      const reason = getLocalizedApiError(err, t, "files:uploadModal.uploadFailed");
+      setError(
+        currentFileName
+          ? t("files:uploadModal.fileUploadFailed", { filename: currentFileName, reason })
+          : reason,
+      );
       setUploading(false);
     }
   };

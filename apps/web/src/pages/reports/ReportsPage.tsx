@@ -11,6 +11,7 @@ import {
   FolderUp,
   RefreshCw,
   Search,
+  X,
 } from "lucide-react";
 import type React from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -67,8 +68,11 @@ interface ReportsListBodyProps {
   hasError: boolean;
   errorMessage?: string;
   reports: Report[];
+  totalReportsCount: number;
+  hasActiveSearch: boolean;
   expandedReportId: string | null;
   onRetry: () => void;
+  onClearSearch: () => void;
   onToggleReport: (reportId: string) => void;
 }
 
@@ -77,8 +81,11 @@ const ReportsListBody: React.FC<ReportsListBodyProps> = ({
   hasError,
   errorMessage,
   reports,
+  totalReportsCount,
+  hasActiveSearch,
   expandedReportId,
   onRetry,
+  onClearSearch,
   onToggleReport,
 }) => {
   const { t } = useTranslation(["reports", "common"]);
@@ -132,9 +139,30 @@ const ReportsListBody: React.FC<ReportsListBodyProps> = ({
   }
 
   if (reports.length === 0) {
+    if (totalReportsCount > 0 && hasActiveSearch) {
+      return (
+        <div className="p-12 text-center flex flex-col items-center space-y-4">
+          <div className="w-12 h-12 rounded-lg bg-surface-variant border border-outline-variant text-on-surface-variant flex items-center justify-center">
+            <Search className="w-5 h-5" />
+          </div>
+          <div className="space-y-1">
+            <h2 className="font-display text-base font-bold text-on-surface">
+              {t("reports:filteredEmpty.title")}
+            </h2>
+            <p className="text-sm text-on-surface-variant max-w-sm">
+              {t("reports:filteredEmpty.subtitle")}
+            </p>
+          </div>
+          <Button variant="secondary" onClick={onClearSearch}>
+            {t("reports:filteredEmpty.clearCta")}
+          </Button>
+        </div>
+      );
+    }
+
     return (
       <div className="p-12 text-center flex flex-col items-center space-y-4">
-        <div className="w-12 h-12 rounded-2xl bg-primary-soft border border-primary-container text-primary flex items-center justify-center">
+        <div className="w-12 h-12 rounded-lg bg-primary-soft border border-primary-container text-primary flex items-center justify-center">
           <FileText className="w-6 h-6" />
         </div>
         <div className="space-y-1">
@@ -245,6 +273,12 @@ export const ReportsPage: React.FC = () => {
   const showMobileSort = hasLoadedReports && sortedReports.length > 1;
   const showPagination = hasLoadedReports && totalPages > 1;
 
+  const hasActiveSearch = searchQuery.trim().length > 0;
+  const handleClearSearch = () => {
+    setSearchQuery("");
+    setCurrentPage(1);
+  };
+
   return (
     <div className="max-w-[1120px] mx-auto flex flex-col space-y-4 pb-6">
       {/* Page Header */}
@@ -253,7 +287,9 @@ export const ReportsPage: React.FC = () => {
           <h1 className="font-display text-xl sm:text-2xl font-bold text-on-surface tracking-tight">
             {t("reports:title")}
           </h1>
-          <p className="text-xs sm:text-sm text-on-surface-variant">{t("reports:subtitle")}</p>
+          <p className="text-xs sm:text-sm text-on-surface-variant text-pretty">
+            {t("reports:subtitle")}
+          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
@@ -272,8 +308,21 @@ export const ReportsPage: React.FC = () => {
                 }}
                 aria-label={t("reports:searchLabel")}
                 placeholder={t("reports:searchPlaceholder")}
-                className="w-full pl-8 pr-2.5 py-1.5 text-xs rounded-md border border-outline-variant bg-surface-elevated text-on-surface placeholder:text-on-surface-variant focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+                className={cn(
+                  "w-full pl-8 py-1.5 text-xs rounded-md border border-outline-variant bg-surface-elevated text-on-surface placeholder:text-on-surface-variant focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30",
+                  searchQuery.length > 0 ? "pr-7" : "pr-2.5",
+                )}
               />
+              {searchQuery.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleClearSearch}
+                  aria-label={t("reports:clearSearch")}
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 p-0.5 rounded-sm text-on-surface-variant hover:text-on-surface hover:bg-surface-variant transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
           )}
 
@@ -281,7 +330,7 @@ export const ReportsPage: React.FC = () => {
             <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-md bg-surface-elevated border border-outline-variant text-xs text-on-surface-variant">
               <span>{t("reports:totalReports")}</span>
               <span className="font-mono font-bold text-on-surface tabular-nums">
-                {reports.length}
+                {hasActiveSearch ? `${filteredReports.length}/${reports.length}` : reports.length}
               </span>
             </div>
           )}
@@ -375,8 +424,11 @@ export const ReportsPage: React.FC = () => {
               : undefined
           }
           reports={currentReports}
+          totalReportsCount={reports.length}
+          hasActiveSearch={hasActiveSearch}
           expandedReportId={expandedReportId}
           onRetry={() => void reportsQuery.refetch()}
+          onClearSearch={handleClearSearch}
           onToggleReport={toggleReport}
         />
 

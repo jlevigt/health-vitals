@@ -91,61 +91,62 @@ export const WorkbenchIndexPane: React.FC<WorkbenchIndexPaneProps> = ({
       {/* Index Header */}
       <div className="px-3 py-2.5 bg-surface-variant border-b border-outline-variant space-y-2 shrink-0">
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <h2
-              id={embeddedInSheet ? undefined : "health-profiles-heading"}
-              className="font-display text-sm font-bold text-on-surface truncate"
-            >
-              {t("profiles.title")}
-            </h2>
-            <span className="inline-flex items-center px-1.5 py-0.5 rounded-sm bg-surface-elevated border border-outline-variant font-mono text-caption font-semibold text-on-surface-variant tabular-nums shrink-0">
-              {seriesList.length}/{totalCount}
-            </span>
-          </div>
-
-          <button
-            type="button"
-            onClick={onOpenSelector}
-            className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md border border-outline-variant bg-surface-elevated hover:bg-surface text-xs font-semibold text-on-surface transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+          <h2
+            id={embeddedInSheet ? undefined : "health-profiles-heading"}
+            className="font-display text-sm font-bold text-on-surface truncate"
           >
-            <SlidersHorizontal className="w-3.5 h-3.5 text-primary" />
-            <span>{t("controls.selectMarkers")}</span>
-            {hiddenInCurrentView > 0 && (
-              <span className="px-1 rounded-sm bg-warning-container text-on-warning-container font-mono text-caption tabular-nums">
-                {hiddenInCurrentView}
-              </span>
-            )}
-          </button>
+            {t("profiles.title")}
+          </h2>
+          <span className="inline-flex items-center px-1.5 py-0.5 rounded-sm bg-surface-elevated border border-outline-variant font-mono text-caption font-semibold text-on-surface-variant tabular-nums shrink-0">
+            {seriesList.length}/{totalCount}
+          </span>
         </div>
 
-        {/* Search & Active Attention Filter Chip */}
+        {/* Search & Select Markers */}
         <div className="space-y-1.5">
-          <div className="relative">
-            <Search
-              aria-hidden="true"
-              className="w-3.5 h-3.5 text-on-surface-variant absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
-            />
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={(event) => onSearchChange(event.target.value)}
-              aria-label={t("controls.searchLabel")}
-              placeholder={t("controls.searchPlaceholder")}
-              className={cn(
-                "w-full pl-8 py-1.5 text-xs rounded-md border border-outline-variant bg-surface-elevated text-on-surface placeholder:text-on-surface-variant focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30",
-                searchQuery.length > 0 ? "pr-7" : "pr-2.5",
+          <div className="flex items-center gap-1.5">
+            <div className="relative flex-1 min-w-0">
+              <Search
+                aria-hidden="true"
+                className="w-3.5 h-3.5 text-on-surface-variant absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+              />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(event) => onSearchChange(event.target.value)}
+                aria-label={t("controls.searchLabel")}
+                placeholder={t("controls.searchPlaceholder")}
+                className={cn(
+                  "w-full pl-8 py-1.5 text-xs rounded-md border border-outline-variant bg-surface-elevated text-on-surface placeholder:text-on-surface-variant focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30",
+                  searchQuery.length > 0 ? "pr-7" : "pr-2.5",
+                )}
+              />
+              {searchQuery.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onSearchChange("")}
+                  aria-label={t("controls.clearSearch")}
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 p-0.5 rounded-sm text-on-surface-variant hover:text-on-surface hover:bg-surface-variant transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
               )}
-            />
-            {searchQuery.length > 0 && (
-              <button
-                type="button"
-                onClick={() => onSearchChange("")}
-                aria-label={t("controls.clearSearch")}
-                className="absolute right-1.5 top-1/2 -translate-y-1/2 p-0.5 rounded-sm text-on-surface-variant hover:text-on-surface hover:bg-surface-variant transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
+            </div>
+
+            <button
+              type="button"
+              onClick={onOpenSelector}
+              title={t("controls.selectMarkers")}
+              aria-label={t("controls.selectMarkers")}
+              className="inline-flex items-center gap-1 px-2 py-1.5 rounded-md border border-outline-variant bg-surface-elevated hover:bg-surface text-xs font-semibold text-on-surface transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5 text-primary shrink-0" />
+              {hiddenInCurrentView > 0 && (
+                <span className="px-1 rounded-sm bg-warning-container text-on-warning-container font-mono text-caption tabular-nums">
+                  {hiddenInCurrentView}
+                </span>
+              )}
+            </button>
           </div>
 
           {statusFilter === "attention" && (
@@ -156,6 +157,18 @@ export const WorkbenchIndexPane: React.FC<WorkbenchIndexPaneProps> = ({
             >
               <AlertTriangle className="w-3 h-3 shrink-0" />
               <span>{t("workbench.clearAttentionFilter")}</span>
+              <X className="w-3 h-3 shrink-0" />
+            </button>
+          )}
+
+          {statusFilter === "normal" && (
+            <button
+              type="button"
+              onClick={() => onStatusFilterChange("all")}
+              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-sm bg-success-container border border-success-border text-caption font-semibold text-on-success-container hover:bg-success-container/80 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-success/30"
+            >
+              <CheckCircle2 className="w-3 h-3 shrink-0" />
+              <span>{t("workbench.clearNormalFilter")}</span>
               <X className="w-3 h-3 shrink-0" />
             </button>
           )}

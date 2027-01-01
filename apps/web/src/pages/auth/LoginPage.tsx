@@ -28,6 +28,34 @@ function getLocationMessage(state: unknown): string | null {
   return null;
 }
 
+function getAuthRedirectReason(state: unknown): string | null {
+  if (typeof state === "object" && state !== null && "reason" in state) {
+    const value = (state as { reason?: unknown }).reason;
+    if (typeof value === "string") {
+      return value;
+    }
+  }
+  return null;
+}
+
+function getSafeRedirectTarget(state: unknown): string {
+  if (typeof state !== "object" || state === null || !("from" in state)) {
+    return "/dashboard";
+  }
+  const from = (state as { from?: unknown }).from;
+  if (typeof from !== "object" || from === null) {
+    return "/dashboard";
+  }
+  const loc = from as { pathname?: unknown; search?: unknown; hash?: unknown };
+  const pathname = typeof loc.pathname === "string" ? loc.pathname : "";
+  if (!pathname.startsWith("/") || pathname.startsWith("//") || pathname === "/login") {
+    return "/dashboard";
+  }
+  const search = typeof loc.search === "string" ? loc.search : "";
+  const hash = typeof loc.hash === "string" ? loc.hash : "";
+  return `${pathname}${search}${hash}`;
+}
+
 export const LoginPage: React.FC = () => {
   const { t } = useTranslation("auth");
   const emailId = useId();
@@ -43,6 +71,8 @@ export const LoginPage: React.FC = () => {
   const { login } = useAuth();
 
   const successMessage = getLocationMessage(location.state);
+  const authRedirectReason = getAuthRedirectReason(location.state);
+  const redirectTarget = getSafeRedirectTarget(location.state);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -53,7 +83,7 @@ export const LoginPage: React.FC = () => {
       const response = await api.post<LoginResponse>("/v1/auth/login", { email, password });
       const { accessToken, user } = response.data;
       login(accessToken, user);
-      navigate("/dashboard");
+      navigate(redirectTarget, { replace: true });
     } catch (err: unknown) {
       setError(getLocalizedApiError(err, t, "login.invalidCredentials"));
     } finally {
@@ -68,13 +98,23 @@ export const LoginPage: React.FC = () => {
           <h1 className="font-display text-2xl font-bold text-on-surface tracking-tight">
             {t("login.title")}
           </h1>
-          <p className="text-sm text-on-surface-variant">{t("login.subtitle")}</p>
+          <p className="text-sm text-on-surface-variant text-pretty">{t("login.subtitle")}</p>
         </div>
+
+        {authRedirectReason === "auth_required" && !successMessage && !error && (
+          <div
+            role="status"
+            className="flex items-start gap-2.5 rounded-md bg-primary-soft border border-primary-container px-3.5 py-3 text-sm text-on-primary-container"
+          >
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-primary" />
+            <span>{t("login.signInRequiredNotice")}</span>
+          </div>
+        )}
 
         {successMessage && !error && (
           <div
             role="status"
-            className="flex items-start gap-2.5 rounded-xl bg-success-container border border-success-border px-3.5 py-3 text-sm text-on-success-container"
+            className="flex items-start gap-2.5 rounded-md bg-success-container border border-success-border px-3.5 py-3 text-sm text-on-success-container"
           >
             <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-success" />
             <span>{successMessage}</span>
@@ -84,7 +124,7 @@ export const LoginPage: React.FC = () => {
         {error && (
           <div
             role="alert"
-            className="flex items-start gap-2.5 rounded-xl bg-error-container border border-error-border px-3.5 py-3 text-sm text-on-error-container"
+            className="flex items-start gap-2.5 rounded-md bg-error-container border border-error-border px-3.5 py-3 text-sm text-on-error-container"
           >
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-error" />
             <span>{error}</span>
@@ -114,9 +154,17 @@ export const LoginPage: React.FC = () => {
           </div>
 
           <div className="space-y-1.5">
-            <label htmlFor={passwordId} className="block text-sm font-medium text-on-surface">
-              {t("login.passwordLabel")}
-            </label>
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor={passwordId} className="block text-sm font-medium text-on-surface">
+                {t("login.passwordLabel")}
+              </label>
+              <Link
+                to="/forgot-password"
+                className="text-xs font-semibold text-primary hover:text-primary-hover hover:underline transition-colors rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+              >
+                {t("login.forgotPasswordLink")}
+              </Link>
+            </div>
             <Input
               id={passwordId}
               type={showPassword ? "text" : "password"}
@@ -136,6 +184,7 @@ export const LoginPage: React.FC = () => {
                   variant="ghost"
                   size="icon"
                   onClick={() => setShowPassword((prev) => !prev)}
+                  aria-pressed={showPassword}
                   aria-label={showPassword ? t("login.hidePassword") : t("login.showPassword")}
                   className="p-1.5"
                 >
