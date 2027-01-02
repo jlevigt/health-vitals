@@ -12,7 +12,7 @@ function buildFakeJwt(sub: string): string {
 }
 
 function AuthConsumer() {
-  const { user, loading, login, logout } = useAuth();
+  const { user, loading, signedOutVoluntarily, login, logout } = useAuth();
   if (loading) {
     return <div>loading</div>;
   }
@@ -21,6 +21,7 @@ function AuthConsumer() {
       <span data-testid="user-state">
         {user ? `${user.id}|${user.email}|${user.name ?? ""}` : "anon"}
       </span>
+      <span data-testid="signed-out-flag">{signedOutVoluntarily ? "yes" : "no"}</span>
       <button
         type="button"
         onClick={() =>
@@ -145,6 +146,28 @@ describe("AuthContext", () => {
     expect(localStorage.getItem("accessToken")).toBeNull();
   });
 
+  it("fails closed when /v1/auth/refresh returns a non-JWT token with no user or cached profile", async () => {
+    globalThis.fetch = mock(async () => {
+      return new Response(JSON.stringify({ accessToken: "opaque-token-without-sub" }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }) as unknown as typeof fetch;
+
+    const { getByTestId } = render(
+      <AuthProvider>
+        <AuthConsumer />
+      </AuthProvider>,
+    );
+
+    await waitFor(() => {
+      expect(getByTestId("user-state").textContent).toBe("anon");
+    });
+
+    expect(getAccessToken()).toBeNull();
+    expect(localStorage.getItem("user")).toBeNull();
+  });
+
   it("clears auth state when bootstrap refresh returns 401", async () => {
     localStorage.setItem("accessToken", "legacy-jwt");
     localStorage.setItem("user", JSON.stringify({ id: "stale", email: "stale@example.com" }));
@@ -232,6 +255,7 @@ describe("AuthContext", () => {
 
     await user.click(getByRole("button", { name: "login" }));
     expect(getByTestId("user-state").textContent).toBe("u-login|login@example.com|Ada");
+    expect(getByTestId("signed-out-flag").textContent).toBe("no");
     expect(getAccessToken()).toBe("manual-login-jwt");
     expect(localStorage.getItem("accessToken")).toBeNull();
 
@@ -239,9 +263,13 @@ describe("AuthContext", () => {
     await waitFor(() => {
       expect(getByTestId("user-state").textContent).toBe("anon");
     });
+    expect(getByTestId("signed-out-flag").textContent).toBe("yes");
     expect(calledUrls).toContain("http://localhost:3000/v1/auth/logout");
     expect(getAccessToken()).toBeNull();
     expect(localStorage.getItem("accessToken")).toBeNull();
     expect(localStorage.getItem("user")).toBeNull();
+
+    await user.click(getByRole("button", { name: "login" }));
+    expect(getByTestId("signed-out-flag").textContent).toBe("no");
   });
 });

@@ -80,7 +80,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
           {badge && (
             <span
               className={cn(
-                "hidden sm:inline-flex items-center px-1.5 py-0.5 rounded-sm font-mono text-2xs font-semibold uppercase tracking-wider border leading-none",
+                "hidden sm:inline-flex items-center px-1.5 py-0.5 rounded-sm font-mono text-caption font-semibold uppercase tracking-wider border leading-none",
                 isInverted
                   ? "bg-showcase-card text-showcase-line border-showcase-border"
                   : "bg-primary-soft text-on-primary-container border-primary-container",

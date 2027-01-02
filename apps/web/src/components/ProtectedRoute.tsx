@@ -3,7 +3,7 @@ import { LoadingScreen } from "@/components/ui";
 import { useAuth } from "@/context/AuthContext";
 
 export const ProtectedRoute = () => {
-  const { user, loading } = useAuth();
+  const { user, loading, signedOutVoluntarily } = useAuth();
   const location = useLocation();
 
   if (loading) {
@@ -11,6 +11,9 @@ export const ProtectedRoute = () => {
   }
 
   if (!user) {
+    if (signedOutVoluntarily) {
+      return <Navigate to="/login" replace />;
+    }
     return <Navigate to="/login" replace state={{ from: location, reason: "auth_required" }} />;
   }
 

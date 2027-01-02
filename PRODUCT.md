@@ -8,11 +8,11 @@ web
 
 ## Users
 
-Primary users are health-literate patients (primarily in Brazil and English-speaking regions) who accumulate laboratory blood-test PDFs and exam images across multiple providers and want to track biomarkers over time and prepare clearly for medical appointments. Secondary context: sharing structured summaries or original source reports during a doctor consultation.
+Primary users are health-literate patients (primarily in Brazil and English-speaking regions) who accumulate laboratory blood-test PDFs across multiple providers and want to track biomarkers over time and prepare clearly for medical appointments. Secondary context: sharing structured summaries or original source reports during a doctor consultation.
 
 ## Product Purpose
 
-Turns unstructured multi-lab PDF and image exam reports into structured, normalized longitudinal biomarker trends with shaded clinical reference intervals and direct provenance back to every source file. Success means a patient can upload a new lab report, see extraction status clearly, spot out-of-range markers in seconds, trace changes over months or years across labs, and verify any reading against its original PDF.
+Turns unstructured multi-lab PDF exam reports into structured, normalized longitudinal biomarker trends with shaded clinical reference intervals and direct provenance back to every source file. Success means a patient can upload a new lab report PDF, see extraction status clearly, spot out-of-range markers in seconds, trace changes over months or years across labs, and verify any reading against its original PDF.
 
 ## Positioning
 
@@ -25,7 +25,7 @@ Authenticated web application (`apps/web`) used on desktop for deeper multi-pane
 ## Capabilities and Constraints
 
 - Bilingual `pt-BR` (default) and `en-US` with 100% key and placeholder parity (`apps/web/src/locales/i18n.test.ts`) and locale-appropriate number and date formatting.
-- Asynchronous upload and extraction pipeline (`QUEUED` → `PROCESSING` → `SUCCEEDED` / `FAILED_TERMINAL`) with single and bulk deletion and reprocessing.
+- Asynchronous upload and extraction pipeline (`QUEUED` → `PROCESSING` → `SUCCEEDED` / `FAILED_TERMINAL`) with single and bulk deletion and reprocessing. The current web upload UI accepts PDF lab reports (`application/pdf`).
 - Informational personal tracking only—never diagnostic or prescriptive medical advice; reference intervals vary by lab assay, age, and biological sex.
 - Offline MSW mock mode (`bun --filter @health-vitals/web dev:mock`) stays aligned with `@health-vitals/contracts` Zod schemas.
 

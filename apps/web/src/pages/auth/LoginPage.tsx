@@ -56,10 +56,13 @@ function getSafeRedirectTarget(state: unknown): string {
   return `${pathname}${search}${hash}`;
 }
 
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 export const LoginPage: React.FC = () => {
   const { t } = useTranslation("auth");
   const emailId = useId();
   const passwordId = useId();
+  const errorId = useId();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -77,10 +80,28 @@ export const LoginPage: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
+
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail) {
+      setError(t("validation.emailRequired"));
+      return;
+    }
+    if (!EMAIL_PATTERN.test(trimmedEmail)) {
+      setError(t("validation.emailInvalid"));
+      return;
+    }
+    if (!password) {
+      setError(t("validation.passwordRequired"));
+      return;
+    }
+
     setLoading(true);
 
     try {
-      const response = await api.post<LoginResponse>("/v1/auth/login", { email, password });
+      const response = await api.post<LoginResponse>("/v1/auth/login", {
+        email: trimmedEmail,
+        password,
+      });
       const { accessToken, user } = response.data;
       login(accessToken, user);
       navigate(redirectTarget, { replace: true });
@@ -123,6 +144,7 @@ export const LoginPage: React.FC = () => {
 
         {error && (
           <div
+            id={errorId}
             role="alert"
             className="flex items-start gap-2.5 rounded-md bg-error-container border border-error-border px-3.5 py-3 text-sm text-on-error-container"
           >
@@ -131,7 +153,7 @@ export const LoginPage: React.FC = () => {
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} noValidate className="space-y-4">
           <div className="space-y-1.5">
             <label htmlFor={emailId} className="block text-sm font-medium text-on-surface">
               {t("login.emailLabel")}
@@ -142,6 +164,7 @@ export const LoginPage: React.FC = () => {
               required
               autoComplete="email"
               error={Boolean(error)}
+              aria-describedby={error ? errorId : undefined}
               placeholder={t("login.emailPlaceholder")}
               value={email}
               onChange={(e) => {
@@ -150,6 +173,7 @@ export const LoginPage: React.FC = () => {
                   setError("");
                 }
               }}
+              className="min-h-11 sm:min-h-0"
             />
           </div>
 
@@ -160,7 +184,7 @@ export const LoginPage: React.FC = () => {
               </label>
               <Link
                 to="/forgot-password"
-                className="text-xs font-semibold text-primary hover:text-primary-hover hover:underline transition-colors rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+                className="inline-flex items-center min-h-11 sm:min-h-0 text-xs font-semibold text-primary hover:text-primary-hover hover:underline transition-colors rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
               >
                 {t("login.forgotPasswordLink")}
               </Link>
@@ -171,6 +195,7 @@ export const LoginPage: React.FC = () => {
               required
               autoComplete="current-password"
               error={Boolean(error)}
+              aria-describedby={error ? errorId : undefined}
               placeholder={t("login.passwordPlaceholder")}
               value={password}
               onChange={(e) => {
@@ -179,6 +204,7 @@ export const LoginPage: React.FC = () => {
                   setError("");
                 }
               }}
+              className="min-h-11 sm:min-h-0"
               endAdornment={
                 <Button
                   variant="ghost"
@@ -186,7 +212,7 @@ export const LoginPage: React.FC = () => {
                   onClick={() => setShowPassword((prev) => !prev)}
                   aria-pressed={showPassword}
                   aria-label={showPassword ? t("login.hidePassword") : t("login.showPassword")}
-                  className="p-1.5"
+                  className="p-1.5 min-w-11 min-h-11 sm:min-w-0 sm:min-h-0"
                 >
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </Button>
@@ -197,7 +223,7 @@ export const LoginPage: React.FC = () => {
           <Button
             type="submit"
             loading={loading}
-            className="w-full active:scale-[0.99] transition-all"
+            className="w-full min-h-11 sm:min-h-0 active:scale-[0.99] transition-all"
           >
             {loading ? t("login.loading") : t("login.submit")}
           </Button>
@@ -208,7 +234,7 @@ export const LoginPage: React.FC = () => {
             {t("login.noAccount")}{" "}
             <Link
               to="/register"
-              className="text-primary font-semibold hover:text-primary-hover hover:underline transition-colors rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+              className="inline-flex items-center min-h-11 sm:min-h-0 text-primary font-semibold hover:text-primary-hover hover:underline transition-colors rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
             >
               {t("login.registerLink")}
             </Link>

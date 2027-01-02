@@ -20,36 +20,45 @@
     "statusAll": "Todos",
     "statusAttention": "Requer atenção",
     "selectMarkers": "Selecionar marcadores",
+    "selectMarkersShort": "Marcadores",
     "hiddenBadge": "{{count}} oculto(s)"
   },
   "selector": {
     "title": "Selecionar biomarcadores",
     "subtitle": "Escolha quais biomarcadores aparecem nos seus perfis de saúde. Salvo neste dispositivo.",
     "close": "Fechar seletor de biomarcadores",
+    "searchPlaceholder": "Buscar marcador na lista...",
+    "noMatches": "Nenhum marcador encontrado para esta busca.",
     "visibleCount": "Exibindo {{visible}} de {{total}} biomarcadores",
-    "resetAll": "Mostrar todos",
-    "showAll": "Mostrar todos",
-    "hideAll": "Ocultar todos",
+    "resetAll": "Restaurar padrão",
+    "showAll": "Mostrar grupo",
+    "hideAll": "Ocultar grupo",
     "done": "Concluir"
   },
   "filteredEmpty": {
     "title": "Nenhum biomarcador corresponde ao filtro",
     "subtitle": "Ajuste sua busca, filtro de status ou marcadores selecionados para ver tendências.",
-    "resetCta": "Limpar filtros"
+    "resetCta": "Limpar filtros",
+    "clearSearchCta": "Limpar busca e filtro",
+    "showHiddenCta": "Exibir ocultos ({{count}})"
   },
   "workbench": {
     "chartSubtitle": "Medições longitudinais exibidas com a faixa clínica de referência.",
-    "vsPrev": "vs anterior",
+    "vsPrev": "vs. anterior",
     "labColumn": "Laboratório",
     "deltaColumn": "Variação",
     "referenceTitle": "Referência e origem",
     "latestLab": "Último laboratório",
     "netChange": "Variação total",
     "viewReports": "Abrir laudos",
+    "loincTooltip": "LOINC é um código internacional padronizado usado por laboratórios para identificar cada exame.",
+    "clinicalDisclaimer": "Apenas para acompanhamento informativo — não substitui avaliação médica. Faixas de referência variam por laboratório, idade e sexo.",
+    "crossLabNote": "Estes resultados incluem mais de um laboratório; compare métodos e faixas de referência antes de tirar conclusões.",
     "queueTitle": "Fila de extração",
     "queueProcessing": "Processando",
     "queueFailed": "Falhou",
     "queueIdle": "Todos os PDFs processados",
+    "queueMore": "+{{count}} mais",
     "queueAllFiles": "Ver arquivos",
     "browseMarkers": "Ver marcadores",
     "closeMarkers": "Fechar lista de marcadores",
@@ -61,12 +70,13 @@
   },
   "summary": {
     "trackedBiomarkers": "Biomarcadores monitorados",
-    "inRange": "Na faixa ideal",
+    "inRange": "Na faixa",
     "outOfRange": "Fora da faixa",
     "needsAttention": "Requer atenção"
   },
   "chart": {
     "referenceRange": "Faixa de referência",
+    "referencePrefix": "Ref.: ",
     "latestValue": "Último resultado",
     "noReference": "Sem faixa de referência",
     "expand": "Ampliar gráfico",
@@ -118,7 +128,7 @@
       "normal": "Normal",
       "low": "Baixo",
       "high": "Elevado",
-      "unknown": "Indeterminado"
+      "unknown": "Sem referência"
     },
     "summary": {
       "allInRange": "Todos na faixa",

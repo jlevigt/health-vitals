@@ -1,0 +1,247 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2027-01-01T22:15:00Z",
+  "title": "Design System: Health Vitals — Biomarker Workbench (Direction C)",
+  "extensions": {
+    "colorMeta": {
+      "primary": {
+        "role": "primary",
+        "displayName": "Clinical Teal",
+        "canonical": "#0f766e",
+        "tonalRamp": [
+          "#042f2e",
+          "#115e59",
+          "#0f766e",
+          "#0d9488",
+          "#14b8a6",
+          "#2dd4bf",
+          "#99f6e4",
+          "#f0fdfa"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Mineral Canvas",
+        "canonical": "#f1f4f7",
+        "tonalRamp": [
+          "#0f172a",
+          "#334155",
+          "#475569",
+          "#64748b",
+          "#94a3b8",
+          "#cbd5e1",
+          "#d8e0e8",
+          "#f1f4f7"
+        ]
+      },
+      "success": {
+        "role": "semantic",
+        "displayName": "In-Range Green",
+        "canonical": "#047857",
+        "tonalRamp": [
+          "#022c22",
+          "#064e3b",
+          "#065f46",
+          "#047857",
+          "#059669",
+          "#10b981",
+          "#a7f3d0",
+          "#ecfdf5"
+        ]
+      },
+      "warning": {
+        "role": "semantic",
+        "displayName": "Borderline Amber",
+        "canonical": "#b45309",
+        "tonalRamp": [
+          "#451a03",
+          "#78350f",
+          "#92400e",
+          "#b45309",
+          "#d97706",
+          "#f59e0b",
+          "#fde68a",
+          "#fffbeb"
+        ]
+      },
+      "error": {
+        "role": "semantic",
+        "displayName": "Out-of-Range Rose",
+        "canonical": "#be123c",
+        "tonalRamp": [
+          "#4c0519",
+          "#881337",
+          "#9f1239",
+          "#be123c",
+          "#e11d48",
+          "#fb7185",
+          "#fecdd3",
+          "#fff1f2"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Showcase headline on authentication split-screen."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Primary page titles (h1)."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Active biomarker title, section headers, and modal titles."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Patient guidance, descriptions, and recovery messages."
+      },
+      "caption": {
+        "displayName": "Caption / Label",
+        "purpose": "Form labels, table headers, tabs, status pills, and chart ticks (12px floor)."
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "Tabular numeric values, units, deltas, reference intervals, dates, and LOINC codes."
+      }
+    },
+    "shadows": [
+      {
+        "name": "card",
+        "value": "0 1px 2px rgba(15, 23, 42, 0.03)",
+        "purpose": "Subtle resting lift on tables and report containers."
+      },
+      {
+        "name": "card-hover",
+        "value": "0 2px 6px rgba(15, 23, 42, 0.05)",
+        "purpose": "Slight elevation shift on interactive card hover."
+      },
+      {
+        "name": "auth-card",
+        "value": "0 8px 24px -8px rgba(15, 23, 42, 0.06)",
+        "purpose": "Soft depth anchor for authentication cards."
+      }
+    ],
+    "motion": [
+      {
+        "name": "colors",
+        "value": "150ms cubic-bezier(0.4, 0, 0.2, 1)",
+        "purpose": "Snappy hover, focus, and selection transitions; reduced to 0.01ms under prefers-reduced-motion."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "md",
+        "value": "768px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px"
+      },
+      {
+        "name": "xl",
+        "value": "1280px"
+      },
+      {
+        "name": "2xl",
+        "value": "1536px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Primary action button for uploading lab PDFs, submitting forms, and confirming actions.",
+      "html": "<button type=\"button\" class=\"ds-btn-primary\">Enviar laudo PDF</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 8px 16px; border: none; border-radius: 8px; background: #0f766e; color: #ffffff; font-family: 'IBM Plex Sans', system-ui, sans-serif; font-size: 14px; font-weight: 600; cursor: pointer; transition: background-color 150ms ease; } .ds-btn-primary:hover { background: #0b5c56; } .ds-btn-primary:focus-visible { outline: 2px solid rgba(15, 118, 110, 0.35); outline-offset: 2px; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Secondary elevated outline button for refresh, cancel, and utility controls.",
+      "html": "<button type=\"button\" class=\"ds-btn-secondary\">Atualizar</button>",
+      "css": ".ds-btn-secondary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 8px 16px; border: 1px solid #d8e0e8; border-radius: 8px; background: #ffffff; color: #0f172a; font-family: 'IBM Plex Sans', system-ui, sans-serif; font-size: 14px; font-weight: 500; cursor: pointer; transition: background-color 150ms ease; } .ds-btn-secondary:hover { background: #f8fafc; } .ds-btn-secondary:focus-visible { outline: 2px solid rgba(15, 118, 110, 0.35); outline-offset: 2px; }"
+    },
+    {
+      "name": "Clinical Status Badge (Normal)",
+      "kind": "chip",
+      "refersTo": "badge-status-normal",
+      "description": "Unified in-range indicator pairing icon, tone, and label.",
+      "html": "<span class=\"ds-badge-normal\"><svg width=\"12\" height=\"12\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#047857\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"m9 12 2 2 4-4\"/></svg>Normal</span>",
+      "css": ".ds-badge-normal { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 9999px; border: 1px solid #a7f3d0; background: #ecfdf5; color: #065f46; font-family: 'IBM Plex Sans', system-ui, sans-serif; font-size: 12px; font-weight: 600; white-space: nowrap; }"
+    },
+    {
+      "name": "Clinical Status Badge (Elevated / Low)",
+      "kind": "chip",
+      "refersTo": "badge-status-alert",
+      "description": "Unified out-of-range indicator used consistently across every pane and table.",
+      "html": "<span class=\"ds-badge-alert\"><svg width=\"12\" height=\"12\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#be123c\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m5 12 7-7 7 7\"/><path d=\"M12 19V5\"/></svg>Elevado</span>",
+      "css": ".ds-badge-alert { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 9999px; border: 1px solid #fecdd3; background: #fff1f2; color: #881337; font-family: 'IBM Plex Sans', system-ui, sans-serif; font-size: 12px; font-weight: 600; white-space: nowrap; }"
+    },
+    {
+      "name": "Form Input",
+      "kind": "input",
+      "refersTo": "input-default",
+      "description": "Elevated text input with crisp outline border and Clinical Teal focus ring.",
+      "html": "<input class=\"ds-input\" type=\"email\" placeholder=\"nome@exemplo.com\" />",
+      "css": ".ds-input { width: 100%; box-sizing: border-box; padding: 10px 14px; border: 1px solid #94a3b8; border-radius: 6px; background: #ffffff; color: #0f172a; font-family: 'IBM Plex Sans', system-ui, sans-serif; font-size: 14px; outline: none; transition: border-color 150ms ease, box-shadow 150ms ease; } .ds-input::placeholder { color: #475569; } .ds-input:focus { border-color: #0f766e; box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.2); }"
+    },
+    {
+      "name": "LOINC Disclosure Badge",
+      "kind": "custom",
+      "refersTo": "input-default",
+      "description": "Keyboard-accessible button explaining standardized LOINC test codes inline.",
+      "html": "<button type=\"button\" class=\"ds-loinc\"><span>LOINC 13457-7</span><svg width=\"12\" height=\"12\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M12 16v-4\"/><path d=\"M12 8h.01\"/></svg></button>",
+      "css": ".ds-loinc { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border: 1px solid #d8e0e8; border-radius: 4px; background: #ffffff; color: #475569; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; cursor: pointer; } .ds-loinc:hover { color: #0f172a; border-color: #94a3b8; } .ds-loinc:focus-visible { outline: 2px solid rgba(15, 118, 110, 0.3); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Clinical Lab Workbench",
+    "overview": "Health Vitals transforms dense, unstructured laboratory PDFs into a calm, high-contrast analytical workbench built for health-literate patients tracking their own biomarkers over time and preparing for medical visits. Rather than generic SaaS card grids or wellness gamification, the interface relies on crisp structural hairlines, cool mineral-slate surface stepping, and monospaced tabular readings tied back to each source report.",
+    "keyCharacteristics": [
+      "Cool mineral-slate canvas and crisp white panes separated by hairline dividers rather than heavy drop shadows.",
+      "Restrained Clinical Teal reserved for primary actions, active navigation/selection states, and longitudinal trend lines.",
+      "High-contrast WCAG AA semantic status badges paired with explicit icons and labels.",
+      "Monospaced tabular-nums alignment for every reading, unit, reference interval, delta, date, and count."
+    ],
+    "rules": [
+      {
+        "name": "The Never-Color-Alone Rule",
+        "body": "Every clinical or pipeline status pairs its semantic color with an explicit icon and plain-language text label.",
+        "section": "colors"
+      },
+      {
+        "name": "The Single-Tone Status Rule",
+        "body": "A biomarker status (high, low, normal, unknown) must map to one identical color and icon everywhere—index list, detail header, sparkline, trend chart, focus modal, and report observations.",
+        "section": "colors"
+      }
+    ],
+    "dos": [
+      "Do use semantic Tailwind v4 @theme tokens (bg-surface, text-on-surface, bg-primary, border-outline-variant) and apps/web/src/theme/chartColors.ts.",
+      "Do pair every clinical and pipeline status color with an explicit icon and localized text label.",
+      "Do format all numbers, deltas, file sizes, reference ranges, and dates using the active locale (pt-BR or en-US) with tabular-nums.",
+      "Do explain technical lab codes (like LOINC) via accessible disclosure and include a quiet informational disclaimer that reference ranges vary by lab.",
+      "Do enforce 44x44px minimum mobile hit areas and a 12px minimum text floor (including chart ticks)."
+    ],
+    "donts": [
+      "Don't hardcode hex colors or raw Tailwind palette classes (teal-700, slate-900) inside components.",
+      "Don't encode the same clinical status differently across panes (e.g., amber in one view and red in another).",
+      "Don't use --color-outline (#94a3b8) for body text, labels, or meaningful icons.",
+      "Don't rely on color alone, hover-only tooltips for essential info, or native unlocalized browser validation tooltips.",
+      "Don't stack redundant upload CTAs, nest competing scrollbars inside modals, auto-close upload confirmations unexpectedly, or unmount the dashboard search input on zero results."
+    ]
+  },
+  "designMdFingerprint": {
+    "algorithm": "sha256",
+    "normalization": "lf-v1",
+    "digest": "ffc4b7af928044c823453be9b3c234930cbbc3ff8c37ab350afbc6eefaec0b52"
+  }
+}

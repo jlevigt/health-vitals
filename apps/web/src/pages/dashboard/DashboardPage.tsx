@@ -15,7 +15,7 @@ import {
 import type React from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useDashboardQuery, useFilesQuery } from "@/api/queries";
 import { ChartFocusModal } from "@/components/ChartFocusModal";
 import { formatFallbackBiomarkerName } from "@/components/TrendChart";
@@ -28,8 +28,6 @@ import {
   filterDashboardSeries,
   loadHiddenBiomarkers,
   saveHiddenBiomarkers,
-  setProfileBiomarkersVisibility,
-  toggleBiomarkerVisibility,
 } from "./biomarkerSelection";
 import { classifyBiomarker } from "./healthProfiles";
 import { WorkbenchDetailPane } from "./WorkbenchDetailPane";
@@ -44,6 +42,8 @@ const CATEGORIES: readonly DashboardCategory[] = [
   "hematology",
 ];
 
+const VALID_CATEGORY_SET = new Set<string>(CATEGORIES);
+const VALID_STATUS_SET = new Set<string>(["all", "normal", "attention"]);
 const SKELETON_ROWS = ["wb-sk-1", "wb-sk-2", "wb-sk-3", "wb-sk-4", "wb-sk-5"] as const;
 
 interface PanelSummary {
@@ -65,11 +65,7 @@ function summarizePanel(seriesList: readonly TrendSeries[]): PanelSummary {
     }
   }
 
-  return {
-    tracked: seriesList.length,
-    inRange,
-    outOfRange,
-  };
+  return { tracked: seriesList.length, inRange, outOfRange };
 }
 
 function pickDefaultSelectedSeries(seriesList: readonly TrendSeries[]): string | null {
@@ -82,6 +78,59 @@ function pickDefaultSelectedSeries(seriesList: readonly TrendSeries[]): string |
   });
   return (flagged ?? seriesList[0]).canonical_name;
 }
+
+function parseCategoryParam(raw: string | null): DashboardCategory {
+  if (raw && VALID_CATEGORY_SET.has(raw)) {
+    return raw as DashboardCategory;
+  }
+  return "all";
+}
+
+function parseStatusParam(raw: string | null): BiomarkerStatusFilter {
+  if (raw && VALID_STATUS_SET.has(raw)) {
+    return raw as BiomarkerStatusFilter;
+  }
+  return "all";
+}
+
+interface FilteredEmptyCardProps {
+  hiddenInCurrentView: number;
+  onResetFilters?: () => void;
+  onShowAllHidden?: () => void;
+}
+
+const FilteredEmptyCard: React.FC<FilteredEmptyCardProps> = ({
+  hiddenInCurrentView,
+  onResetFilters,
+  onShowAllHidden,
+}) => {
+  const { t } = useTranslation("dashboard");
+  return (
+    <div className="bg-surface-elevated rounded-lg border border-outline-variant p-10 text-center flex flex-col items-center justify-center space-y-4">
+      <div className="w-11 h-11 rounded-lg bg-surface-variant border border-outline-variant text-on-surface-variant flex items-center justify-center">
+        <Search className="w-5 h-5" />
+      </div>
+      <div className="space-y-1">
+        <h2 className="font-display text-lg font-bold text-on-surface">
+          {t("filteredEmpty.title")}
+        </h2>
+        <p className="text-sm text-on-surface-variant max-w-md">{t("filteredEmpty.subtitle")}</p>
+      </div>
+      <div className="flex flex-wrap items-center justify-center gap-2">
+        {onResetFilters && (
+          <Button variant="secondary" onClick={onResetFilters} className="min-h-11 sm:min-h-0">
+            {t("filteredEmpty.clearSearchCta")}
+          </Button>
+        )}
+        {hiddenInCurrentView > 0 && onShowAllHidden && (
+          <Button variant="ghost" onClick={onShowAllHidden} className="min-h-11 sm:min-h-0">
+            {t("filteredEmpty.showHiddenCta", { count: hiddenInCurrentView })}
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+};
 
 export interface DashboardContentProps {
   loading: boolean;
@@ -100,6 +149,7 @@ export interface DashboardContentProps {
   onSearchChange?: (query: string) => void;
   onOpenSelector?: () => void;
   onResetFilters?: () => void;
+  onShowAllHidden?: () => void;
   onRetry: () => void;
   onExpandSeries: (series: TrendSeries) => void;
 }
@@ -121,6 +171,7 @@ export const DashboardContent: React.FC<DashboardContentProps> = ({
   onSearchChange,
   onOpenSelector,
   onResetFilters,
+  onShowAllHidden,
   onRetry,
   onExpandSeries,
 }) => {
@@ -188,196 +239,199 @@ export const DashboardContent: React.FC<DashboardContentProps> = ({
     );
   }
 
-  if (data.length > 0) {
-    const activeSeries =
-      data.find((item) => item.canonical_name === selectedCanonicalName) ??
-      data.find((item) => item.canonical_name === pickDefaultSelectedSeries(data)) ??
-      data[0];
-    const activeIndex = data.findIndex(
-      (item) => item.canonical_name === activeSeries.canonical_name,
-    );
-
-    const handleStepMarker = (delta: -1 | 1) => {
-      if (data.length <= 1 || activeIndex === -1) {
-        return;
-      }
-      const nextIndex = (activeIndex + delta + data.length) % data.length;
-      onSelectBiomarker?.(data[nextIndex].canonical_name);
-    };
-
+  const effectiveTotal = totalCount ?? data.length;
+  if (effectiveTotal === 0) {
     return (
-      <div className="space-y-3">
-        {/* Mobile Chart-First Biomarker Switcher */}
-        <div className="flex lg:hidden items-center justify-between gap-2 bg-surface-elevated border border-outline-variant rounded-lg px-3 py-2">
-          <button
-            type="button"
-            onClick={() => setIsMobileIndexOpen(true)}
-            className="inline-flex items-center gap-2 min-w-0 text-xs font-semibold text-on-surface cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 rounded-sm"
-          >
-            <ListFilter className="w-4 h-4 text-primary shrink-0" />
-            <span className="truncate">{t("workbench.browseMarkers")}</span>
-            <span className="inline-flex items-center px-1.5 py-0.5 rounded-sm bg-surface-variant border border-outline-variant font-mono text-caption font-semibold text-on-surface-variant tabular-nums shrink-0">
-              {data.length}
-            </span>
-          </button>
+      <div className="bg-surface-elevated rounded-lg border border-outline-variant p-12 text-center flex flex-col items-center justify-center space-y-4">
+        <div className="w-11 h-11 rounded-lg bg-primary-soft border border-primary-container text-primary flex items-center justify-center">
+          <Activity className="w-5 h-5" />
+        </div>
+        <div className="space-y-1">
+          <h2 className="font-display text-lg font-bold text-on-surface">{t("empty.title")}</h2>
+          <p className="text-sm text-on-surface-variant max-w-md">{t("empty.subtitle")}</p>
+        </div>
+        <Link to="/files" className={buttonVariants()}>
+          <FolderUp className="w-4 h-4" />
+          {t("empty.uploadCta")}
+        </Link>
+      </div>
+    );
+  }
 
-          <div className="flex items-center gap-1 shrink-0">
-            <Button
-              variant="secondary"
-              size="icon"
-              onClick={() => handleStepMarker(-1)}
-              disabled={data.length <= 1}
-              aria-label={t("workbench.prevMarker")}
-              className="w-8 h-8"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </Button>
-            <Button
-              variant="secondary"
-              size="icon"
-              onClick={() => handleStepMarker(1)}
-              disabled={data.length <= 1}
-              aria-label={t("workbench.nextMarker")}
-              className="w-8 h-8"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </Button>
-          </div>
+  const activeSeries =
+    data.length > 0
+      ? (data.find((item) => item.canonical_name === selectedCanonicalName) ??
+        data.find((item) => item.canonical_name === pickDefaultSelectedSeries(data)) ??
+        data[0])
+      : null;
+  const activeIndex = activeSeries
+    ? data.findIndex((item) => item.canonical_name === activeSeries.canonical_name)
+    : -1;
+
+  const handleStepMarker = (delta: -1 | 1) => {
+    if (data.length <= 1 || activeIndex === -1) {
+      return;
+    }
+    const nextIndex = (activeIndex + delta + data.length) % data.length;
+    onSelectBiomarker?.(data[nextIndex].canonical_name);
+  };
+
+  return (
+    <div className="space-y-3">
+      {/* Mobile Chart-First Biomarker Switcher */}
+      <div className="flex lg:hidden items-center justify-between gap-2 bg-surface-elevated border border-outline-variant rounded-lg px-2 py-1">
+        <button
+          type="button"
+          onClick={() => setIsMobileIndexOpen(true)}
+          className="inline-flex items-center gap-2 min-w-0 min-h-11 px-2 text-xs font-semibold text-on-surface cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 rounded-md"
+        >
+          <ListFilter className="w-4 h-4 text-primary shrink-0" />
+          <span className="truncate">{t("workbench.browseMarkers")}</span>
+          <span className="inline-flex items-center px-1.5 py-0.5 rounded-sm bg-surface-variant border border-outline-variant font-mono text-caption font-semibold text-on-surface-variant tabular-nums shrink-0">
+            {data.length}
+          </span>
+        </button>
+
+        <div className="flex items-center gap-1 shrink-0">
+          <Button
+            variant="secondary"
+            size="icon"
+            onClick={() => handleStepMarker(-1)}
+            disabled={data.length <= 1}
+            aria-label={t("workbench.prevMarker")}
+            className="min-w-11 min-h-11 sm:w-8 sm:h-8"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </Button>
+          <Button
+            variant="secondary"
+            size="icon"
+            onClick={() => handleStepMarker(1)}
+            disabled={data.length <= 1}
+            aria-label={t("workbench.nextMarker")}
+            className="min-w-11 min-h-11 sm:w-8 sm:h-8"
+          >
+            <ChevronRight className="w-4 h-4" />
+          </Button>
+        </div>
+      </div>
+
+      {/* Keep WorkbenchIndexPane mounted even when search returns zero results */}
+      <div className="grid grid-cols-1 lg:grid-cols-[336px_minmax(0,1fr)] gap-4 items-start">
+        <div className="hidden lg:block">
+          <WorkbenchIndexPane
+            seriesList={data}
+            totalCount={effectiveTotal}
+            selectedCanonicalName={activeSeries?.canonical_name ?? null}
+            hiddenInCurrentView={hiddenInCurrentView}
+            statusFilter={statusFilter}
+            searchQuery={searchQuery}
+            getLabel={getLabel}
+            onSelectBiomarker={(name) => onSelectBiomarker?.(name)}
+            onStatusFilterChange={(filter) => onStatusFilterChange?.(filter)}
+            onSearchChange={(query) => onSearchChange?.(query)}
+            onOpenSelector={() => onOpenSelector?.()}
+            onResetFilters={onResetFilters}
+          />
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-[336px_minmax(0,1fr)] gap-4 items-start">
-          <div className="hidden lg:block">
-            <WorkbenchIndexPane
-              seriesList={data}
-              totalCount={totalCount ?? data.length}
-              selectedCanonicalName={activeSeries.canonical_name}
-              hiddenInCurrentView={hiddenInCurrentView}
-              statusFilter={statusFilter}
-              searchQuery={searchQuery}
-              getLabel={getLabel}
-              onSelectBiomarker={(name) => onSelectBiomarker?.(name)}
-              onStatusFilterChange={(filter) => onStatusFilterChange?.(filter)}
-              onSearchChange={(query) => onSearchChange?.(query)}
-              onOpenSelector={() => onOpenSelector?.()}
-            />
-          </div>
-
+        {activeSeries ? (
           <WorkbenchDetailPane
             series={activeSeries}
             label={getLabel(activeSeries.canonical_name)}
             files={files}
             onExpandSeries={onExpandSeries}
           />
-        </div>
-
-        {/* Mobile Slide-Over Biomarker Index Sheet */}
-        {isMobileIndexOpen && (
-          <div className="fixed inset-0 z-30 flex lg:hidden">
-            <button
-              type="button"
-              tabIndex={-1}
-              aria-label={t("workbench.closeMarkers")}
-              onClick={() => setIsMobileIndexOpen(false)}
-              className="fixed inset-0 bg-on-surface/45 backdrop-blur-xs cursor-default"
-            />
-            <div
-              ref={mobileSheetRef}
-              role="dialog"
-              aria-modal="true"
-              aria-label={t("profiles.title")}
-              tabIndex={-1}
-              className="relative z-10 w-full max-w-[360px] h-full bg-surface-elevated border-r border-outline-variant flex flex-col overflow-hidden outline-none"
-            >
-              <div className="h-[48px] px-3.5 border-b border-outline-variant bg-surface-variant flex items-center justify-between shrink-0">
-                <span className="font-display text-sm font-bold text-on-surface">
-                  {t("workbench.browseMarkers")}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setIsMobileIndexOpen(false)}
-                  aria-label={t("workbench.closeMarkers")}
-                  className="p-1.5 rounded-md text-on-surface-variant hover:text-on-surface hover:bg-surface transition-colors cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-              <div className="flex-1 min-h-0">
-                <WorkbenchIndexPane
-                  seriesList={data}
-                  totalCount={totalCount ?? data.length}
-                  selectedCanonicalName={activeSeries.canonical_name}
-                  hiddenInCurrentView={hiddenInCurrentView}
-                  statusFilter={statusFilter}
-                  searchQuery={searchQuery}
-                  embeddedInSheet
-                  getLabel={getLabel}
-                  onSelectBiomarker={(name) => {
-                    onSelectBiomarker?.(name);
-                    setIsMobileIndexOpen(false);
-                  }}
-                  onStatusFilterChange={(filter) => onStatusFilterChange?.(filter)}
-                  onSearchChange={(query) => onSearchChange?.(query)}
-                  onOpenSelector={() => {
-                    setIsMobileIndexOpen(false);
-                    onOpenSelector?.();
-                  }}
-                />
-              </div>
-            </div>
-          </div>
+        ) : (
+          <FilteredEmptyCard
+            hiddenInCurrentView={hiddenInCurrentView}
+            onResetFilters={onResetFilters}
+            onShowAllHidden={onShowAllHidden}
+          />
         )}
       </div>
-    );
-  }
 
-  if ((totalCount ?? 0) > 0 && onResetFilters) {
-    return (
-      <div className="bg-surface-elevated rounded-lg border border-outline-variant p-12 text-center flex flex-col items-center justify-center space-y-4">
-        <div className="w-11 h-11 rounded-lg bg-surface-variant border border-outline-variant text-on-surface-variant flex items-center justify-center">
-          <Search className="w-5 h-5" />
+      {/* Mobile Slide-Over Biomarker Index Sheet */}
+      {isMobileIndexOpen && (
+        <div className="fixed inset-0 z-30 flex lg:hidden">
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label={t("workbench.closeMarkers")}
+            onClick={() => setIsMobileIndexOpen(false)}
+            className="fixed inset-0 bg-on-surface/45 backdrop-blur-xs cursor-default"
+          />
+          <div
+            ref={mobileSheetRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label={t("profiles.title")}
+            tabIndex={-1}
+            className="relative z-10 w-full max-w-[360px] h-full bg-surface-elevated border-r border-outline-variant flex flex-col overflow-hidden outline-none"
+          >
+            <div className="h-[52px] px-3.5 border-b border-outline-variant bg-surface-variant flex items-center justify-between shrink-0">
+              <span className="font-display text-sm font-bold text-on-surface">
+                {t("workbench.browseMarkers")}
+              </span>
+              <button
+                type="button"
+                onClick={() => setIsMobileIndexOpen(false)}
+                aria-label={t("workbench.closeMarkers")}
+                className="p-2 min-w-11 min-h-11 flex items-center justify-center rounded-md text-on-surface-variant hover:text-on-surface hover:bg-surface transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="flex-1 min-h-0">
+              <WorkbenchIndexPane
+                seriesList={data}
+                totalCount={effectiveTotal}
+                selectedCanonicalName={activeSeries?.canonical_name ?? null}
+                hiddenInCurrentView={hiddenInCurrentView}
+                statusFilter={statusFilter}
+                searchQuery={searchQuery}
+                embeddedInSheet
+                getLabel={getLabel}
+                onSelectBiomarker={(name) => {
+                  onSelectBiomarker?.(name);
+                  setIsMobileIndexOpen(false);
+                }}
+                onStatusFilterChange={(filter) => onStatusFilterChange?.(filter)}
+                onSearchChange={(query) => onSearchChange?.(query)}
+                onOpenSelector={() => {
+                  setIsMobileIndexOpen(false);
+                  onOpenSelector?.();
+                }}
+                onResetFilters={onResetFilters}
+              />
+            </div>
+          </div>
         </div>
-        <div className="space-y-1">
-          <h2 className="font-display text-lg font-bold text-on-surface">
-            {t("filteredEmpty.title")}
-          </h2>
-          <p className="text-sm text-on-surface-variant max-w-md">{t("filteredEmpty.subtitle")}</p>
-        </div>
-        <Button variant="secondary" onClick={onResetFilters}>
-          {t("filteredEmpty.resetCta")}
-        </Button>
-      </div>
-    );
-  }
-
-  return (
-    <div className="bg-surface-elevated rounded-lg border border-outline-variant p-12 text-center flex flex-col items-center justify-center space-y-4">
-      <div className="w-11 h-11 rounded-lg bg-primary-soft border border-primary-container text-primary flex items-center justify-center">
-        <Activity className="w-5 h-5" />
-      </div>
-      <div className="space-y-1">
-        <h2 className="font-display text-lg font-bold text-on-surface">{t("empty.title")}</h2>
-        <p className="text-sm text-on-surface-variant max-w-md">{t("empty.subtitle")}</p>
-      </div>
-      <Link to="/files" className={buttonVariants()}>
-        <FolderUp className="w-4 h-4" />
-        {t("empty.uploadCta")}
-      </Link>
+      )}
     </div>
   );
 };
 
 export const DashboardPage: React.FC = () => {
   const { t } = useTranslation("dashboard");
-  const [category, setCategory] = useState<DashboardCategory>("all");
-  const [statusFilter, setStatusFilter] = useState<BiomarkerStatusFilter>("all");
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [category, setCategory] = useState<DashboardCategory>(() =>
+    parseCategoryParam(searchParams.get("category")),
+  );
+  const [statusFilter, setStatusFilter] = useState<BiomarkerStatusFilter>(() =>
+    parseStatusParam(searchParams.get("status")),
+  );
+  const [searchQuery, setSearchQuery] = useState(() => searchParams.get("q") ?? "");
   const [hiddenBiomarkers, setHiddenBiomarkers] = useState<Set<string>>(() =>
     loadHiddenBiomarkers(),
   );
-  const [selectedCanonicalName, setSelectedCanonicalName] = useState<string | null>(null);
+  const [selectedCanonicalName, setSelectedCanonicalName] = useState<string | null>(() =>
+    searchParams.get("marker"),
+  );
   const [selectorOpen, setSelectorOpen] = useState(false);
   const [focusedSeries, setFocusedSeries] = useState<TrendSeries | null>(null);
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const lastWrittenParamsRef = useRef<string>(searchParams.toString());
 
   const dashboardQuery = useDashboardQuery(category);
   const filesQuery = useFilesQuery();
@@ -411,7 +465,52 @@ export const DashboardPage: React.FC = () => {
     [data, hiddenBiomarkers, statusFilter, searchQuery, getBiomarkerLabel],
   );
 
+  // Sync local state when searchParams changes externally (Back/Forward or in-app deep links)
+  const serializedSearchParams = searchParams.toString();
   useEffect(() => {
+    if (serializedSearchParams === lastWrittenParamsRef.current) {
+      return;
+    }
+    lastWrittenParamsRef.current = serializedSearchParams;
+    setCategory(parseCategoryParam(searchParams.get("category")));
+    setStatusFilter(parseStatusParam(searchParams.get("status")));
+    setSearchQuery(searchParams.get("q") ?? "");
+    setSelectedCanonicalName(searchParams.get("marker"));
+  }, [serializedSearchParams, searchParams]);
+
+  // Sync workbench state to URL query parameters (preserves deep links and refresh state)
+  useEffect(() => {
+    const next = new URLSearchParams();
+    if (category !== "all") {
+      next.set("category", category);
+    }
+    if (statusFilter !== "all") {
+      next.set("status", statusFilter);
+    }
+    if (searchQuery.trim().length > 0) {
+      next.set("q", searchQuery);
+    }
+    if (selectedCanonicalName) {
+      next.set("marker", selectedCanonicalName);
+    }
+    const nextSerialized = next.toString();
+    if (nextSerialized !== serializedSearchParams) {
+      lastWrittenParamsRef.current = nextSerialized;
+      setSearchParams(next, { replace: true });
+    }
+  }, [
+    category,
+    statusFilter,
+    searchQuery,
+    selectedCanonicalName,
+    serializedSearchParams,
+    setSearchParams,
+  ]);
+
+  useEffect(() => {
+    if (loading || data.length === 0) {
+      return;
+    }
     if (filteredData.length === 0) {
       setSelectedCanonicalName(null);
       return;
@@ -422,19 +521,16 @@ export const DashboardPage: React.FC = () => {
     if (!stillVisible) {
       setSelectedCanonicalName(pickDefaultSelectedSeries(filteredData));
     }
-  }, [filteredData, selectedCanonicalName]);
+  }, [loading, data.length, filteredData, selectedCanonicalName]);
 
   const hiddenInCurrentView = useMemo(
     () => data.filter((series) => hiddenBiomarkers.has(series.canonical_name)).length,
     [data, hiddenBiomarkers],
   );
 
-  const updateHiddenBiomarkers = useCallback((updater: (prev: Set<string>) => Set<string>) => {
-    setHiddenBiomarkers((prev) => {
-      const next = updater(prev);
-      saveHiddenBiomarkers(next);
-      return next;
-    });
+  const applyHiddenBiomarkers = useCallback((next: Set<string>) => {
+    saveHiddenBiomarkers(next);
+    setHiddenBiomarkers(next);
   }, []);
 
   const handleCategoryChange = (nextCategory: DashboardCategory) => {
@@ -461,10 +557,14 @@ export const DashboardPage: React.FC = () => {
     tabRefs.current[nextIndex]?.focus();
   };
 
+  // Clearing search & status filter preserves saved hidden-biomarker preferences
   const handleResetFilters = () => {
     setStatusFilter("all");
     setSearchQuery("");
-    updateHiddenBiomarkers(() => new Set());
+  };
+
+  const handleShowAllHidden = () => {
+    applyHiddenBiomarkers(new Set());
   };
 
   const summary = useMemo(() => summarizePanel(visibleInCategory), [visibleInCategory]);
@@ -484,7 +584,7 @@ export const DashboardPage: React.FC = () => {
               aria-pressed={statusFilter === "all"}
               onClick={() => setStatusFilter("all")}
               className={cn(
-                "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30",
+                "inline-flex items-center gap-1.5 px-2.5 py-1 min-h-11 sm:min-h-0 rounded-md border text-xs transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30",
                 statusFilter === "all"
                   ? "bg-primary-soft border-primary text-on-primary-container font-semibold"
                   : "bg-surface-elevated border-outline-variant text-on-surface-variant hover:bg-surface-variant hover:text-on-surface",
@@ -500,7 +600,7 @@ export const DashboardPage: React.FC = () => {
               aria-pressed={statusFilter === "normal"}
               onClick={() => setStatusFilter((prev) => (prev === "normal" ? "all" : "normal"))}
               className={cn(
-                "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-success/30",
+                "inline-flex items-center gap-1.5 px-2.5 py-1 min-h-11 sm:min-h-0 rounded-md border text-xs transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-success/30",
                 statusFilter === "normal"
                   ? "bg-success-container border-success text-on-success-container font-semibold"
                   : "bg-surface-elevated border-outline-variant text-on-surface-variant hover:bg-surface-variant hover:text-on-surface",
@@ -518,7 +618,7 @@ export const DashboardPage: React.FC = () => {
                 setStatusFilter((prev) => (prev === "attention" ? "all" : "attention"))
               }
               className={cn(
-                "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-error/30",
+                "inline-flex items-center gap-1.5 px-2.5 py-1 min-h-11 sm:min-h-0 rounded-md border text-xs transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-error/30",
                 statusFilter === "attention"
                   ? "bg-error-container border-error text-on-error-container font-semibold"
                   : "bg-surface-elevated border-outline-variant text-on-surface-variant hover:bg-surface-variant hover:text-on-surface",
@@ -537,37 +637,43 @@ export const DashboardPage: React.FC = () => {
         )}
       </div>
 
-      {/* Category Filter Tabs */}
-      <div
-        role="tablist"
-        aria-label={t("title")}
-        className="inline-flex items-center overflow-x-auto max-w-full p-0.5 bg-surface-elevated border border-outline-variant rounded-md self-start"
-      >
-        {CATEGORIES.map((catId, index) => {
-          const isActive = category === catId;
-          return (
-            <button
-              key={catId}
-              ref={(el) => {
-                tabRefs.current[index] = el;
-              }}
-              type="button"
-              role="tab"
-              aria-selected={isActive}
-              tabIndex={isActive ? 0 : -1}
-              onClick={() => handleCategoryChange(catId)}
-              onKeyDown={(event) => handleCategoryKeyDown(event, index)}
-              className={cn(
-                "px-3 py-1 rounded-sm text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30",
-                isActive
-                  ? "bg-primary-soft text-on-primary-container"
-                  : "text-on-surface-variant hover:text-on-surface hover:bg-surface-variant",
-              )}
-            >
-              {t(`categories.${catId}`)}
-            </button>
-          );
-        })}
+      {/* Category Filter Tabs (clean horizontal scroll without thick OS scrollbar) */}
+      <div className="relative max-w-full self-start">
+        <div
+          role="tablist"
+          aria-label={t("title")}
+          className="inline-flex items-center overflow-x-auto max-w-full p-0.5 pr-6 sm:pr-0.5 bg-surface-elevated border border-outline-variant rounded-md [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
+          {CATEGORIES.map((catId, index) => {
+            const isActive = category === catId;
+            return (
+              <button
+                key={catId}
+                ref={(el) => {
+                  tabRefs.current[index] = el;
+                }}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                tabIndex={isActive ? 0 : -1}
+                onClick={() => handleCategoryChange(catId)}
+                onKeyDown={(event) => handleCategoryKeyDown(event, index)}
+                className={cn(
+                  "px-3 py-1 min-h-11 sm:min-h-0 rounded-sm text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30",
+                  isActive
+                    ? "bg-primary-soft text-on-primary-container"
+                    : "text-on-surface-variant hover:text-on-surface hover:bg-surface-variant",
+                )}
+              >
+                {t(`categories.${catId}`)}
+              </button>
+            );
+          })}
+        </div>
+        <div
+          aria-hidden="true"
+          className="pointer-events-none sm:hidden absolute inset-y-0 right-0 w-7 rounded-r-md bg-gradient-to-l from-surface-elevated to-transparent"
+        />
       </div>
 
       {/* Split-Pane Biomarker Workbench */}
@@ -590,6 +696,7 @@ export const DashboardPage: React.FC = () => {
         onSearchChange={setSearchQuery}
         onOpenSelector={() => setSelectorOpen(true)}
         onResetFilters={handleResetFilters}
+        onShowAllHidden={handleShowAllHidden}
         onRetry={() => void dashboardQuery.refetch()}
         onExpandSeries={setFocusedSeries}
       />
@@ -599,13 +706,7 @@ export const DashboardPage: React.FC = () => {
         seriesList={data}
         hiddenBiomarkers={hiddenBiomarkers}
         getLabel={getBiomarkerLabel}
-        onToggleBiomarker={(name) =>
-          updateHiddenBiomarkers((prev) => toggleBiomarkerVisibility(prev, name))
-        }
-        onSetProfileVisibility={(names, visible) =>
-          updateHiddenBiomarkers((prev) => setProfileBiomarkersVisibility(prev, names, visible))
-        }
-        onResetAll={() => updateHiddenBiomarkers(() => new Set())}
+        onApply={applyHiddenBiomarkers}
         onClose={() => setSelectorOpen(false)}
       />
 

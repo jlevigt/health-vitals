@@ -3,7 +3,17 @@
     "name": "HealthVitals",
     "tagline": "Clinical intelligence for your lab reports",
     "portal": "Clinical Portal",
-    "workbench": "Workbench"
+    "workbench": "Clinical Panel"
+  },
+  "pageTitles": {
+    "dashboard": "Health Dashboard",
+    "reports": "Lab Reports",
+    "files": "Files",
+    "login": "Sign in",
+    "register": "Create account",
+    "forgotPassword": "Reset password",
+    "resetPassword": "New password",
+    "verifyEmail": "Verify email"
   },
   "nav": {
     "workspace": "Workspace",

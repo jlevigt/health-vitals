@@ -31,6 +31,12 @@ const NAV_ITEMS = [
   { to: "/files", key: "files", icon: FolderOpen },
 ] as const;
 
+const ROUTE_TITLE_KEYS: Record<string, string> = {
+  "/dashboard": "pageTitles.dashboard",
+  "/reports": "pageTitles.reports",
+  "/files": "pageTitles.files",
+};
+
 export const MainLayout: React.FC<MainLayoutProps> = ({ headerActions }) => {
   const { t } = useTranslation("common");
   const { user, logout } = useAuth();
@@ -43,10 +49,17 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ headerActions }) => {
   const drawerRef = useRef<HTMLElement>(null);
   const drawerCloseRef = useRef<HTMLButtonElement>(null);
   const userMenuButtonRef = useRef<HTMLButtonElement>(null);
+  const signOutButtonRef = useRef<HTMLButtonElement>(null);
 
   const isFilesRoute = location.pathname === "/files";
   const userInitial = user?.name?.[0]?.toUpperCase() || user?.email?.[0]?.toUpperCase() || "U";
   const displayName = user?.name?.trim() || user?.email || t("userMenu.account");
+
+  useEffect(() => {
+    const titleKey = ROUTE_TITLE_KEYS[location.pathname];
+    const pageLabel = titleKey ? t(titleKey) : t("brand.name");
+    document.title = `${pageLabel} — ${t("brand.name")}`;
+  }, [location.pathname, t]);
 
   useDialogFocusTrap({
     isOpen: isDrawerOpen,
@@ -58,6 +71,9 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ headerActions }) => {
     if (!isUserMenuOpen) {
       return;
     }
+    const rafId = window.requestAnimationFrame(() => {
+      signOutButtonRef.current?.focus();
+    });
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") {
         return;
@@ -66,8 +82,24 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ headerActions }) => {
       userMenuButtonRef.current?.focus();
     };
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
   }, [isUserMenuOpen]);
+
+  const handleCloseUserMenu = () => {
+    setIsUserMenuOpen(false);
+    userMenuButtonRef.current?.focus();
+  };
+
+  const handleSignOut = () => {
+    setIsUserMenuOpen(false);
+    queryClient.clear();
+    void logout().finally(() => {
+      queryClient.clear();
+    });
+  };
 
   return (
     <div className="min-h-screen flex flex-col bg-surface">
@@ -79,7 +111,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ headerActions }) => {
       </a>
 
       {/* 52px Top Workbench Bar */}
-      <header className="sticky top-0 h-[52px] shrink-0 bg-surface-elevated border-b border-outline-variant px-3 sm:px-4 lg:px-6 flex justify-between items-center z-20">
+      <header className="sticky top-0 h-[52px] shrink-0 bg-surface-elevated border-b border-outline-variant px-3.5 sm:px-4 lg:px-6 flex justify-between items-center z-20">
         <div className="flex items-center gap-3 lg:gap-6 min-w-0">
           <button
             ref={menuButtonRef}
@@ -87,14 +119,14 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ headerActions }) => {
             onClick={() => setIsDrawerOpen((prev) => !prev)}
             aria-label={isDrawerOpen ? t("nav.closeMenu") : t("nav.openMenu")}
             aria-expanded={isDrawerOpen}
-            className="md:hidden p-1.5 -ml-1.5 text-on-surface-variant hover:text-on-surface hover:bg-surface-variant rounded-md transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+            className="md:hidden min-w-11 min-h-11 flex items-center justify-center -ml-3 text-on-surface-variant hover:text-on-surface hover:bg-surface-variant rounded-md transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
           >
             {isDrawerOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
 
           <NavLink
             to="/dashboard"
-            className="shrink-0 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 focus-visible:ring-offset-1"
+            className="shrink-0 min-w-11 min-h-11 sm:min-w-0 sm:min-h-0 flex items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 focus-visible:ring-offset-1"
           >
             <BrandLogo size="sm" showWordmark={false} className="sm:hidden" />
             <span className="sr-only sm:hidden">{t("brand.name")}</span>
@@ -135,7 +167,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ headerActions }) => {
               size="sm"
               onClick={() => setIsUploadOpen(true)}
               aria-label={t("nav.uploadPdf")}
-              className="inline-flex gap-1.5 whitespace-nowrap px-2.5 sm:px-3"
+              className="inline-flex gap-1.5 whitespace-nowrap min-w-11 min-h-11 sm:min-w-0 sm:min-h-0 px-2.5 sm:px-3"
             >
               <Upload className="w-3.5 h-3.5 shrink-0" />
               <span className="hidden sm:inline">{t("nav.uploadPdf")}</span>
@@ -150,7 +182,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ headerActions }) => {
               onClick={() => setIsUserMenuOpen((prev) => !prev)}
               aria-expanded={isUserMenuOpen}
               aria-haspopup="menu"
-              className="flex items-center gap-2 pl-1 pr-2 py-1 rounded-md border border-transparent hover:border-outline-variant hover:bg-surface-variant transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+              className="flex items-center gap-2 pl-1 pr-2 py-1 min-h-11 sm:min-h-0 rounded-md border border-transparent hover:border-outline-variant hover:bg-surface-variant transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
             >
               <div
                 aria-hidden="true"
@@ -177,7 +209,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ headerActions }) => {
                   type="button"
                   tabIndex={-1}
                   aria-label={t("actions.close")}
-                  onClick={() => setIsUserMenuOpen(false)}
+                  onClick={handleCloseUserMenu}
                   className="fixed inset-0 z-10 cursor-default bg-transparent"
                 />
                 <div
@@ -196,13 +228,11 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ headerActions }) => {
                   </div>
                   <div className="p-1">
                     <button
+                      ref={signOutButtonRef}
                       type="button"
                       role="menuitem"
-                      onClick={() => {
-                        setIsUserMenuOpen(false);
-                        logout();
-                      }}
-                      className="w-full text-left px-2.5 py-2 rounded-md text-xs font-medium text-error hover:bg-error-container transition-colors flex items-center gap-2 cursor-pointer"
+                      onClick={handleSignOut}
+                      className="w-full text-left px-2.5 py-2 rounded-md text-xs font-medium text-error hover:bg-error-container transition-colors flex items-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-error/30"
                     >
                       <LogOut className="w-3.5 h-3.5" />
                       {t("userMenu.signOut")}
@@ -240,7 +270,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ headerActions }) => {
                 type="button"
                 onClick={() => setIsDrawerOpen(false)}
                 aria-label={t("nav.closeMenu")}
-                className="p-1.5 rounded-md text-on-surface-variant hover:text-on-surface hover:bg-surface-variant transition-colors cursor-pointer"
+                className="min-w-11 min-h-11 flex items-center justify-center rounded-md text-on-surface-variant hover:text-on-surface hover:bg-surface-variant transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -254,7 +284,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ headerActions }) => {
                   onClick={() => setIsDrawerOpen(false)}
                   className={({ isActive }) =>
                     cn(
-                      "flex items-center gap-2.5 px-3 py-2 rounded-md text-sm font-medium transition-colors border",
+                      "flex items-center gap-2.5 px-3 py-2.5 min-h-11 rounded-md text-sm font-medium transition-colors border",
                       isActive
                         ? "bg-primary-soft text-on-primary-container border-primary-container font-semibold"
                         : "text-on-surface-variant border-transparent hover:bg-surface-variant hover:text-on-surface",
@@ -267,19 +297,21 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ headerActions }) => {
               ))}
             </nav>
 
-            <div className="p-3 border-t border-outline-variant">
-              <Button
-                size="sm"
-                className="w-full"
-                onClick={() => {
-                  setIsDrawerOpen(false);
-                  setIsUploadOpen(true);
-                }}
-              >
-                <Upload className="w-3.5 h-3.5" />
-                {t("nav.uploadPdf")}
-              </Button>
-            </div>
+            {!isFilesRoute && (
+              <div className="p-3 border-t border-outline-variant">
+                <Button
+                  size="sm"
+                  className="w-full min-h-11"
+                  onClick={() => {
+                    setIsDrawerOpen(false);
+                    setIsUploadOpen(true);
+                  }}
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  {t("nav.uploadPdf")}
+                </Button>
+              </div>
+            )}
           </aside>
         </div>
       )}

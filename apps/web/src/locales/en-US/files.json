@@ -3,6 +3,20 @@
   "subtitle": "Manage your uploaded documents and track processing status.",
   "uploadButton": "Upload Files",
   "refreshButton": "Refresh",
+  "searchLabel": "Search files",
+  "searchPlaceholder": "Filter by filename...",
+  "clearSearch": "Clear search",
+  "filters": {
+    "all": "All",
+    "completed": "Completed",
+    "processing": "Processing",
+    "failed": "Failed"
+  },
+  "filteredEmpty": {
+    "title": "No matching files",
+    "subtitle": "Try adjusting your filename search or status filter.",
+    "clearCta": "Clear filters"
+  },
   "loadMore": "Load more files",
   "loadingMore": "Loading more...",
   "quickUpload": {
@@ -53,7 +67,12 @@
     "reprocessSuccess_one": "{{count}} file queued for reprocessing.",
     "reprocessSuccess_other": "{{count}} files queued for reprocessing.",
     "reprocessSuccessPartial": "{{queued}} queued for reprocessing, {{skipped}} skipped.",
-    "reprocessAllSkipped": "No eligible files were queued ({{skipped}} skipped)."
+    "reprocessAllSkipped": "No eligible files were queued ({{skipped}} skipped).",
+    "overwriteWarning_one": "{{count}} completed file will replace its existing report:",
+    "overwriteWarning_other": "{{count}} completed files will replace their existing reports:",
+    "skippedListLabel_one": "{{count}} active file will be skipped:",
+    "skippedListLabel_other": "{{count}} active files will be skipped:",
+    "noEligibleTooltip": "Selected files are already queued or processing."
   },
   "status": {
     "completed": "Completed",
@@ -94,6 +113,9 @@
     "removeFile": "Remove file",
     "successTitle": "Upload Complete!",
     "successSubtitle": "Your reports are being processed.",
+    "keepOpenNotice": "Upload in progress — keep this window open until finished.",
+    "viewFilesCta": "View in Files",
+    "doneCta": "Done",
     "uploadFailed": "Failed to upload files. Please try again.",
     "fileUploadFailed": "Failed to upload \"{{filename}}\": {{reason}}"
   }

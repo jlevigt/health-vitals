@@ -13,7 +13,8 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { Badge, Button, Modal } from "@/components/ui";
+import { ClinicalStatusBadge } from "@/components/ClinicalStatusBadge";
+import { Button, Modal } from "@/components/ui";
 import { CHART_COLORS } from "@/theme/chartColors";
 import {
   formatNumericValue,
@@ -30,7 +31,7 @@ import {
   formatFallbackBiomarkerName,
   formatFullDate,
   formatReferenceRange,
-  getStatusTone,
+  spansMultipleYears,
 } from "./TrendChart";
 
 interface ChartFocusModalProps {
@@ -59,10 +60,52 @@ const MeasurementHistoryTable: React.FC<MeasurementHistoryTableProps> = ({
       <h3 className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant mb-2.5">
         {t("chart.historyTitle")}
       </h3>
-      <div className="rounded-xl border border-outline-variant overflow-hidden">
-        <div className="overflow-x-auto max-h-56 overflow-y-auto">
+      <div className="rounded-lg border border-outline-variant overflow-hidden">
+        {/* Mobile stacked history rows */}
+        <ul className="sm:hidden divide-y divide-outline-variant/70 bg-surface-elevated">
+          {reversedPoints.map((point) => {
+            const status = evaluatePointStatus(
+              point.value,
+              point.reference_low,
+              point.reference_high,
+            );
+            const rowKey = `${point.report_id ?? point.date}-${point.date}-${point.value}`;
+            const refText = formatSharedRefRange(point.reference_low, point.reference_high, {
+              emptyFallback: "—",
+              locale,
+            });
+            return (
+              <li
+                key={`mob-${rowKey}`}
+                className="px-3.5 py-2.5 flex items-start justify-between gap-3"
+              >
+                <div className="min-w-0 space-y-0.5">
+                  <p className="font-mono text-xs font-semibold text-on-surface tabular-nums">
+                    {formatFullDate(point.date, locale)}
+                  </p>
+                  <p className="font-mono text-caption text-on-surface-variant tabular-nums">
+                    {t("chart.referenceColumn")}: {refText}
+                  </p>
+                </div>
+                <div className="flex flex-col items-end gap-1.5 shrink-0">
+                  <span className="font-mono text-sm font-semibold text-on-surface tabular-nums">
+                    {formatNumericValue(point.value, locale)}
+                    {unit && (
+                      <span className="ml-1 text-caption font-normal text-on-surface-variant">
+                        {unit}
+                      </span>
+                    )}
+                  </span>
+                  <ClinicalStatusBadge status={status} label={statusLabels[status]} />
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+
+        <div className="hidden sm:block overflow-x-auto">
           <table className="w-full text-sm text-left">
-            <thead className="sticky top-0 bg-surface text-caption font-semibold text-on-surface-variant uppercase tracking-wider border-b border-outline-variant">
+            <thead className="bg-surface text-caption font-semibold text-on-surface-variant uppercase tracking-wider border-b border-outline-variant">
               <tr>
                 <th className="px-4 py-2">{t("chart.dateColumn")}</th>
                 <th className="px-4 py-2 text-right">{t("chart.valueColumn")}</th>
@@ -77,35 +120,28 @@ const MeasurementHistoryTable: React.FC<MeasurementHistoryTableProps> = ({
                   point.reference_low,
                   point.reference_high,
                 );
-                const statusTone = getStatusTone(status);
+                const rowKey = `${point.report_id ?? point.date}-${point.date}-${point.value}`;
                 return (
-                  <tr key={`${point.date}-${point.value}`} className="hover:bg-surface/60">
-                    <td className="px-4 py-2 text-xs font-medium text-on-surface tabular-nums">
+                  <tr key={rowKey} className="hover:bg-surface/60">
+                    <td className="px-4 py-2 font-mono text-xs font-medium text-on-surface tabular-nums">
                       {formatFullDate(point.date, locale)}
                     </td>
-                    <td className="px-4 py-2 text-right font-semibold text-on-surface tabular-nums">
-                      {formatNumericValue(point.value)}
+                    <td className="px-4 py-2 text-right font-mono font-semibold text-on-surface tabular-nums">
+                      {formatNumericValue(point.value, locale)}
                       {unit && (
                         <span className="ml-1 text-xs font-normal text-on-surface-variant">
                           {unit}
                         </span>
                       )}
                     </td>
-                    <td className="px-4 py-2 text-xs text-on-surface-variant tabular-nums">
+                    <td className="px-4 py-2 font-mono text-xs text-on-surface-variant tabular-nums">
                       {formatSharedRefRange(point.reference_low, point.reference_high, {
                         emptyFallback: "—",
+                        locale,
                       })}
                     </td>
                     <td className="px-4 py-2">
-                      {statusTone ? (
-                        <Badge tone={statusTone} dot>
-                          {statusLabels[status]}
-                        </Badge>
-                      ) : (
-                        <span className="text-xs text-on-surface-variant">
-                          {statusLabels.neutral}
-                        </span>
-                      )}
+                      <ClinicalStatusBadge status={status} label={statusLabels[status]} />
                     </td>
                   </tr>
                 );
@@ -143,15 +179,18 @@ export const ChartFocusModal: React.FC<ChartFocusModalProps> = ({ series, onClos
   const latestStatus = latestPoint
     ? evaluatePointStatus(latestPoint.value, refLow, refHigh)
     : "neutral";
-  const statusTone = getStatusTone(latestStatus);
   const statusLabels: Record<BiomarkerStatus, string> = {
     normal: t("chart.status.normal"),
     high: t("chart.status.high"),
     low: t("chart.status.low"),
     neutral: t("chart.status.neutral"),
   };
-  const refRangeText = formatReferenceRange(refLow, refHigh, unit);
+  const referencePrefix = t("chart.referencePrefix");
+  const refRangeText = formatReferenceRange(refLow, refHigh, unit, locale, referencePrefix);
   const yDomain = computeYDomain(points, refLow, refHigh, 0.12);
+  const maxYTick = Math.max(Math.abs(yDomain[0]), Math.abs(yDomain[1]));
+  const yAxisWidth = maxYTick >= 10000 ? 72 : 60;
+  const includeYearOnAxis = spansMultipleYears(points);
 
   return (
     <Modal
@@ -172,11 +211,11 @@ export const ChartFocusModal: React.FC<ChartFocusModalProps> = ({ series, onClos
             >
               {displayName}
             </h2>
-            {statusTone && (
-              <Badge tone={statusTone} size="md" dot>
-                {statusLabels[latestStatus]}
-              </Badge>
-            )}
+            <ClinicalStatusBadge
+              status={latestStatus}
+              label={statusLabels[latestStatus]}
+              size="md"
+            />
           </div>
           <p className="text-xs text-on-surface-variant">
             {t("chart.pointsCount", { count: points.length })}
@@ -188,27 +227,29 @@ export const ChartFocusModal: React.FC<ChartFocusModalProps> = ({ series, onClos
           size="icon"
           onClick={onClose}
           aria-label={t("chart.closeFocus")}
-          className="rounded-xl shrink-0"
+          className="rounded-lg shrink-0 min-w-11 min-h-11 sm:min-w-0 sm:min-h-0"
         >
           <X className="w-5 h-5" />
         </Button>
       </div>
 
       {/* Summary KPI Strip */}
-      <div className="flex flex-wrap items-baseline justify-between gap-4 px-4 py-3 rounded-xl bg-surface border border-outline-variant">
+      <div className="flex flex-wrap items-baseline justify-between gap-4 px-4 py-3 rounded-lg bg-surface border border-outline-variant">
         <div className="flex items-baseline gap-2">
           <span className="text-xs font-medium text-on-surface-variant">
             {t("chart.latestValue")}:
           </span>
-          <span className="text-3xl font-bold text-on-surface tabular-nums leading-none">
-            {latestPoint ? formatNumericValue(latestPoint.value) : "—"}
+          <span className="font-mono text-3xl font-bold text-on-surface tabular-nums leading-none">
+            {latestPoint ? formatNumericValue(latestPoint.value, locale) : "—"}
           </span>
-          {unit && <span className="text-sm font-medium text-on-surface-variant">{unit}</span>}
+          {unit && (
+            <span className="font-mono text-sm font-medium text-on-surface-variant">{unit}</span>
+          )}
         </div>
 
         <div className="flex items-center gap-2 text-xs font-medium text-on-surface-variant tabular-nums">
           {refRangeText ? (
-            <span className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-success-container/60 text-on-success-container border border-success-border">
+            <span className="inline-flex items-center gap-2 px-2.5 py-1 rounded-md bg-success-container/60 font-mono text-on-success-container border border-success-border">
               <span className="w-2.5 h-2.5 rounded-xs bg-success/30 border border-success" />
               {refRangeText}
             </span>
@@ -219,31 +260,38 @@ export const ChartFocusModal: React.FC<ChartFocusModalProps> = ({ series, onClos
       </div>
 
       {/* Expanded Chart Canvas */}
-      <div className="w-full h-[300px] sm:h-[380px] rounded-xl border border-outline-variant/80 bg-surface-elevated p-3 sm:p-4">
+      <div className="w-full h-[300px] sm:h-[380px] rounded-lg border border-outline-variant/80 bg-surface-elevated p-3 sm:p-4">
         <ResponsiveContainer width="100%" height="100%">
-          <LineChart data={points} margin={{ top: 16, right: 24, left: 8, bottom: 8 }}>
+          <LineChart data={points} margin={{ top: 16, right: 28, left: 8, bottom: 8 }}>
             <CartesianGrid strokeDasharray="3 3" stroke={CHART_COLORS.grid} />
             <XAxis
               dataKey="date"
               axisLine={{ stroke: CHART_COLORS.axis }}
               tickLine={false}
-              tick={{ fill: CHART_COLORS.tick, fontSize: 12 }}
-              tickFormatter={(value: string) =>
-                points.length <= 6 ? formatFullDate(value, locale) : formatAxisDate(value, locale)
-              }
+              tick={{ fill: CHART_COLORS.tick, fontSize: 12, fontFamily: "var(--font-mono)" }}
+              tickFormatter={(value: string) => formatAxisDate(value, locale, includeYearOnAxis)}
+              padding={{ left: 16, right: 24 }}
               dy={8}
               minTickGap={24}
             />
             <YAxis
               axisLine={false}
               tickLine={false}
-              width={56}
-              tick={{ fill: CHART_COLORS.tick, fontSize: 12 }}
+              width={yAxisWidth}
+              tick={{ fill: CHART_COLORS.tick, fontSize: 12, fontFamily: "var(--font-mono)" }}
+              tickFormatter={(value: number) => formatNumericValue(value, locale)}
               domain={yDomain}
-              tickCount={7}
+              tickCount={6}
             />
             <Tooltip
-              content={<CustomTooltip unit={unit} locale={locale} statusLabels={statusLabels} />}
+              content={
+                <CustomTooltip
+                  unit={unit}
+                  locale={locale}
+                  statusLabels={statusLabels}
+                  referencePrefix={referencePrefix}
+                />
+              }
               cursor={{ stroke: CHART_COLORS.cursor, strokeWidth: 1, strokeDasharray: "4 4" }}
             />
             {refLow !== null && refHigh !== null && (
@@ -262,10 +310,11 @@ export const ChartFocusModal: React.FC<ChartFocusModalProps> = ({ series, onClos
                 strokeOpacity={0.55}
                 strokeDasharray="4 4"
                 label={{
-                  value: formatNumericValue(refLow),
+                  value: formatNumericValue(refLow, locale),
                   position: "insideBottomRight",
                   fill: CHART_COLORS.referenceLabel,
-                  fontSize: 11,
+                  fontSize: 12,
+                  fontFamily: "var(--font-mono)",
                 }}
               />
             )}
@@ -276,10 +325,11 @@ export const ChartFocusModal: React.FC<ChartFocusModalProps> = ({ series, onClos
                 strokeOpacity={0.55}
                 strokeDasharray="4 4"
                 label={{
-                  value: formatNumericValue(refHigh),
+                  value: formatNumericValue(refHigh, locale),
                   position: "insideTopRight",
                   fill: CHART_COLORS.referenceLabel,
-                  fontSize: 11,
+                  fontSize: 12,
+                  fontFamily: "var(--font-mono)",
                 }}
               />
             )}

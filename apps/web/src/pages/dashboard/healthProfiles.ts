@@ -315,6 +315,68 @@ const PROFILE_KEYWORD_RULES: readonly KeywordRule[] = [
   },
 ];
 
+const CANONICAL_NAME_ALIASES: Readonly<Record<string, string>> = {
+  total_cholesterol: "total_cholesterol",
+  cholesterol_total: "total_cholesterol",
+  colesterol_total: "total_cholesterol",
+  ldl_cholesterol: "ldl_cholesterol",
+  colesterol_ldl: "ldl_cholesterol",
+  ldl: "ldl_cholesterol",
+  hdl_cholesterol: "hdl_cholesterol",
+  colesterol_hdl: "hdl_cholesterol",
+  hdl: "hdl_cholesterol",
+  non_hdl_cholesterol: "non_hdl_cholesterol",
+  colesterol_nao_hdl: "non_hdl_cholesterol",
+  triglycerides: "triglycerides",
+  triglicerideos: "triglycerides",
+  fasting_glucose: "fasting_glucose",
+  glicemia_em_jejum: "fasting_glucose",
+  glicemia_jejum: "fasting_glucose",
+  glicose_em_jejum: "fasting_glucose",
+  glicose_jejum: "fasting_glucose",
+  hba1c: "hba1c",
+  hemoglobina_glicada: "hba1c",
+  hemoglobina_glicada_hba1c: "hba1c",
+  insulin: "insulin",
+  insulina: "insulin",
+  estimated_average_glucose: "estimated_average_glucose",
+  glicemia_media_estimada: "estimated_average_glucose",
+  creatinine: "creatinine",
+  creatinina: "creatinine",
+  estimated_gfr: "estimated_gfr",
+  egfr: "estimated_gfr",
+  tfg_estimada: "estimated_gfr",
+  urea: "urea",
+  ureia: "urea",
+  uric_acid: "uric_acid",
+  acido_urico: "uric_acid",
+  albumin: "albumin",
+  albumina: "albumin",
+  ast: "ast",
+  tgo: "ast",
+  ast_sgot: "ast",
+  tgo_ast: "ast",
+  ast_tgo: "ast",
+  alt: "alt",
+  tgp: "alt",
+  alt_sgpt: "alt",
+  tgp_alt: "alt",
+  alt_tgp: "alt",
+  ggt: "ggt",
+  gama_gt: "ggt",
+  gamma_gt: "ggt",
+  total_bilirubin: "total_bilirubin",
+  bilirrubina_total: "total_bilirubin",
+  hemoglobin: "hemoglobin",
+  hemoglobina: "hemoglobin",
+  hematocrit: "hematocrit",
+  hematocrito: "hematocrit",
+  platelets: "platelets",
+  plaquetas: "platelets",
+  ferritin: "ferritin",
+  ferritina: "ferritin",
+};
+
 /**
  * Strip diacritics and normalize separators to lowercase snake_case.
  */
@@ -325,6 +387,17 @@ export function normalizeBiomarkerToken(input: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "_")
     .replace(/^_+|_+$/g, "");
+}
+
+/**
+ * Resolve a raw or localized biomarker name into a known canonical biomarker key.
+ */
+export function resolveCanonicalBiomarkerName(input: string): string | null {
+  const token = normalizeBiomarkerToken(input);
+  if (!token) {
+    return null;
+  }
+  return CANONICAL_NAME_ALIASES[token] ?? null;
 }
 
 function matchProfileByToken(token: string): HealthProfileId | null {
@@ -420,7 +493,6 @@ export function getClinicalStatusTone(status: ClinicalStatus): BadgeTone {
     case "normal":
       return "success";
     case "low":
-      return "warning";
     case "high":
       return "error";
     default:

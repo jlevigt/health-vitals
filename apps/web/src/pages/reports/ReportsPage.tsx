@@ -2,8 +2,8 @@ import type { ObservationDTO as Observation, ReportDTO as Report } from "@health
 import {
   Activity,
   AlertCircle,
+  AlertTriangle,
   Building2,
-  CheckCircle2,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -11,6 +11,7 @@ import {
   FolderUp,
   RefreshCw,
   Search,
+  TrendingUp,
   X,
 } from "lucide-react";
 import type React from "react";
@@ -18,11 +19,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router-dom";
 import { useReportObservationsQuery, useReportsQuery } from "@/api/queries";
+import { ClinicalStatusBadge } from "@/components/ClinicalStatusBadge";
 import { SortButton } from "@/components/SortButton";
 import { Badge, Button, buttonVariants } from "@/components/ui";
+import { resolveCanonicalBiomarkerName } from "@/pages/dashboard/healthProfiles";
 import { cn } from "@/utils/cn";
 import { getLocalizedApiError } from "@/utils/errors";
-import { formatReferenceRange } from "@/utils/formatters";
+import { formatFullDate, formatNumericValue, formatReferenceRange } from "@/utils/formatters";
 import { type ReportSortField, type SortDirection, sortReports } from "@/utils/tableSort";
 
 const ITEMS_PER_PAGE = 10;
@@ -37,27 +40,21 @@ const InterpretationPill: React.FC<{ interpretation: string | null }> = ({ inter
   }
 
   const normalized = interpretation.trim().toLowerCase();
-  if (normalized === "high" || normalized === "low" || normalized === "abnormal") {
-    const label =
-      normalized === "high"
-        ? t("interpretations.high")
-        : normalized === "low"
-          ? t("interpretations.low")
-          : interpretation;
-
+  if (normalized === "high") {
+    return <ClinicalStatusBadge status="high" label={t("interpretations.high")} />;
+  }
+  if (normalized === "low") {
+    return <ClinicalStatusBadge status="low" label={t("interpretations.low")} />;
+  }
+  if (normalized === "abnormal") {
     return (
-      <Badge tone="error" icon={<AlertCircle className="w-3 h-3 text-error shrink-0" />}>
-        {label}
+      <Badge tone="warning" icon={<AlertTriangle className="w-3 h-3 shrink-0" />}>
+        {t("interpretations.abnormal")}
       </Badge>
     );
   }
-
   if (normalized === "normal") {
-    return (
-      <Badge tone="success" icon={<CheckCircle2 className="w-3 h-3 text-success shrink-0" />}>
-        {t("interpretations.normal")}
-      </Badge>
-    );
+    return <ClinicalStatusBadge status="normal" label={t("interpretations.normal")} />;
   }
 
   return <Badge tone="neutral">{interpretation}</Badge>;
@@ -119,7 +116,7 @@ const ReportsListBody: React.FC<ReportsListBodyProps> = ({
   if (hasError) {
     return (
       <div className="p-12 text-center flex flex-col items-center space-y-3">
-        <div className="w-12 h-12 rounded-2xl bg-error-container border border-error-border text-error flex items-center justify-center">
+        <div className="w-12 h-12 rounded-lg bg-error-container border border-error-border text-error flex items-center justify-center">
           <AlertCircle className="w-6 h-6" />
         </div>
         <div className="space-y-1">
@@ -309,8 +306,8 @@ export const ReportsPage: React.FC = () => {
                 aria-label={t("reports:searchLabel")}
                 placeholder={t("reports:searchPlaceholder")}
                 className={cn(
-                  "w-full pl-8 py-1.5 text-xs rounded-md border border-outline-variant bg-surface-elevated text-on-surface placeholder:text-on-surface-variant focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30",
-                  searchQuery.length > 0 ? "pr-7" : "pr-2.5",
+                  "w-full pl-8 py-1.5 min-h-11 sm:min-h-0 text-xs rounded-md border border-outline-variant bg-surface-elevated text-on-surface placeholder:text-on-surface-variant focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30",
+                  searchQuery.length > 0 ? "pr-9 sm:pr-7" : "pr-2.5",
                 )}
               />
               {searchQuery.length > 0 && (
@@ -318,7 +315,7 @@ export const ReportsPage: React.FC = () => {
                   type="button"
                   onClick={handleClearSearch}
                   aria-label={t("reports:clearSearch")}
-                  className="absolute right-1.5 top-1/2 -translate-y-1/2 p-0.5 rounded-sm text-on-surface-variant hover:text-on-surface hover:bg-surface-variant transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+                  className="absolute right-0 sm:right-1.5 top-1/2 -translate-y-1/2 min-w-11 min-h-11 sm:min-w-0 sm:min-h-0 flex items-center justify-center sm:p-0.5 rounded-sm text-on-surface-variant hover:text-on-surface hover:bg-surface-variant transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -340,34 +337,34 @@ export const ReportsPage: React.FC = () => {
       {/* Mobile Sort Controls */}
       {showMobileSort && (
         <div className="flex md:hidden items-center flex-wrap gap-1.5">
-          <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-surface-elevated border border-outline-variant rounded-xl">
+          <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-surface-elevated border border-outline-variant rounded-lg">
             <SortButton
               label={t("reports:table.reportName")}
               active={sortField === "fileName"}
               direction={sortDirection}
               onClick={() => handleSort("fileName")}
-              className="px-2.5 py-1.5 rounded-lg"
+              className="px-2.5 py-1.5 min-h-11 md:min-h-0 rounded-md"
             />
             <SortButton
               label={t("reports:table.date")}
               active={sortField === "date"}
               direction={sortDirection}
               onClick={() => handleSort("date")}
-              className="px-2.5 py-1.5 rounded-lg"
+              className="px-2.5 py-1.5 min-h-11 md:min-h-0 rounded-md"
             />
             <SortButton
               label={t("reports:table.lab")}
               active={sortField === "lab_name"}
               direction={sortDirection}
               onClick={() => handleSort("lab_name")}
-              className="px-2.5 py-1.5 rounded-lg"
+              className="px-2.5 py-1.5 min-h-11 md:min-h-0 rounded-md"
             />
             <SortButton
               label={t("reports:table.observations")}
               active={sortField === "observationsCount"}
               direction={sortDirection}
               onClick={() => handleSort("observationsCount")}
-              className="px-2.5 py-1.5 rounded-lg"
+              className="px-2.5 py-1.5 min-h-11 md:min-h-0 rounded-md"
             />
           </div>
         </div>
@@ -440,7 +437,7 @@ export const ReportsPage: React.FC = () => {
               size="sm"
               onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
               disabled={currentPage === 1}
-              className="font-semibold gap-1.5"
+              className="font-semibold gap-1.5 min-h-11 sm:min-h-0"
             >
               <ChevronLeft className="w-3.5 h-3.5" />
               {t("common:pagination.previous")}
@@ -453,7 +450,7 @@ export const ReportsPage: React.FC = () => {
               size="sm"
               onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
               disabled={currentPage === totalPages}
-              className="font-semibold gap-1.5"
+              className="font-semibold gap-1.5 min-h-11 sm:min-h-0"
             >
               {t("common:pagination.next")}
               <ChevronRight className="w-3.5 h-3.5" />
@@ -482,7 +479,24 @@ const ReportObservationsPanel: React.FC<ReportObservationsPanelProps> = ({
   fetched,
   onRetry,
 }) => {
-  const { t } = useTranslation(["reports", "common"]);
+  const { t, i18n } = useTranslation(["reports", "dashboard", "common"]);
+  const locale = i18n.language || "pt-BR";
+
+  const formatObservationDisplay = (obs: Observation) => {
+    const canonicalName = resolveCanonicalBiomarkerName(obs.name);
+    const displayName = canonicalName
+      ? t(`dashboard:biomarkers.${canonicalName}`, { defaultValue: obs.name })
+      : obs.name;
+    const trendHref = canonicalName
+      ? `/dashboard?marker=${encodeURIComponent(canonicalName)}`
+      : `/dashboard?q=${encodeURIComponent(obs.name)}`;
+    const parsedNumeric = Number(obs.value);
+    const formattedValue =
+      obs.value.trim() !== "" && Number.isFinite(parsedNumeric)
+        ? formatNumericValue(parsedNumeric, locale)
+        : obs.value;
+    return { displayName, trendHref, formattedValue };
+  };
 
   const renderBody = () => {
     if (obsLoading) {
@@ -518,46 +532,100 @@ const ReportObservationsPanel: React.FC<ReportObservationsPanelProps> = ({
     }
 
     return (
-      <section
-        aria-label={t("reports:expanded.extractedObservations")}
-        // biome-ignore lint/a11y/noNoninteractiveTabindex: Required by axe-core scrollable-region-focusable (WCAG 2.1.1) for keyboard access to scrollable observations table
-        tabIndex={0}
-        className="max-h-[420px] overflow-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/30"
-      >
-        <table className="w-full text-sm text-left">
-          <thead className="sticky top-0 z-10 text-caption font-semibold text-on-surface-variant uppercase tracking-wider bg-surface border-b border-outline-variant">
-            <tr>
-              <th className="px-4 py-2.5">{t("reports:expanded.testName")}</th>
-              <th className="px-4 py-2.5 text-right">{t("reports:expanded.value")}</th>
-              <th className="px-4 py-2.5">{t("reports:expanded.unit")}</th>
-              <th className="px-4 py-2.5">{t("reports:expanded.reference")}</th>
-              <th className="px-4 py-2.5">{t("reports:expanded.interpretation")}</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-outline-variant/70">
-            {observations.map((obs) => (
-              <tr key={obs.id} className="hover:bg-surface/60 transition-colors">
-                <td className="px-4 py-2.5 font-medium text-on-surface">{obs.name}</td>
-                <td className="px-4 py-2.5 text-right font-mono font-semibold text-on-surface tabular-nums">
-                  {obs.value}
-                </td>
-                <td className="px-4 py-2.5 font-mono text-xs text-on-surface-variant">
-                  {obs.unit || "—"}
-                </td>
-                <td className="px-4 py-2.5 font-mono text-xs text-on-surface-variant tabular-nums">
-                  {formatReferenceRange(obs.reference_low, obs.reference_high, {
-                    emptyFallback: "—",
-                    formatNumbers: false,
-                  })}
-                </td>
-                <td className="px-4 py-2.5">
+      <>
+        {/* Mobile stacked observation list */}
+        <ul className="sm:hidden divide-y divide-outline-variant/70">
+          {observations.map((obs) => {
+            const { displayName, trendHref, formattedValue } = formatObservationDisplay(obs);
+            const refText = formatReferenceRange(obs.reference_low, obs.reference_high, {
+              emptyFallback: "—",
+              locale,
+            });
+            return (
+              <li key={obs.id} className="px-4 py-2.5 flex items-start justify-between gap-3">
+                <div className="min-w-0 space-y-0.5">
+                  <Link
+                    to={trendHref}
+                    title={t("reports:expanded.viewTrend")}
+                    className="inline-flex items-center gap-1.5 min-h-11 text-sm font-medium text-on-surface hover:text-primary hover:underline rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+                  >
+                    <span className="truncate">{displayName}</span>
+                    <TrendingUp className="w-3.5 h-3.5 text-primary/70 shrink-0" />
+                  </Link>
+                  <p className="font-mono text-caption text-on-surface-variant tabular-nums">
+                    {t("reports:expanded.reference")}: {refText}
+                  </p>
+                </div>
+                <div className="flex flex-col items-end gap-1.5 shrink-0 pt-2">
+                  <span className="font-mono text-sm font-semibold text-on-surface tabular-nums">
+                    {formattedValue}
+                    {obs.unit && (
+                      <span className="ml-1 text-caption font-normal text-on-surface-variant">
+                        {obs.unit}
+                      </span>
+                    )}
+                  </span>
                   <InterpretationPill interpretation={obs.interpretation} />
-                </td>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+
+        <section
+          aria-label={t("reports:expanded.extractedObservations")}
+          // biome-ignore lint/a11y/noNoninteractiveTabindex: Required by axe-core scrollable-region-focusable (WCAG 2.1.1) for keyboard access to scrollable observations table
+          tabIndex={0}
+          className="hidden sm:block max-h-[420px] overflow-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/30"
+        >
+          <table className="w-full text-sm text-left">
+            <thead className="sticky top-0 z-10 text-caption font-semibold text-on-surface-variant uppercase tracking-wider bg-surface border-b border-outline-variant">
+              <tr>
+                <th className="px-4 py-2.5">{t("reports:expanded.testName")}</th>
+                <th className="px-4 py-2.5 text-right">{t("reports:expanded.value")}</th>
+                <th className="px-4 py-2.5">{t("reports:expanded.unit")}</th>
+                <th className="px-4 py-2.5">{t("reports:expanded.reference")}</th>
+                <th className="px-4 py-2.5">{t("reports:expanded.interpretation")}</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </section>
+            </thead>
+            <tbody className="divide-y divide-outline-variant/70">
+              {observations.map((obs) => {
+                const { displayName, trendHref, formattedValue } = formatObservationDisplay(obs);
+
+                return (
+                  <tr key={obs.id} className="hover:bg-surface/60 transition-colors">
+                    <td className="px-4 py-2.5 font-medium text-on-surface">
+                      <Link
+                        to={trendHref}
+                        title={t("reports:expanded.viewTrend")}
+                        className="inline-flex items-center gap-1.5 hover:text-primary hover:underline rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+                      >
+                        <span>{displayName}</span>
+                        <TrendingUp className="w-3.5 h-3.5 text-primary/70 shrink-0" />
+                      </Link>
+                    </td>
+                    <td className="px-4 py-2.5 text-right font-mono font-semibold text-on-surface tabular-nums">
+                      {formattedValue}
+                    </td>
+                    <td className="px-4 py-2.5 font-mono text-xs text-on-surface-variant">
+                      {obs.unit || "—"}
+                    </td>
+                    <td className="px-4 py-2.5 font-mono text-xs text-on-surface-variant tabular-nums">
+                      {formatReferenceRange(obs.reference_low, obs.reference_high, {
+                        emptyFallback: "—",
+                        locale,
+                      })}
+                    </td>
+                    <td className="px-4 py-2.5">
+                      <InterpretationPill interpretation={obs.interpretation} />
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </section>
+      </>
     );
   };
 
@@ -588,7 +656,8 @@ interface ReportRowProps {
 }
 
 const ReportRow: React.FC<ReportRowProps> = ({ report, isExpanded, onToggle }) => {
-  const { t } = useTranslation(["reports", "common"]);
+  const { t, i18n } = useTranslation(["reports", "common"]);
+  const locale = i18n.language || "pt-BR";
 
   const observationsQuery = useReportObservationsQuery(report.id, isExpanded);
   const observations = observationsQuery.data ?? [];
@@ -625,7 +694,7 @@ const ReportRow: React.FC<ReportRowProps> = ({ report, isExpanded, onToggle }) =
 
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pl-12 md:pl-0 md:contents">
           <div className="text-xs font-mono font-medium text-on-surface-variant tabular-nums">
-            {report.date}
+            {formatFullDate(report.date, locale)}
           </div>
 
           <div className="flex items-center gap-1.5 text-sm text-on-surface min-w-0">

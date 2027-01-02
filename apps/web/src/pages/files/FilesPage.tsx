@@ -11,8 +11,10 @@ import {
   Clock,
   FileText,
   RefreshCw,
+  Search,
   Trash2,
   Upload,
+  X,
 } from "lucide-react";
 import type React from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -36,6 +38,7 @@ import {
   type BulkFeedback,
   BulkFeedbackBanner,
   BulkReprocessModal,
+  partitionFilesForReprocess,
   SelectAllCheckbox,
 } from "./BulkFileActions";
 import {
@@ -46,8 +49,24 @@ import {
   toggleSelectAll,
 } from "./selection";
 
+type FileStatusFilter = "all" | "completed" | "processing" | "failed";
+
+const STATUS_FILTERS: readonly FileStatusFilter[] = ["all", "completed", "processing", "failed"];
 const SKELETON_ROWS = ["file-sk-1", "file-sk-2", "file-sk-3", "file-sk-4", "file-sk-5"] as const;
 const TABLE_GRID_CLASS = "sm:grid-cols-[32px_minmax(240px,1.5fr)_190px_136px_116px]";
+
+function matchesStatusFilter(status: FileListItem["status"], filter: FileStatusFilter): boolean {
+  if (filter === "all") {
+    return true;
+  }
+  if (filter === "completed") {
+    return status === "SUCCEEDED";
+  }
+  if (filter === "processing") {
+    return status === "PROCESSING" || status === "QUEUED" || status === "CREATED";
+  }
+  return status === "FAILED_TERMINAL" || status === "FAILED_RETRYABLE";
+}
 
 function formatBulkDeleteFeedback(result: BulkDeleteFilesResponse, t: TFunction): BulkFeedback {
   const deleted = result.deleted_ids.length;
@@ -66,20 +85,28 @@ function formatBulkDeleteFeedback(result: BulkDeleteFilesResponse, t: TFunction)
 
 function formatBulkReprocessFeedback(
   result: BulkReprocessFilesResponse,
+  filesById: ReadonlyMap<string, FileListItem>,
   t: TFunction,
 ): BulkFeedback {
   const queued = result.queued_ids.length;
   const skipped = result.skipped_ids.length;
+  const skippedNames = result.skipped_ids
+    .map((id) => filesById.get(id)?.filename)
+    .filter((name): name is string => Boolean(name))
+    .join(", ");
+
   if (queued === 0 && skipped > 0) {
+    const base = t("files:bulk.reprocessAllSkipped", { skipped });
     return {
       tone: "warning",
-      message: t("files:bulk.reprocessAllSkipped", { skipped }),
+      message: skippedNames ? `${base} (${skippedNames})` : base,
     };
   }
   if (skipped > 0) {
+    const base = t("files:bulk.reprocessSuccessPartial", { queued, skipped });
     return {
       tone: "warning",
-      message: t("files:bulk.reprocessSuccessPartial", { queued, skipped }),
+      message: skippedNames ? `${base} (${skippedNames})` : base,
     };
   }
   return {
@@ -180,7 +207,7 @@ const DeleteFileModal: React.FC<DeleteFileModalProps> = ({
       className="p-6 space-y-4"
     >
       <div className="flex items-start gap-3.5">
-        <div className="w-10 h-10 rounded-xl bg-error-container border border-error-border text-error flex items-center justify-center shrink-0">
+        <div className="w-10 h-10 rounded-lg bg-error-container border border-error-border text-error flex items-center justify-center shrink-0">
           <Trash2 className="w-5 h-5" />
         </div>
         <div className="space-y-1 min-w-0">
@@ -196,7 +223,7 @@ const DeleteFileModal: React.FC<DeleteFileModalProps> = ({
       {error && (
         <div
           role="alert"
-          className="flex items-center gap-2 rounded-xl bg-error-container border border-error-border px-3.5 py-2.5 text-xs font-medium text-on-error-container"
+          className="flex items-center gap-2 rounded-lg bg-error-container border border-error-border px-3.5 py-2.5 text-xs font-medium text-on-error-container"
         >
           <AlertCircle className="w-4 h-4 text-error shrink-0" />
           <span>{error}</span>
@@ -204,10 +231,20 @@ const DeleteFileModal: React.FC<DeleteFileModalProps> = ({
       )}
 
       <div className="flex items-center justify-end gap-2.5 pt-2">
-        <Button variant="secondary" onClick={onCancel} disabled={deleting} className="py-2">
+        <Button
+          variant="secondary"
+          onClick={onCancel}
+          disabled={deleting}
+          className="py-2 min-h-11 sm:min-h-0"
+        >
           {t("common:actions.cancel")}
         </Button>
-        <Button variant="danger" onClick={onConfirm} loading={deleting} className="py-2">
+        <Button
+          variant="danger"
+          onClick={onConfirm}
+          loading={deleting}
+          className="py-2 min-h-11 sm:min-h-0"
+        >
           {deleting ? (
             t("files:delete.deleting")
           ) : (
@@ -228,11 +265,13 @@ interface FilesTableBodyProps {
   errorMessage?: string;
   refreshing: boolean;
   files: FileListItem[];
+  totalFilesCount: number;
   selectedIds: ReadonlySet<string>;
   reprocessingFileId: string | null;
   locale: string;
   onToggleSelect: (fileId: string) => void;
   onRetry: () => void;
+  onClearFilters: () => void;
   onOpenUpload: () => void;
   onReprocessFile: (file: FileListItem) => void;
   onRequestDelete: (file: FileListItem) => void;
@@ -244,11 +283,13 @@ const FilesTableBody: React.FC<FilesTableBodyProps> = ({
   errorMessage,
   refreshing,
   files,
+  totalFilesCount,
   selectedIds,
   reprocessingFileId,
   locale,
   onToggleSelect,
   onRetry,
+  onClearFilters,
   onOpenUpload,
   onReprocessFile,
   onRequestDelete,
@@ -288,7 +329,7 @@ const FilesTableBody: React.FC<FilesTableBodyProps> = ({
   if (hasError) {
     return (
       <div className="p-12 text-center flex flex-col items-center space-y-3">
-        <div className="w-12 h-12 rounded-2xl bg-error-container border border-error-border text-error flex items-center justify-center">
+        <div className="w-12 h-12 rounded-lg bg-error-container border border-error-border text-error flex items-center justify-center">
           <AlertCircle className="w-6 h-6" />
         </div>
         <div className="space-y-1">
@@ -299,7 +340,7 @@ const FilesTableBody: React.FC<FilesTableBodyProps> = ({
             {errorMessage ?? t("files:error.message")}
           </p>
         </div>
-        <Button onClick={onRetry} disabled={refreshing} className="py-2">
+        <Button onClick={onRetry} disabled={refreshing} className="py-2 min-h-11 sm:min-h-0">
           <RefreshCw className={`w-4 h-4 ${refreshing ? "animate-spin" : ""}`} />
           {refreshing ? t("common:status.loading") : t("files:error.retryCta")}
         </Button>
@@ -308,9 +349,30 @@ const FilesTableBody: React.FC<FilesTableBodyProps> = ({
   }
 
   if (files.length === 0) {
+    if (totalFilesCount > 0) {
+      return (
+        <div className="p-10 text-center flex flex-col items-center space-y-3">
+          <div className="w-11 h-11 rounded-lg bg-surface-variant border border-outline-variant text-on-surface-variant flex items-center justify-center">
+            <Search className="w-5 h-5" />
+          </div>
+          <div className="space-y-1">
+            <h2 className="font-display text-base font-bold text-on-surface">
+              {t("files:filteredEmpty.title")}
+            </h2>
+            <p className="text-sm text-on-surface-variant max-w-sm">
+              {t("files:filteredEmpty.subtitle")}
+            </p>
+          </div>
+          <Button variant="secondary" onClick={onClearFilters} className="min-h-11 sm:min-h-0">
+            {t("files:filteredEmpty.clearCta")}
+          </Button>
+        </div>
+      );
+    }
+
     return (
       <div className="p-12 text-center flex flex-col items-center space-y-4">
-        <div className="w-12 h-12 rounded-2xl bg-primary-soft border border-primary-container text-primary flex items-center justify-center">
+        <div className="w-12 h-12 rounded-lg bg-primary-soft border border-primary-container text-primary flex items-center justify-center">
           <FileText className="w-6 h-6" />
         </div>
         <div className="space-y-1">
@@ -319,7 +381,7 @@ const FilesTableBody: React.FC<FilesTableBodyProps> = ({
           </h2>
           <p className="text-sm text-on-surface-variant max-w-sm">{t("files:empty.subtitle")}</p>
         </div>
-        <Button onClick={onOpenUpload}>
+        <Button onClick={onOpenUpload} className="min-h-11 sm:min-h-0">
           <Upload className="w-4 h-4" />
           {t("files:empty.uploadCta")}
         </Button>
@@ -346,18 +408,20 @@ const FilesTableBody: React.FC<FilesTableBodyProps> = ({
                 : "even:bg-surface/40 hover:bg-primary-soft/45"
             }`}
           >
-            <div className="flex items-center gap-3 min-w-0 sm:contents">
+            <div className="flex items-start sm:items-center gap-3 min-w-0 sm:contents">
               <div className="flex items-center shrink-0">
-                <input
-                  type="checkbox"
-                  checked={isSelected}
-                  aria-label={t("files:bulk.selectFile", { filename: file.filename })}
-                  onChange={() => onToggleSelect(file.id)}
-                  className="w-4 h-4 rounded border-outline text-primary accent-primary focus:ring-2 focus:ring-primary/30 cursor-pointer"
-                />
+                <label className="inline-flex items-center justify-center min-w-11 min-h-11 sm:min-w-0 sm:min-h-0 -ml-3 sm:ml-0 -my-1.5 sm:my-0 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={isSelected}
+                    aria-label={t("files:bulk.selectFile", { filename: file.filename })}
+                    onChange={() => onToggleSelect(file.id)}
+                    className="w-4 h-4 rounded border-outline text-primary accent-primary focus:ring-2 focus:ring-primary/30 cursor-pointer"
+                  />
+                </label>
               </div>
 
-              <div className="flex items-center gap-3 min-w-0">
+              <div className="flex items-start sm:items-center gap-3 min-w-0">
                 <div className="w-9 h-9 rounded-lg bg-primary-soft border border-primary-container text-primary flex items-center justify-center shrink-0">
                   <FileText className="w-4 h-4" />
                 </div>
@@ -369,7 +433,7 @@ const FilesTableBody: React.FC<FilesTableBodyProps> = ({
                     {file.filename}
                   </span>
                   {isFailed && (
-                    <p className="text-caption text-on-error-container truncate">
+                    <p className="text-caption text-on-error-container line-clamp-2">
                       {t("files:status.failedHint")}
                     </p>
                   )}
@@ -377,7 +441,7 @@ const FilesTableBody: React.FC<FilesTableBodyProps> = ({
               </div>
             </div>
 
-            <div className="flex items-center justify-between gap-2 sm:contents pl-12 sm:pl-0">
+            <div className="flex flex-wrap items-center justify-between gap-2 sm:contents pl-7 sm:pl-0">
               <span className="font-mono text-xs text-on-surface-variant tabular-nums">
                 {formatUploadedAt(file.created_at, locale)}
               </span>
@@ -394,7 +458,7 @@ const FilesTableBody: React.FC<FilesTableBodyProps> = ({
                       disabled={isReprocessing}
                       aria-label={`${t("files:actions.reprocess")}: ${file.filename}`}
                       title={t("files:actions.reprocess")}
-                      className="text-primary hover:bg-primary-soft"
+                      className="min-w-11 min-h-11 sm:min-w-0 sm:min-h-0 text-primary hover:bg-primary-soft"
                     >
                       <RefreshCw className={cn("w-4 h-4", isReprocessing && "animate-spin")} />
                     </Button>
@@ -405,7 +469,7 @@ const FilesTableBody: React.FC<FilesTableBodyProps> = ({
                     onClick={() => onRequestDelete(file)}
                     aria-label={`${t("files:delete.button")}: ${file.filename}`}
                     title={t("files:delete.button")}
-                    className="hover:text-error hover:bg-error-container/70"
+                    className="min-w-11 min-h-11 sm:min-w-0 sm:min-h-0 hover:text-error hover:bg-error-container/70"
                   >
                     <Trash2 className="w-4 h-4" />
                   </Button>
@@ -432,9 +496,117 @@ const LoadMoreFilesFooter: React.FC<{
   }
   return (
     <div className="px-5 sm:px-6 py-3 border-t border-outline-variant bg-surface flex justify-center">
-      <Button variant="secondary" size="sm" loading={isFetchingNextPage} onClick={onLoadMore}>
+      <Button
+        variant="secondary"
+        size="sm"
+        loading={isFetchingNextPage}
+        onClick={onLoadMore}
+        className="min-h-11 sm:min-h-0"
+      >
         {isFetchingNextPage ? t("loadingMore") : t("loadMore")}
       </Button>
+    </div>
+  );
+};
+
+const FilesFilterToolbar: React.FC<{
+  searchQuery: string;
+  statusFilter: FileStatusFilter;
+  onSearchChange: (query: string) => void;
+  onStatusFilterChange: (filter: FileStatusFilter) => void;
+}> = ({ searchQuery, statusFilter, onSearchChange, onStatusFilterChange }) => {
+  const { t } = useTranslation("files");
+  return (
+    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+      <div className="relative w-full sm:w-72">
+        <Search
+          aria-hidden="true"
+          className="w-3.5 h-3.5 text-on-surface-variant absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+        />
+        <input
+          type="search"
+          value={searchQuery}
+          onChange={(event) => onSearchChange(event.target.value)}
+          aria-label={t("searchLabel")}
+          placeholder={t("searchPlaceholder")}
+          className={cn(
+            "w-full pl-8 py-1.5 min-h-11 sm:min-h-0 text-xs rounded-md border border-outline-variant bg-surface-elevated text-on-surface placeholder:text-on-surface-variant focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30",
+            searchQuery.length > 0 ? "pr-9 sm:pr-7" : "pr-2.5",
+          )}
+        />
+        {searchQuery.length > 0 && (
+          <button
+            type="button"
+            onClick={() => onSearchChange("")}
+            aria-label={t("clearSearch")}
+            className="absolute right-0 sm:right-1 top-1/2 -translate-y-1/2 min-w-11 min-h-11 sm:min-w-0 sm:min-h-0 flex items-center justify-center sm:p-0.5 rounded-sm text-on-surface-variant hover:text-on-surface hover:bg-surface-variant transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        )}
+      </div>
+
+      <div className="inline-flex flex-wrap items-center gap-1 p-0.5 bg-surface-elevated border border-outline-variant rounded-md self-start sm:self-auto">
+        {STATUS_FILTERS.map((filterId) => {
+          const isActive = statusFilter === filterId;
+          return (
+            <button
+              key={filterId}
+              type="button"
+              aria-pressed={isActive}
+              onClick={() => onStatusFilterChange(filterId)}
+              className={cn(
+                "px-2.5 py-1 min-h-11 sm:min-h-0 rounded-sm text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30",
+                isActive
+                  ? "bg-primary-soft text-on-primary-container"
+                  : "text-on-surface-variant hover:text-on-surface hover:bg-surface-variant",
+              )}
+            >
+              {t(`filters.${filterId}`)}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
+const FilesHeader: React.FC<{
+  loading: boolean;
+  manualRefreshing: boolean;
+  isFetching: boolean;
+  onRefresh: () => void;
+  onOpenUpload: () => void;
+}> = ({ loading, manualRefreshing, isFetching, onRefresh, onOpenUpload }) => {
+  const { t } = useTranslation("files");
+  return (
+    <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+      <div className="space-y-0.5">
+        <h1 className="font-display text-xl sm:text-2xl font-bold text-on-surface tracking-tight">
+          {t("title")}
+        </h1>
+        <p className="text-xs sm:text-sm text-on-surface-variant text-pretty">{t("subtitle")}</p>
+      </div>
+
+      <div className="flex items-center gap-2 self-start sm:self-auto">
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={onRefresh}
+          disabled={loading || manualRefreshing}
+          className="min-h-11 sm:min-h-0"
+        >
+          <RefreshCw
+            className={`w-3.5 h-3.5 ${manualRefreshing || (isFetching && !loading) ? "animate-spin text-primary" : ""}`}
+          />
+          {t("refreshButton")}
+        </Button>
+
+        <Button size="sm" onClick={onOpenUpload} className="min-h-11 sm:min-h-0">
+          <Upload className="w-3.5 h-3.5" />
+          {t("uploadButton")}
+        </Button>
+      </div>
     </div>
   );
 };
@@ -451,6 +623,8 @@ export const FilesPage: React.FC = () => {
   const [isDropActive, setIsDropActive] = useState(false);
   const [droppedFiles, setDroppedFiles] = useState<File[] | null>(null);
   const [reprocessingFileId, setReprocessingFileId] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<FileStatusFilter>("all");
   const [sortField, setSortField] = useState<FileSortField>("created_at");
   const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
   const [fileToDelete, setFileToDelete] = useState<FileListItem | null>(null);
@@ -467,6 +641,7 @@ export const FilesPage: React.FC = () => {
     () => filesQuery.data?.pages.flatMap((page) => page.files) ?? [],
     [filesQuery.data],
   );
+  const filesById = useMemo(() => new Map(files.map((file) => [file.id, file])), [files]);
   const loading = filesQuery.isPending;
   const hasError = filesQuery.isError;
   const deleting = deleteFileMutation.isPending;
@@ -500,9 +675,22 @@ export const FilesPage: React.FC = () => {
     }
   };
 
+  const filteredFiles = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    return files.filter((file) => {
+      if (!matchesStatusFilter(file.status, statusFilter)) {
+        return false;
+      }
+      if (query && !file.filename.toLowerCase().includes(query)) {
+        return false;
+      }
+      return true;
+    });
+  }, [files, searchQuery, statusFilter]);
+
   const sortedFiles = useMemo(
-    () => sortFiles(files, sortField, sortDirection, locale),
-    [files, sortField, sortDirection, locale],
+    () => sortFiles(filteredFiles, sortField, sortDirection, locale),
+    [filteredFiles, sortField, sortDirection, locale],
   );
 
   const selectionState = useMemo(
@@ -515,6 +703,19 @@ export const FilesPage: React.FC = () => {
     [selectedIds, sortedFiles],
   );
 
+  const selectedVisibleFiles = useMemo(
+    () =>
+      selectedVisibleIds
+        .map((id) => filesById.get(id))
+        .filter((file): file is FileListItem => Boolean(file)),
+    [selectedVisibleIds, filesById],
+  );
+
+  const reprocessPartition = useMemo(
+    () => partitionFilesForReprocess(selectedVisibleFiles),
+    [selectedVisibleFiles],
+  );
+
   const handleToggleSelect = useCallback((fileId: string) => {
     setSelectedIds((prev) => toggleFileSelection(prev, fileId));
   }, []);
@@ -525,6 +726,11 @@ export const FilesPage: React.FC = () => {
 
   const handleClearSelection = useCallback(() => {
     setSelectedIds(new Set());
+  }, []);
+
+  const handleClearFilters = useCallback(() => {
+    setSearchQuery("");
+    setStatusFilter("all");
   }, []);
 
   const handleConfirmDelete = async () => {
@@ -564,7 +770,7 @@ export const FilesPage: React.FC = () => {
   };
 
   const handleConfirmBulkReprocess = async () => {
-    if (selectedVisibleIds.length === 0) {
+    if (selectedVisibleIds.length === 0 || reprocessPartition.eligible.length === 0) {
       return;
     }
     setBulkReprocessError(null);
@@ -572,7 +778,7 @@ export const FilesPage: React.FC = () => {
       const result = await bulkReprocessMutation.mutateAsync(selectedVisibleIds);
       setIsBulkReprocessOpen(false);
       setSelectedIds(new Set());
-      setBulkFeedback(formatBulkReprocessFeedback(result, t));
+      setBulkFeedback(formatBulkReprocessFeedback(result, filesById, t));
     } catch (err: unknown) {
       setBulkReprocessError(getLocalizedApiError(err, t, "files:bulk.reprocessError"));
     }
@@ -593,7 +799,7 @@ export const FilesPage: React.FC = () => {
       setReprocessingFileId(file.id);
       try {
         const result = await bulkReprocessMutation.mutateAsync([file.id]);
-        setBulkFeedback(formatBulkReprocessFeedback(result, t));
+        setBulkFeedback(formatBulkReprocessFeedback(result, filesById, t));
       } catch (err: unknown) {
         setBulkFeedback({
           tone: "warning",
@@ -603,7 +809,7 @@ export const FilesPage: React.FC = () => {
         setReprocessingFileId(null);
       }
     },
-    [bulkReprocessMutation, t],
+    [bulkReprocessMutation, filesById, t],
   );
 
   const handleDropzoneDragOver = useCallback((event: React.DragEvent) => {
@@ -627,71 +833,30 @@ export const FilesPage: React.FC = () => {
     setIsUploadModalOpen(true);
   }, []);
 
-  const showSelectionControls = !loading && !hasError && files.length > 0;
-  const showMobileSort = !loading && !hasError && files.length > 1;
+  const showSelectionControls = !loading && !hasError && sortedFiles.length > 0;
+  const showToolbar = !loading && !hasError && files.length > 0;
+  const showMobileSort = !loading && !hasError && sortedFiles.length > 1;
 
   return (
     <div className="max-w-[1120px] mx-auto flex flex-col space-y-4 pb-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-        <div className="space-y-0.5">
-          <h1 className="font-display text-xl sm:text-2xl font-bold text-on-surface tracking-tight">
-            {t("files:title")}
-          </h1>
-          <p className="text-xs sm:text-sm text-on-surface-variant text-pretty">
-            {t("files:subtitle")}
-          </p>
-        </div>
+      <FilesHeader
+        loading={loading}
+        manualRefreshing={manualRefreshing}
+        isFetching={isFetching}
+        onRefresh={() => void handleRefresh()}
+        onOpenUpload={() => setIsUploadModalOpen(true)}
+      />
 
-        <div className="flex items-center gap-2 self-start sm:self-auto">
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => void handleRefresh()}
-            disabled={loading || manualRefreshing}
-          >
-            <RefreshCw
-              className={`w-3.5 h-3.5 ${manualRefreshing || (isFetching && !loading) ? "animate-spin text-primary" : ""}`}
-            />
-            {t("files:refreshButton")}
-          </Button>
-
-          <Button size="sm" onClick={() => setIsUploadModalOpen(true)}>
-            <Upload className="w-3.5 h-3.5" />
-            {t("files:uploadButton")}
-          </Button>
-        </div>
-      </div>
-
-      {/* Compact Quick-Upload Dropzone Banner */}
-      <button
-        type="button"
-        onDragOver={handleDropzoneDragOver}
-        onDragLeave={handleDropzoneDragLeave}
-        onDrop={handleDropzoneDrop}
-        onClick={() => setIsUploadModalOpen(true)}
-        className={cn(
-          "w-full px-4 py-3 rounded-lg border border-dashed text-left flex flex-wrap items-center justify-between gap-3 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30",
-          isDropActive
-            ? "border-primary bg-primary-soft"
-            : "border-outline bg-surface-elevated hover:bg-primary-soft hover:border-primary",
-        )}
-      >
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-8 h-8 rounded-md bg-primary-soft border border-primary-container text-primary flex items-center justify-center shrink-0">
-            <Upload className="w-4 h-4" />
-          </div>
-          <div className="min-w-0">
-            <p className="text-xs sm:text-sm font-semibold text-on-surface">
-              {t("files:quickUpload.title")}
-            </p>
-            <p className="text-caption text-on-surface-variant">{t("files:quickUpload.hint")}</p>
-          </div>
-        </div>
-        <span className="text-xs font-semibold text-primary shrink-0">
-          {t("files:quickUpload.action")}
-        </span>
-      </button>
+      {/* Search & Status Filter Toolbar */}
+      {showToolbar && (
+        <FilesFilterToolbar
+          searchQuery={searchQuery}
+          statusFilter={statusFilter}
+          onSearchChange={setSearchQuery}
+          onStatusFilterChange={setStatusFilter}
+        />
+      )}
 
       {/* Feedback Banner */}
       <BulkFeedbackBanner feedback={bulkFeedback} onDismiss={() => setBulkFeedback(null)} />
@@ -700,6 +865,7 @@ export const FilesPage: React.FC = () => {
       {showSelectionControls && (
         <BulkActionsBar
           selectedCount={selectionState.selectedCount}
+          eligibleReprocessCount={reprocessPartition.eligible.length}
           busy={bulkBusy}
           onReprocess={() => {
             setBulkReprocessError(null);
@@ -716,36 +882,45 @@ export const FilesPage: React.FC = () => {
       {/* Mobile Sort Controls */}
       {showMobileSort && (
         <div className="flex sm:hidden items-center gap-2">
-          <div className="inline-flex items-center gap-1 p-1 bg-surface-elevated border border-outline-variant rounded-xl">
+          <div className="inline-flex items-center gap-1 p-1 bg-surface-elevated border border-outline-variant rounded-lg">
             <SortButton
               label={t("files:table.filename")}
               active={sortField === "filename"}
               direction={sortDirection}
               onClick={() => handleSort("filename")}
-              className="px-2.5 py-1.5 rounded-lg"
+              className="px-2.5 py-1.5 min-h-11 rounded-md"
             />
             <SortButton
               label={t("files:table.uploadedAt")}
               active={sortField === "created_at"}
               direction={sortDirection}
               onClick={() => handleSort("created_at")}
-              className="px-2.5 py-1.5 rounded-lg"
+              className="px-2.5 py-1.5 min-h-11 rounded-md"
             />
           </div>
         </div>
       )}
 
-      {/* Files Table Card */}
-      <div className="bg-surface-elevated rounded-lg border border-outline-variant shadow-card overflow-hidden">
+      {/* Files Table Card (also accepts drag-and-drop PDFs) */}
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: Drag-and-drop target supplements the accessible Upload Files button */}
+      <div
+        onDragOver={handleDropzoneDragOver}
+        onDragLeave={handleDropzoneDragLeave}
+        onDrop={handleDropzoneDrop}
+        className={cn(
+          "bg-surface-elevated rounded-lg border shadow-card overflow-hidden transition-colors",
+          isDropActive ? "border-primary ring-2 ring-primary/20" : "border-outline-variant",
+        )}
+      >
         {/* Column Headers */}
         <div
-          className={`${showSelectionControls ? "flex" : "hidden"} sm:grid ${TABLE_GRID_CLASS} gap-3 sm:gap-4 px-5 sm:px-6 py-2.5 border-b border-outline-variant bg-surface-variant text-caption font-semibold text-on-surface-variant uppercase tracking-wider items-center`}
+          className={`${showSelectionControls ? "flex" : "hidden"} sm:grid ${TABLE_GRID_CLASS} gap-3 sm:gap-4 px-5 sm:px-6 py-1 sm:py-2.5 border-b border-outline-variant bg-surface-variant text-caption font-semibold text-on-surface-variant uppercase tracking-wider items-center`}
         >
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-3">
             {showSelectionControls && (
               <label
                 htmlFor={MOBILE_SELECT_ALL_ID}
-                className="flex items-center gap-2 cursor-pointer"
+                className="flex items-center gap-3 min-h-11 sm:min-h-0 -ml-3 sm:ml-0 pl-3.5 sm:pl-0 pr-2 sm:pr-0 cursor-pointer"
               >
                 <SelectAllCheckbox
                   id={MOBILE_SELECT_ALL_ID}
@@ -788,11 +963,13 @@ export const FilesPage: React.FC = () => {
           }
           refreshing={manualRefreshing}
           files={sortedFiles}
+          totalFilesCount={files.length}
           selectedIds={selectedIds}
           reprocessingFileId={reprocessingFileId}
           locale={locale}
           onToggleSelect={handleToggleSelect}
           onRetry={() => void handleRefresh()}
+          onClearFilters={handleClearFilters}
           onOpenUpload={() => setIsUploadModalOpen(true)}
           onReprocessFile={(file) => void handleReprocessSingleFile(file)}
           onRequestDelete={handleRequestDelete}
@@ -839,7 +1016,7 @@ export const FilesPage: React.FC = () => {
 
       <BulkReprocessModal
         isOpen={isBulkReprocessOpen}
-        count={selectionState.selectedCount}
+        partition={reprocessPartition}
         reprocessing={bulkReprocessing}
         error={bulkReprocessError}
         onCancel={() => {

@@ -13,9 +13,12 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { Badge, type BadgeTone } from "@/components/ui";
+import { ClinicalStatusBadge } from "@/components/ClinicalStatusBadge";
+import type { BadgeTone } from "@/components/ui";
 import { CHART_COLORS, getStatusChartColor } from "@/theme/chartColors";
 import {
+  formatAxisDate,
+  formatFullDate,
   formatNumericValue,
   formatReferenceRange as formatSharedReferenceRange,
 } from "@/utils/formatters";
@@ -72,21 +75,7 @@ export function formatFallbackBiomarkerName(canonicalName: string): string {
     .join(" ");
 }
 
-export { formatNumericValue };
-
-function parseUtcDate(dateStr: string): Date | null {
-  const parts = dateStr.split("-");
-  if (parts.length !== 3) {
-    return null;
-  }
-  const year = Number(parts[0]);
-  const month = Number(parts[1]);
-  const day = Number(parts[2]);
-  if (Number.isNaN(year) || Number.isNaN(month) || Number.isNaN(day)) {
-    return null;
-  }
-  return new Date(Date.UTC(year, month - 1, day));
-}
+export { formatAxisDate, formatFullDate, formatNumericValue };
 
 export function spansMultipleYears(points: readonly TrendPoint[]): boolean {
   const years = new Set<string>();
@@ -102,42 +91,38 @@ export function spansMultipleYears(points: readonly TrendPoint[]): boolean {
   return false;
 }
 
-export function formatAxisDate(dateStr: string, locale: string, includeYear = false): string {
-  const parsed = parseUtcDate(dateStr);
-  if (!parsed) {
-    return dateStr;
-  }
-  return new Intl.DateTimeFormat(
-    locale,
-    includeYear
-      ? { month: "short", year: "2-digit", timeZone: "UTC" }
-      : { month: "short", day: "numeric", timeZone: "UTC" },
-  ).format(parsed);
-}
-
-export function formatFullDate(dateStr: string, locale: string): string {
-  const parsed = parseUtcDate(dateStr);
-  if (!parsed) {
-    return dateStr;
-  }
-  return new Intl.DateTimeFormat(locale, {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(parsed);
-}
-
 export function formatReferenceRange(
   refLow: number | null,
   refHigh: number | null,
   unit: string,
+  locale = "en-US",
+  prefix = "Ref: ",
 ): string | null {
   return formatSharedReferenceRange(refLow, refHigh, {
-    prefix: "Ref: ",
+    prefix,
     unit,
     emptyFallback: null,
+    locale,
   });
+}
+
+function computeNiceStep(rawStep: number): number {
+  if (rawStep <= 0 || !Number.isFinite(rawStep)) {
+    return 1;
+  }
+  const exponent = Math.floor(Math.log10(rawStep));
+  const magnitude = 10 ** exponent;
+  const normalized = rawStep / magnitude;
+  if (normalized <= 1) {
+    return magnitude;
+  }
+  if (normalized <= 2) {
+    return 2 * magnitude;
+  }
+  if (normalized <= 5) {
+    return 5 * magnitude;
+  }
+  return 10 * magnitude;
 }
 
 export function computeYDomain(
@@ -164,11 +149,13 @@ export function computeYDomain(
 
   const paddedMin = minVal >= 0 ? Math.max(0, minVal - padding) : minVal - padding;
   const paddedMax = maxVal + padding;
+  const step = computeNiceStep((paddedMax - paddedMin) / 4);
 
-  const precision = span < 5 ? 10 : 1;
+  const niceMin = Math.floor(paddedMin / step) * step;
+  const niceMax = Math.ceil(paddedMax / step) * step;
   return [
-    Math.floor(paddedMin * precision) / precision,
-    Math.ceil(paddedMax * precision) / precision,
+    minVal >= 0 ? Math.max(0, Number(niceMin.toFixed(2))) : Number(niceMin.toFixed(2)),
+    Number(niceMax.toFixed(2)),
   ];
 }
 
@@ -235,6 +222,7 @@ interface CustomTooltipProps {
   unit: string;
   locale: string;
   statusLabels: Record<BiomarkerStatus, string>;
+  referencePrefix?: string;
 }
 
 export const CustomTooltip: React.FC<CustomTooltipProps> = ({
@@ -243,6 +231,7 @@ export const CustomTooltip: React.FC<CustomTooltipProps> = ({
   unit,
   locale,
   statusLabels,
+  referencePrefix = "Ref: ",
 }) => {
   const point = payload?.[0]?.payload;
   if (!active || !point) {
@@ -250,31 +239,34 @@ export const CustomTooltip: React.FC<CustomTooltipProps> = ({
   }
 
   const status = evaluatePointStatus(point.value, point.reference_low, point.reference_high);
-  const statusTone = getStatusTone(status);
-  const refText = formatReferenceRange(point.reference_low, point.reference_high, unit);
+  const refText = formatReferenceRange(
+    point.reference_low,
+    point.reference_high,
+    unit,
+    locale,
+    referencePrefix,
+  );
 
   return (
-    <div className="rounded-xl bg-surface-elevated border border-outline-variant shadow-lg shadow-on-surface/10 px-3 py-2.5 text-xs min-w-[160px]">
+    <div className="rounded-lg bg-surface-elevated border border-outline-variant shadow-lg shadow-on-surface/10 px-3 py-2.5 text-xs min-w-[168px]">
       <div className="flex items-center justify-between gap-2 mb-1.5">
-        <span className="font-medium text-on-surface-variant tabular-nums">
+        <span className="font-mono text-caption font-medium text-on-surface-variant tabular-nums">
           {formatFullDate(point.date, locale)}
         </span>
-        {statusTone && (
-          <Badge tone={statusTone} dot className="px-1.5 text-2xs gap-1">
-            {statusLabels[status]}
-          </Badge>
-        )}
+        <ClinicalStatusBadge status={status} label={statusLabels[status]} />
       </div>
 
       <div className="flex items-baseline gap-1">
-        <span className="text-base font-bold text-on-surface tabular-nums">
-          {formatNumericValue(point.value)}
+        <span className="font-mono text-base font-bold text-on-surface tabular-nums">
+          {formatNumericValue(point.value, locale)}
         </span>
-        {unit && <span className="text-caption font-medium text-on-surface-variant">{unit}</span>}
+        {unit && (
+          <span className="font-mono text-caption font-medium text-on-surface-variant">{unit}</span>
+        )}
       </div>
 
       {refText && (
-        <p className="mt-1 pt-1 border-t border-outline-variant/70 text-caption text-on-surface-variant tabular-nums">
+        <p className="mt-1 pt-1 border-t border-outline-variant/70 font-mono text-caption text-on-surface-variant tabular-nums">
           {refText}
         </p>
       )}
@@ -304,26 +296,28 @@ export const TrendChart: React.FC<TrendChartProps> = ({ series, onExpand, embedd
   const latestStatus = latestPoint
     ? evaluatePointStatus(latestPoint.value, refLow, refHigh)
     : "neutral";
-  const statusTone = getStatusTone(latestStatus);
   const statusLabels: Record<BiomarkerStatus, string> = {
     normal: t("chart.status.normal"),
     high: t("chart.status.high"),
     low: t("chart.status.low"),
     neutral: t("chart.status.neutral"),
   };
-  const refRangeText = formatReferenceRange(refLow, refHigh, unit);
+  const referencePrefix = t("chart.referencePrefix");
+  const refRangeText = formatReferenceRange(refLow, refHigh, unit, locale, referencePrefix);
   const yDomain = computeYDomain(points, refLow, refHigh);
+  const maxYTick = Math.max(Math.abs(yDomain[0]), Math.abs(yDomain[1]));
+  const yAxisWidth = maxYTick >= 10000 ? 68 : 54;
   const includeYearOnAxis = spansMultipleYears(points);
 
   const chartCanvas = (
     <ResponsiveContainer width="100%" height="100%">
-      <LineChart data={points} margin={{ top: 10, right: 20, left: 4, bottom: 4 }}>
+      <LineChart data={points} margin={{ top: 14, right: 16, left: 4, bottom: 4 }}>
         <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={CHART_COLORS.grid} />
         <XAxis
           dataKey="date"
           axisLine={false}
           tickLine={false}
-          tick={{ fill: CHART_COLORS.tick, fontSize: 11, fontFamily: "var(--font-mono)" }}
+          tick={{ fill: CHART_COLORS.tick, fontSize: 12, fontFamily: "var(--font-mono)" }}
           tickFormatter={(value: string) => formatAxisDate(value, locale, includeYearOnAxis)}
           padding={{ left: 10, right: 16 }}
           dy={6}
@@ -332,13 +326,21 @@ export const TrendChart: React.FC<TrendChartProps> = ({ series, onExpand, embedd
         <YAxis
           axisLine={false}
           tickLine={false}
-          width={46}
-          tick={{ fill: CHART_COLORS.tick, fontSize: 11, fontFamily: "var(--font-mono)" }}
+          width={yAxisWidth}
+          tick={{ fill: CHART_COLORS.tick, fontSize: 12, fontFamily: "var(--font-mono)" }}
+          tickFormatter={(value: number) => formatNumericValue(value, locale)}
           domain={yDomain}
-          tickCount={4}
+          tickCount={5}
         />
         <Tooltip
-          content={<CustomTooltip unit={unit} locale={locale} statusLabels={statusLabels} />}
+          content={
+            <CustomTooltip
+              unit={unit}
+              locale={locale}
+              statusLabels={statusLabels}
+              referencePrefix={referencePrefix}
+            />
+          }
           cursor={{ stroke: CHART_COLORS.axis, strokeWidth: 1, strokeDasharray: "3 3" }}
         />
         {refLow !== null && refHigh !== null && (
@@ -356,6 +358,13 @@ export const TrendChart: React.FC<TrendChartProps> = ({ series, onExpand, embedd
             stroke={CHART_COLORS.referenceStroke}
             strokeOpacity={0.5}
             strokeDasharray="4 3"
+            label={{
+              value: formatNumericValue(refLow, locale),
+              position: "insideBottomRight",
+              fill: CHART_COLORS.referenceLabel,
+              fontSize: 12,
+              fontFamily: "var(--font-mono)",
+            }}
           />
         )}
         {refHigh !== null && (
@@ -364,6 +373,13 @@ export const TrendChart: React.FC<TrendChartProps> = ({ series, onExpand, embedd
             stroke={CHART_COLORS.referenceStroke}
             strokeOpacity={0.5}
             strokeDasharray="4 3"
+            label={{
+              value: formatNumericValue(refHigh, locale),
+              position: "insideTopRight",
+              fill: CHART_COLORS.referenceLabel,
+              fontSize: 12,
+              fontFamily: "var(--font-mono)",
+            }}
           />
         )}
         <Line
@@ -405,11 +421,7 @@ export const TrendChart: React.FC<TrendChartProps> = ({ series, onExpand, embedd
           </h3>
         )}
         <div className="flex items-center gap-1.5 shrink-0">
-          {statusTone && (
-            <Badge tone={statusTone} dot>
-              {statusLabels[latestStatus]}
-            </Badge>
-          )}
+          <ClinicalStatusBadge status={latestStatus} label={statusLabels[latestStatus]} />
           {onExpand && (
             <button
               type="button"
@@ -428,7 +440,7 @@ export const TrendChart: React.FC<TrendChartProps> = ({ series, onExpand, embedd
       <div className="mt-1.5 mb-3 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <div className="flex items-baseline gap-1.5">
           <span className="font-mono text-2xl font-bold text-on-surface tabular-nums leading-none">
-            {latestPoint ? formatNumericValue(latestPoint.value) : "—"}
+            {latestPoint ? formatNumericValue(latestPoint.value, locale) : "—"}
           </span>
           {unit && (
             <span className="font-mono text-xs font-medium text-on-surface-variant">{unit}</span>

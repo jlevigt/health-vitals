@@ -1,5 +1,9 @@
 import type { TrendSeries } from "@health-vitals/contracts";
-import { classifyBiomarker, normalizeBiomarkerToken } from "./healthProfiles";
+import {
+  classifyBiomarker,
+  normalizeBiomarkerToken,
+  resolveCanonicalBiomarkerName,
+} from "./healthProfiles";
 
 export type BiomarkerStatusFilter = "all" | "normal" | "attention";
 
@@ -100,29 +104,45 @@ function matchesStatusFilter(series: TrendSeries, statusFilter: BiomarkerStatusF
 function matchesSearchQuery(
   series: TrendSeries,
   queryToken: string,
+  rawQuery: string,
   getLabel?: (canonicalName: string) => string,
 ): boolean {
   if (!queryToken) {
     return true;
   }
-  const candidates = [
+  const canonicalMatch = resolveCanonicalBiomarkerName(rawQuery);
+  if (canonicalMatch && canonicalMatch === series.canonical_name) {
+    return true;
+  }
+  const normalizedCandidates = [
     getLabel ? getLabel(series.canonical_name) : "",
     series.canonical_name,
     series.raw_name ?? "",
-  ];
-  return candidates.some((candidate) => normalizeBiomarkerToken(candidate).includes(queryToken));
+  ].map((candidate) => normalizeBiomarkerToken(candidate));
+
+  if (normalizedCandidates.some((candidate) => candidate.includes(queryToken))) {
+    return true;
+  }
+
+  const queryParts = queryToken.split("_").filter((part) => part.length >= 3);
+  if (queryParts.length <= 1) {
+    return false;
+  }
+  const candidateWords = new Set(normalizedCandidates.flatMap((candidate) => candidate.split("_")));
+  return queryParts.some((part) => candidateWords.has(part));
 }
 
 export function filterDashboardSeries(
   seriesList: readonly TrendSeries[],
   options: FilterDashboardSeriesOptions,
 ): TrendSeries[] {
-  const queryToken = normalizeBiomarkerToken(options.searchQuery.trim());
+  const rawQuery = options.searchQuery.trim();
+  const queryToken = normalizeBiomarkerToken(rawQuery);
 
   return seriesList.filter(
     (series) =>
       !options.hiddenBiomarkers.has(series.canonical_name) &&
       matchesStatusFilter(series, options.statusFilter) &&
-      matchesSearchQuery(series, queryToken, options.getLabel),
+      matchesSearchQuery(series, queryToken, rawQuery, options.getLabel),
   );
 }

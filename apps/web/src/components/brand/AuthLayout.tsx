@@ -1,6 +1,8 @@
 import { Activity, CheckCircle2, FileSearch, ShieldCheck } from "lucide-react";
 import type React from "react";
+import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
+import { useLocation } from "react-router-dom";
 import { BrandLogo } from "@/components/brand/BrandLogo";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { Badge } from "@/components/ui";
@@ -17,22 +19,28 @@ const HIGHLIGHTS = [
   { id: "privacy", icon: ShieldCheck },
 ] as const;
 
+const AUTH_TITLE_KEYS: Record<string, string> = {
+  "/login": "pageTitles.login",
+  "/register": "pageTitles.register",
+  "/forgot-password": "pageTitles.forgotPassword",
+  "/reset-password": "pageTitles.resetPassword",
+  "/verify-email": "pageTitles.verifyEmail",
+};
+
 export const AuthLayout: React.FC<AuthLayoutProps> = ({ children, headerSlot }) => {
   const { t } = useTranslation(["auth", "common"]);
+  const location = useLocation();
+
+  useEffect(() => {
+    const titleKey = AUTH_TITLE_KEYS[location.pathname];
+    const pageLabel = titleKey ? t(`common:${titleKey}`) : t("common:brand.name");
+    document.title = `${pageLabel} — ${t("common:brand.name")}`;
+  }, [location.pathname, t]);
 
   return (
     <div className="min-h-dvh bg-surface lg:grid lg:grid-cols-12">
       {/* Direction C Analytical Showcase Panel (7-col desktop) */}
       <aside className="hidden lg:flex lg:col-span-7 relative flex-col justify-between bg-surface-showcase text-on-primary px-10 py-8 xl:px-14 xl:py-10 overflow-hidden">
-        {/* Subtle Architectural Grid */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 opacity-[0.06]"
-          style={{
-            backgroundImage: `linear-gradient(to right, ${SHOWCASE_COLORS.grid} 1px, transparent 1px), linear-gradient(to bottom, ${SHOWCASE_COLORS.grid} 1px, transparent 1px)`,
-            backgroundSize: "32px 32px",
-          }}
-        />
         {/* Subtle Ambient Teal Glow */}
         <div
           aria-hidden="true"
@@ -48,12 +56,12 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({ children, headerSlot }) 
         </div>
 
         {/* Center Narrative & Embedded Light-Mode Workbench Card */}
-        <div className="relative z-10 grid grid-cols-1 xl:grid-cols-12 gap-8 items-center max-w-[680px] mx-auto w-full my-auto py-8">
+        <div className="relative z-10 grid grid-cols-1 xl:grid-cols-12 gap-8 items-center max-w-[740px] mx-auto w-full my-auto py-8">
           <div className="xl:col-span-6 space-y-5">
             <div className="space-y-2.5">
-              <h2 className="font-display text-showcase font-bold leading-tight tracking-tight text-on-primary">
+              <p className="font-display text-showcase font-bold leading-tight tracking-tight text-on-primary text-balance">
                 {t("auth:showcase.headline")}
-              </h2>
+              </p>
               <p className="text-sm text-on-showcase-muted leading-relaxed max-w-md">
                 {t("auth:showcase.subheadline")}
               </p>
@@ -69,7 +77,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({ children, headerSlot }) 
                     <p className="text-sm font-semibold text-on-primary">
                       {t(`auth:showcase.features.${item.id}.title`)}
                     </p>
-                    <p className="text-xs text-on-showcase-subtle leading-snug mt-0.5">
+                    <p className="text-xs text-on-showcase-subtle leading-snug mt-0.5 text-pretty">
                       {t(`auth:showcase.features.${item.id}.description`)}
                     </p>
                   </div>
@@ -81,7 +89,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({ children, headerSlot }) 
           {/* Embedded Light-Mode Mini Biomarker Workbench Preview */}
           <div className="xl:col-span-6">
             <div className="rounded-lg bg-surface-elevated border border-outline-variant text-on-surface overflow-hidden">
-              <div className="px-4 py-2.5 bg-surface-variant border-b border-outline-variant flex items-center justify-between gap-2">
+              <div className="px-4 py-2.5 bg-surface-variant border-b border-outline-variant flex flex-wrap items-center justify-between gap-2">
                 <span className="font-mono text-caption font-semibold text-on-surface-variant uppercase tracking-wider">
                   {t("auth:showcase.preview.title")}
                 </span>
@@ -196,7 +204,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({ children, headerSlot }) 
 
         {/* Bottom Footnote */}
         <div className="relative z-10 shrink-0 flex items-center justify-between text-xs font-mono text-on-showcase-subtle">
-          <span>binderlex.com</span>
+          <span>{t("common:brand.name")}</span>
           <span>{t("common:brand.portal")}</span>
         </div>
       </aside>
@@ -219,7 +227,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({ children, headerSlot }) 
         </div>
 
         <footer className="shrink-0 px-6 py-3 text-center text-xs font-mono text-on-surface-variant">
-          {t("common:brand.name")} &middot; binderlex.com
+          {t("common:brand.name")} &middot; {t("common:brand.portal")}
         </footer>
       </div>
     </div>

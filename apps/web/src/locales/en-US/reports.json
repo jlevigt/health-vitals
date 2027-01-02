@@ -24,12 +24,14 @@
     "interpretation": "Interpretation",
     "totalCount": "{{count}} total",
     "noObservations": "No observations found for this report.",
-    "errorLoading": "Failed to load observations for this report."
+    "errorLoading": "Failed to load observations for this report.",
+    "viewTrend": "View trend in dashboard"
   },
   "interpretations": {
     "normal": "Normal",
     "high": "High",
-    "low": "Low"
+    "low": "Low",
+    "abnormal": "Abnormal"
   },
   "filteredEmpty": {
     "title": "No matching reports",

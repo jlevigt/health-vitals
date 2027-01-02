@@ -168,4 +168,33 @@ describe("filterDashboardSeries", () => {
     });
     expect(result.map((s) => s.canonical_name)).toEqual(["uric_acid"]);
   });
+
+  it("matches English parenthetical deep-link queries like AST (SGOT) and ALT (SGPT) under pt-BR labels", () => {
+    const hepaticSample: TrendSeries[] = [
+      makeSeries("ast", 29, 10, 40, "TGO (AST)"),
+      makeSeries("alt", 44, 7, 40, "TGP (ALT)"),
+    ];
+    const ptLabels: Record<string, string> = {
+      ast: "TGO (AST)",
+      alt: "TGP (ALT)",
+    };
+
+    expect(
+      filterDashboardSeries(hepaticSample, {
+        hiddenBiomarkers: new Set(),
+        statusFilter: "all",
+        searchQuery: "AST (SGOT)",
+        getLabel: (name) => ptLabels[name] ?? name,
+      }).map((s) => s.canonical_name),
+    ).toEqual(["ast"]);
+
+    expect(
+      filterDashboardSeries(hepaticSample, {
+        hiddenBiomarkers: new Set(),
+        statusFilter: "all",
+        searchQuery: "ALT (SGPT)",
+        getLabel: (name) => ptLabels[name] ?? name,
+      }).map((s) => s.canonical_name),
+    ).toEqual(["alt"]);
+  });
 });

@@ -16,6 +16,7 @@ interface RefreshResponse {
 interface AuthContextType {
   user: User | null;
   loading: boolean;
+  signedOutVoluntarily: boolean;
   login: (accessToken: string, user: User) => void;
   logout: () => Promise<void>;
 }
@@ -77,7 +78,7 @@ function parseStoredUser(raw: string | null): User | null {
   }
 }
 
-function resolveHydratedUser(data: RefreshResponse): User {
+function resolveHydratedUser(data: RefreshResponse): User | null {
   const responseUser = normalizeUser(data.user);
   if (responseUser) {
     localStorage.setItem("user", JSON.stringify(responseUser));
@@ -91,7 +92,11 @@ function resolveHydratedUser(data: RefreshResponse): User {
   }
 
   localStorage.removeItem("user");
-  return { id: subject ?? "", email: "", name: "" };
+  if (subject) {
+    return { id: subject, email: "", name: "" };
+  }
+
+  return null;
 }
 
 function clearStoredAuth(): void {
@@ -103,32 +108,37 @@ function clearStoredAuth(): void {
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const [signedOutVoluntarily, setSignedOutVoluntarily] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
 
+    const hydrateSession = async (): Promise<{ token: string; user: User } | null> => {
+      try {
+        const data = await requestBootstrapRefresh();
+        const hydratedUser = resolveHydratedUser(data);
+        return hydratedUser ? { token: data.accessToken, user: hydratedUser } : null;
+      } catch (_e) {
+        return null;
+      }
+    };
+
     const initAuth = async () => {
       // Remove any legacy persisted JWT left over from older builds
       localStorage.removeItem("accessToken");
-
-      try {
-        const data = await requestBootstrapRefresh();
-        if (cancelled) {
-          return;
-        }
-        setAccessToken(data.accessToken);
-        setUser(resolveHydratedUser(data));
-      } catch (_e) {
-        if (cancelled) {
-          return;
-        }
+      const session = await hydrateSession();
+      if (cancelled) {
+        return;
+      }
+      if (session) {
+        setAccessToken(session.token);
+        setSignedOutVoluntarily(false);
+        setUser(session.user);
+      } else {
         clearStoredAuth();
         setUser(null);
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
       }
+      setLoading(false);
     };
 
     void initAuth();
@@ -142,6 +152,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setAccessToken(accessToken);
     localStorage.removeItem("accessToken");
     localStorage.setItem("user", JSON.stringify(nextUser));
+    setSignedOutVoluntarily(false);
     setUser(nextUser);
   };
 
@@ -152,12 +163,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // Always clear local auth state even if logout endpoint fails
     } finally {
       clearStoredAuth();
+      setSignedOutVoluntarily(true);
       setUser(null);
     }
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout }}>{children}</AuthContext.Provider>
+    <AuthContext.Provider value={{ user, loading, signedOutVoluntarily, login, logout }}>
+      {children}
+    </AuthContext.Provider>
   );
 };
 

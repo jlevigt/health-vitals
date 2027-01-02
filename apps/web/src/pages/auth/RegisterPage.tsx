@@ -16,10 +16,13 @@ import { AuthLayout } from "@/components/brand/AuthLayout";
 import { Button, buttonVariants, Input } from "@/components/ui";
 import { getLocalizedApiError } from "@/utils/errors";
 
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 export const RegisterPage: React.FC = () => {
   const { t } = useTranslation("auth");
   const emailId = useId();
   const passwordId = useId();
+  const errorId = useId();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -32,11 +35,26 @@ export const RegisterPage: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
+
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail) {
+      setError(t("validation.emailRequired"));
+      return;
+    }
+    if (!EMAIL_PATTERN.test(trimmedEmail)) {
+      setError(t("validation.emailInvalid"));
+      return;
+    }
+    if (password.length < 6) {
+      setError(t("register.passwordMinLength"));
+      return;
+    }
+
     setLoading(true);
 
     try {
-      await api.post("/v1/auth/register", { email, password });
-      setRegisteredEmail(email.trim());
+      await api.post("/v1/auth/register", { email: trimmedEmail, password });
+      setRegisteredEmail(trimmedEmail);
     } catch (err: unknown) {
       setError(getLocalizedApiError(err, t, "register.genericError"));
     } finally {
@@ -48,7 +66,7 @@ export const RegisterPage: React.FC = () => {
     return (
       <AuthLayout>
         <div className="space-y-6 text-center">
-          <div className="mx-auto w-14 h-14 rounded-2xl bg-primary-soft border border-primary-container flex items-center justify-center text-primary">
+          <div className="mx-auto w-14 h-14 rounded-lg bg-primary-soft border border-primary-container flex items-center justify-center text-primary">
             <MailCheck className="w-7 h-7" />
           </div>
 
@@ -61,14 +79,17 @@ export const RegisterPage: React.FC = () => {
             </p>
           </div>
 
-          <div className="rounded-xl bg-surface-variant/70 border border-outline-variant p-4 text-left text-xs text-on-surface-variant space-y-1.5 leading-relaxed">
+          <div className="rounded-lg bg-surface-variant/70 border border-outline-variant p-4 text-left text-xs text-on-surface-variant space-y-1.5 leading-relaxed">
             <p className="font-semibold text-on-surface">{t("register.checkInbox.nextSteps")}</p>
             <p>{t("register.checkInbox.instructions")}</p>
             <p>{t("register.checkInbox.expiryNotice")}</p>
           </div>
 
           <div className="space-y-3 pt-1">
-            <Link to="/login" className={buttonVariants({ className: "w-full" })}>
+            <Link
+              to="/login"
+              className={buttonVariants({ className: "w-full min-h-11 sm:min-h-0" })}
+            >
               {t("register.checkInbox.backToSignIn")}
               <ArrowRight className="w-4 h-4" />
             </Link>
@@ -81,7 +102,7 @@ export const RegisterPage: React.FC = () => {
                 setPassword("");
                 setError("");
               }}
-              className="w-full py-2 hover:text-primary"
+              className="w-full py-2 min-h-11 sm:min-h-0 hover:text-primary"
             >
               {t("register.checkInbox.useDifferentEmail")}
             </Button>
@@ -103,15 +124,16 @@ export const RegisterPage: React.FC = () => {
 
         {error && (
           <div
+            id={errorId}
             role="alert"
-            className="flex items-start gap-2.5 rounded-xl bg-error-container border border-error-border px-3.5 py-3 text-sm text-on-error-container"
+            className="flex items-start gap-2.5 rounded-md bg-error-container border border-error-border px-3.5 py-3 text-sm text-on-error-container"
           >
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-error" />
             <span>{error}</span>
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} noValidate className="space-y-4">
           <div className="space-y-1.5">
             <label htmlFor={emailId} className="block text-sm font-medium text-on-surface">
               {t("register.emailLabel")}
@@ -122,9 +144,16 @@ export const RegisterPage: React.FC = () => {
               required
               autoComplete="email"
               error={Boolean(error)}
+              aria-describedby={error ? errorId : undefined}
               placeholder={t("register.emailPlaceholder")}
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                if (error) {
+                  setError("");
+                }
+              }}
+              className="min-h-11 sm:min-h-0"
             />
           </div>
 
@@ -139,16 +168,24 @@ export const RegisterPage: React.FC = () => {
               minLength={6}
               autoComplete="new-password"
               error={Boolean(error)}
+              aria-describedby={error ? errorId : undefined}
               placeholder={t("register.passwordPlaceholder")}
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                if (error) {
+                  setError("");
+                }
+              }}
+              className="min-h-11 sm:min-h-0"
               endAdornment={
                 <Button
                   variant="ghost"
                   size="icon"
                   onClick={() => setShowPassword((prev) => !prev)}
+                  aria-pressed={showPassword}
                   aria-label={showPassword ? t("login.hidePassword") : t("login.showPassword")}
-                  className="p-1.5"
+                  className="p-1.5 min-w-11 min-h-11 sm:min-w-0 sm:min-h-0"
                 >
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </Button>
@@ -159,7 +196,7 @@ export const RegisterPage: React.FC = () => {
               {hasMinLength ? (
                 <CheckCircle2 className="w-3.5 h-3.5 text-success shrink-0" />
               ) : (
-                <Circle className="w-3.5 h-3.5 text-outline shrink-0" />
+                <Circle className="w-3.5 h-3.5 text-on-surface-variant shrink-0" />
               )}
               <span
                 className={
@@ -174,7 +211,7 @@ export const RegisterPage: React.FC = () => {
           <Button
             type="submit"
             loading={loading}
-            className="w-full active:scale-[0.99] transition-all"
+            className="w-full min-h-11 sm:min-h-0 active:scale-[0.99] transition-all"
           >
             {loading ? t("register.loading") : t("register.submit")}
           </Button>
@@ -185,7 +222,7 @@ export const RegisterPage: React.FC = () => {
             {t("register.hasAccount")}{" "}
             <Link
               to="/login"
-              className="text-primary font-semibold hover:text-primary-hover hover:underline transition-colors rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+              className="inline-flex items-center min-h-11 sm:min-h-0 text-primary font-semibold hover:text-primary-hover hover:underline transition-colors rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
             >
               {t("register.signInLink")}
             </Link>

@@ -3,6 +3,20 @@
   "subtitle": "Gerencie seus documentos enviados e acompanhe o status de processamento.",
   "uploadButton": "Enviar arquivos",
   "refreshButton": "Atualizar",
+  "searchLabel": "Buscar arquivos",
+  "searchPlaceholder": "Filtrar por nome do arquivo...",
+  "clearSearch": "Limpar busca",
+  "filters": {
+    "all": "Todos",
+    "completed": "Concluídos",
+    "processing": "Processando",
+    "failed": "Falharam"
+  },
+  "filteredEmpty": {
+    "title": "Nenhum arquivo corresponde ao filtro",
+    "subtitle": "Ajuste a busca por nome ou o filtro de status.",
+    "clearCta": "Limpar filtros"
+  },
   "loadMore": "Carregar mais arquivos",
   "loadingMore": "Carregando mais...",
   "quickUpload": {
@@ -53,7 +67,12 @@
     "reprocessSuccess_one": "{{count}} arquivo enfileirado para reprocessamento.",
     "reprocessSuccess_other": "{{count}} arquivos enfileirados para reprocessamento.",
     "reprocessSuccessPartial": "{{queued}} enfileirado(s) para reprocessamento, {{skipped}} ignorado(s).",
-    "reprocessAllSkipped": "Nenhum arquivo elegível foi enfileirado ({{skipped}} ignorado(s))."
+    "reprocessAllSkipped": "Nenhum arquivo elegível foi enfileirado ({{skipped}} ignorado(s)).",
+    "overwriteWarning_one": "{{count}} arquivo já concluído terá seu laudo substituído:",
+    "overwriteWarning_other": "{{count}} arquivos já concluídos terão seus laudos substituídos:",
+    "skippedListLabel_one": "{{count}} arquivo em andamento será ignorado:",
+    "skippedListLabel_other": "{{count}} arquivos em andamento serão ignorados:",
+    "noEligibleTooltip": "Os arquivos selecionados já estão na fila ou em processamento."
   },
   "status": {
     "completed": "Concluído",
@@ -94,6 +113,9 @@
     "removeFile": "Remover arquivo",
     "successTitle": "Envio concluído!",
     "successSubtitle": "Seus laudos estão sendo processados.",
+    "keepOpenNotice": "Envio em andamento — mantenha esta janela aberta até concluir.",
+    "viewFilesCta": "Ver em Arquivos",
+    "doneCta": "Concluir",
     "uploadFailed": "Falha ao enviar os arquivos. Tente novamente.",
     "fileUploadFailed": "Falha ao enviar \"{{filename}}\": {{reason}}"
   }

@@ -24,12 +24,14 @@
     "interpretation": "Interpretação",
     "totalCount": "{{count}} no total",
     "noObservations": "Nenhuma observação encontrada para este laudo.",
-    "errorLoading": "Não foi possível carregar as observações deste laudo."
+    "errorLoading": "Não foi possível carregar as observações deste laudo.",
+    "viewTrend": "Ver tendência no painel"
   },
   "interpretations": {
     "normal": "Normal",
     "high": "Elevado",
-    "low": "Baixo"
+    "low": "Baixo",
+    "abnormal": "Alterado"
   },
   "filteredEmpty": {
     "title": "Nenhum laudo corresponde à busca",

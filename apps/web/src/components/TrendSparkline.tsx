@@ -21,7 +21,7 @@ const PADDING_Y = 4;
 
 const STATUS_STROKE_COLOR: Record<ClinicalStatus, string> = {
   normal: CHART_COLORS.statusNormal,
-  low: "var(--color-warning)",
+  low: CHART_COLORS.statusOutOfRange,
   high: CHART_COLORS.statusOutOfRange,
   unknown: CHART_COLORS.statusNeutral,
 };

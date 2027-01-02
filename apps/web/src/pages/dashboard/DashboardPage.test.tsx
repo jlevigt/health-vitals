@@ -51,14 +51,17 @@ async function renderDashboardContent(
   );
 }
 
-async function renderDashboardPage(language: SupportedLanguage = "en-US") {
+async function renderDashboardPage(
+  language: SupportedLanguage = "en-US",
+  initialEntries: string[] = ["/dashboard"],
+) {
   const instance = await createTestI18n(language);
   const queryClient = createQueryClient();
   queryClient.setDefaultOptions({ queries: { retry: false, staleTime: 0 } });
 
   return render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={initialEntries}>
         <I18nextProvider i18n={instance}>
           <DashboardPage />
         </I18nextProvider>
@@ -203,8 +206,9 @@ describe("DashboardContent", () => {
     });
 
     expect(view.getByRole("heading", { name: "No matching biomarkers" })).toBeTruthy();
+    expect(view.getByRole("searchbox", { name: "Search biomarkers" })).toBeTruthy();
     const user = createUser();
-    await user.click(view.getByRole("button", { name: "Reset filters" }));
+    await user.click(view.getAllByRole("button", { name: "Clear search & filter" })[0]);
     expect(onResetFilters).toHaveBeenCalledTimes(1);
   });
 });
@@ -314,7 +318,13 @@ describe("DashboardPage (Biomarker Workbench)", () => {
     expect(view.queryByRole("dialog", { name: "Clinical Health Profiles" })).toBeNull();
     expect(view.getByRole("heading", { level: 2, name: "HDL Cholesterol" })).toBeTruthy();
 
-    // Open biomarker selector modal and hide LDL Cholesterol
+    // Open biomarker selector modal, toggle LDL, click Cancel -> discarded
+    await user.click(view.getByRole("button", { name: /Select markers/i }));
+    await user.click(view.getByRole("checkbox", { name: /LDL Cholesterol/i }));
+    await user.click(view.getByRole("button", { name: "Cancel" }));
+    expect(localStorage.getItem(HIDDEN_BIOMARKERS_STORAGE_KEY)).toBeNull();
+
+    // Open biomarker selector modal and hide LDL Cholesterol, then click Done -> saved
     await user.click(view.getByRole("button", { name: /Select markers/i }));
     const ldlCheckbox = view.getByRole("checkbox", { name: /LDL Cholesterol/i });
     await user.click(ldlCheckbox);
@@ -323,5 +333,38 @@ describe("DashboardPage (Biomarker Workbench)", () => {
     expect(JSON.parse(localStorage.getItem(HIDDEN_BIOMARKERS_STORAGE_KEY) ?? "[]")).toEqual([
       "ldl_cholesterol",
     ]);
+
+    // Typing a non-matching search keeps the searchbox mounted and clearing does not wipe hidden markers
+    await user.type(searchInput, "xyznonexistent");
+    expect(view.getByRole("heading", { name: "No matching biomarkers" })).toBeTruthy();
+    expect(view.getByRole("searchbox", { name: "Search biomarkers" })).toBeTruthy();
+    await user.click(view.getAllByRole("button", { name: "Clear search & filter" })[0]);
+    expect(JSON.parse(localStorage.getItem(HIDDEN_BIOMARKERS_STORAGE_KEY) ?? "[]")).toEqual([
+      "ldl_cholesterol",
+    ]);
+  });
+
+  it("initializes selected marker from URL query parameters", async () => {
+    const sampleSeries: TrendSeries[] = [
+      {
+        canonical_name: "ldl_cholesterol",
+        unit: "mg/dL",
+        category: "lipid_panel",
+        points: [{ date: "2026-11-14", value: 118, reference_low: 0, reference_high: 100 }],
+      },
+      {
+        canonical_name: "hdl_cholesterol",
+        unit: "mg/dL",
+        category: "lipid_panel",
+        points: [{ date: "2026-11-14", value: 56, reference_low: 40, reference_high: 60 }],
+      },
+    ];
+    dashboardApi.getCategorySeries = mock(async () => sampleSeries);
+    filesApi.listFiles = mock(async () => []);
+
+    const view = await renderDashboardPage("en-US", ["/dashboard?marker=hdl_cholesterol"]);
+    await waitFor(() => {
+      expect(view.getByRole("heading", { level: 2, name: "HDL Cholesterol" })).toBeTruthy();
+    });
   });
 });

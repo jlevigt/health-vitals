@@ -2,10 +2,12 @@ import { AlertCircle, CheckCircle2, FileText, Loader2, Upload, X } from "lucide-
 import type React from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router-dom";
 import { filesApi } from "@/api/files";
-import { Button, Modal } from "@/components/ui";
+import { Button, buttonVariants, Modal } from "@/components/ui";
 import { cn } from "@/utils/cn";
 import { getLocalizedApiError } from "@/utils/errors";
+import { formatNumericValue } from "@/utils/formatters";
 
 const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024;
 
@@ -15,6 +17,7 @@ interface QueuedFile {
   id: string;
   file: File;
   status: QueuedFileStatus;
+  errorReason?: string;
 }
 
 interface UploadModalProps {
@@ -25,15 +28,15 @@ interface UploadModalProps {
   onConsumeInitialFiles?: () => void;
 }
 
-function formatFileSize(bytes: number): string {
+function formatFileSize(bytes: number, locale: string): string {
   if (bytes < 1024) {
-    return `${bytes} B`;
+    return `${formatNumericValue(bytes, locale)} B`;
   }
   const kb = bytes / 1024;
   if (kb < 1024) {
-    return `${kb.toFixed(1)} KB`;
+    return `${formatNumericValue(Number(kb.toFixed(1)), locale)} KB`;
   }
-  return `${(kb / 1024).toFixed(2)} MB`;
+  return `${formatNumericValue(Number((kb / 1024).toFixed(2)), locale)} MB`;
 }
 
 function isPdfFile(file: File): boolean {
@@ -71,6 +74,7 @@ function partitionSelectedFiles(files: readonly File[]): {
 interface QueuedFileListProps {
   files: QueuedFile[];
   uploading: boolean;
+  locale: string;
   removeLabel: string;
   onRemove: (id: string) => void;
 }
@@ -78,6 +82,7 @@ interface QueuedFileListProps {
 const QueuedFileList: React.FC<QueuedFileListProps> = ({
   files,
   uploading,
+  locale,
   removeLabel,
   onRemove,
 }) => {
@@ -86,7 +91,7 @@ const QueuedFileList: React.FC<QueuedFileListProps> = ({
   }
 
   return (
-    <div className="mt-4 max-h-44 overflow-y-auto space-y-2 pr-1">
+    <div className="mt-4 space-y-2">
       {files.map((entry) => {
         const isCompleted = entry.status === "uploaded";
         const isCurrent = entry.status === "uploading";
@@ -95,38 +100,46 @@ const QueuedFileList: React.FC<QueuedFileListProps> = ({
         return (
           <div
             key={entry.id}
-            className="flex items-center justify-between gap-3 px-3 py-2.5 bg-surface rounded-xl border border-outline-variant text-sm"
+            className="flex flex-col gap-1 px-3 py-2.5 bg-surface rounded-lg border border-outline-variant text-sm"
           >
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-lg bg-primary-soft border border-primary-container text-primary flex items-center justify-center shrink-0">
-                <FileText className="w-4 h-4" />
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-md bg-primary-soft border border-primary-container text-primary flex items-center justify-center shrink-0">
+                  <FileText className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-on-surface truncate">{entry.file.name}</p>
+                  <p className="text-caption font-mono text-on-surface-variant tabular-nums">
+                    {formatFileSize(entry.file.size, locale)}
+                  </p>
+                </div>
               </div>
-              <div className="min-w-0">
-                <p className="text-sm font-medium text-on-surface truncate">{entry.file.name}</p>
-                <p className="text-caption text-on-surface-variant tabular-nums">
-                  {formatFileSize(entry.file.size)}
-                </p>
+
+              <div className="flex items-center gap-1 shrink-0">
+                {isCompleted && <CheckCircle2 className="w-4 h-4 text-success" />}
+                {isCurrent && <Loader2 className="w-4 h-4 text-primary animate-spin" />}
+                {isFailed && !uploading && <AlertCircle className="w-4 h-4 text-error" />}
+                {uploading && entry.status === "pending" && (
+                  <span className="block w-2 h-2 rounded-full bg-outline mx-1" />
+                )}
+                {!uploading && !isCompleted && (
+                  <button
+                    type="button"
+                    onClick={() => onRemove(entry.id)}
+                    aria-label={`${removeLabel}: ${entry.file.name}`}
+                    className="p-1.5 min-w-11 min-h-11 sm:min-w-0 sm:min-h-0 flex items-center justify-center rounded-md text-on-surface-variant hover:text-error hover:bg-error-container transition-colors cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
               </div>
             </div>
 
-            <div className="flex items-center gap-1 shrink-0">
-              {isCompleted && <CheckCircle2 className="w-4 h-4 text-success" />}
-              {isCurrent && <Loader2 className="w-4 h-4 text-primary animate-spin" />}
-              {isFailed && !uploading && <AlertCircle className="w-4 h-4 text-error" />}
-              {uploading && entry.status === "pending" && (
-                <span className="block w-2 h-2 rounded-full bg-outline mx-1" />
-              )}
-              {!uploading && !isCompleted && (
-                <button
-                  type="button"
-                  onClick={() => onRemove(entry.id)}
-                  aria-label={`${removeLabel}: ${entry.file.name}`}
-                  className="p-1.5 rounded-lg text-on-surface-variant hover:text-error hover:bg-error-container transition-colors cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              )}
-            </div>
+            {isFailed && entry.errorReason && (
+              <p className="pl-10 text-caption text-on-error-container break-words">
+                {entry.errorReason}
+              </p>
+            )}
           </div>
         );
       })}
@@ -141,43 +154,32 @@ export const UploadModal: React.FC<UploadModalProps> = ({
   initialFiles,
   onConsumeInitialFiles,
 }) => {
-  const { t } = useTranslation(["files", "common"]);
+  const { t, i18n } = useTranslation(["files", "common"]);
+  const locale = i18n.language || "pt-BR";
   const [queuedFiles, setQueuedFiles] = useState<QueuedFile[]>([]);
   const [isDragOver, setIsDragOver] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const closeTimerRef = useRef<number | null>(null);
-
-  const clearCloseTimer = useCallback(() => {
-    if (closeTimerRef.current !== null) {
-      window.clearTimeout(closeTimerRef.current);
-      closeTimerRef.current = null;
-    }
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      clearCloseTimer();
-    };
-  }, [clearCloseTimer]);
+  const notifiedCompleteRef = useRef(false);
 
   const resetState = useCallback(() => {
-    clearCloseTimer();
     setQueuedFiles([]);
     setError(null);
     setSuccess(false);
     setUploading(false);
     setIsDragOver(false);
-  }, [clearCloseTimer]);
+    notifiedCompleteRef.current = false;
+  }, []);
 
   const handleClose = () => {
     if (uploading) {
       return;
     }
     const hadUploadedFiles = queuedFiles.some((entry) => entry.status === "uploaded");
-    if (hadUploadedFiles) {
+    if (hadUploadedFiles && !notifiedCompleteRef.current) {
+      notifiedCompleteRef.current = true;
       onUploadComplete();
     }
     resetState();
@@ -277,31 +279,36 @@ export const UploadModal: React.FC<UploadModalProps> = ({
         currentFileName = entry.file.name;
 
         setQueuedFiles((prev) =>
-          prev.map((item) => (item.id === entry.id ? { ...item, status: "uploading" } : item)),
+          prev.map((item) =>
+            item.id === entry.id ? { ...item, status: "uploading", errorReason: undefined } : item,
+          ),
         );
 
         await filesApi.uploadFileToUrl(config.upload_url, entry.file);
         await filesApi.completeUpload(config.file_id);
 
         setQueuedFiles((prev) =>
-          prev.map((item) => (item.id === entry.id ? { ...item, status: "uploaded" } : item)),
+          prev.map((item) =>
+            item.id === entry.id ? { ...item, status: "uploaded", errorReason: undefined } : item,
+          ),
         );
       }
 
       setSuccess(true);
-      clearCloseTimer();
-      closeTimerRef.current = window.setTimeout(() => {
+      setUploading(false);
+      if (!notifiedCompleteRef.current) {
+        notifiedCompleteRef.current = true;
         onUploadComplete();
-        resetState();
-        onClose();
-      }, 1400);
+      }
     } catch (err: unknown) {
+      const reason = getLocalizedApiError(err, t, "files:uploadModal.uploadFailed");
       if (currentFileId) {
         setQueuedFiles((prev) =>
-          prev.map((item) => (item.id === currentFileId ? { ...item, status: "failed" } : item)),
+          prev.map((item) =>
+            item.id === currentFileId ? { ...item, status: "failed", errorReason: reason } : item,
+          ),
         );
       }
-      const reason = getLocalizedApiError(err, t, "files:uploadModal.uploadFailed");
       setError(
         currentFileName
           ? t("files:uploadModal.fileUploadFailed", { filename: currentFileName, reason })
@@ -351,7 +358,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
           onClick={handleClose}
           disabled={uploading}
           aria-label={t("common:actions.close")}
-          className="p-1.5"
+          className="p-1.5 min-w-11 min-h-11 sm:min-w-0 sm:min-h-0"
         >
           <X className="w-5 h-5" />
         </Button>
@@ -360,9 +367,12 @@ export const UploadModal: React.FC<UploadModalProps> = ({
       {/* Body */}
       <div className="p-6">
         {success ? (
-          <div className="flex flex-col items-center justify-center py-8 text-center space-y-3">
-            <div className="w-14 h-14 rounded-2xl bg-success-container border border-success-border text-success flex items-center justify-center">
-              <CheckCircle2 className="w-7 h-7" />
+          <div
+            role="status"
+            className="flex flex-col items-center justify-center py-6 text-center space-y-4"
+          >
+            <div className="w-12 h-12 rounded-lg bg-success-container border border-success-border text-success flex items-center justify-center">
+              <CheckCircle2 className="w-6 h-6" />
             </div>
             <div className="space-y-1">
               <h3 className="font-display text-lg font-bold text-on-surface">
@@ -371,6 +381,21 @@ export const UploadModal: React.FC<UploadModalProps> = ({
               <p className="text-sm text-on-surface-variant">
                 {t("files:uploadModal.successSubtitle")}
               </p>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+              <Link
+                to="/files"
+                onClick={handleClose}
+                className={buttonVariants({
+                  variant: "secondary",
+                  className: "min-h-11 sm:min-h-0",
+                })}
+              >
+                {t("files:uploadModal.viewFilesCta")}
+              </Link>
+              <Button onClick={handleClose} className="min-h-11 sm:min-h-0">
+                {t("files:uploadModal.doneCta")}
+              </Button>
             </div>
           </div>
         ) : (
@@ -392,7 +417,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
               onClick={() => !uploading && fileInputRef.current?.click()}
               disabled={uploading}
               className={cn(
-                "w-full border-2 border-dashed rounded-2xl p-7 flex flex-col items-center justify-center text-center transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30",
+                "w-full border-2 border-dashed rounded-lg p-7 flex flex-col items-center justify-center text-center transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30",
                 isDragOver
                   ? "border-primary bg-primary-soft"
                   : "border-outline bg-surface hover:border-primary hover:bg-primary-soft/50",
@@ -401,7 +426,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
             >
               <div
                 className={cn(
-                  "w-11 h-11 rounded-xl flex items-center justify-center mb-3 transition-colors",
+                  "w-11 h-11 rounded-lg flex items-center justify-center mb-3 transition-colors",
                   isDragOver
                     ? "bg-primary text-on-primary"
                     : "bg-primary-soft border border-primary-container text-primary",
@@ -427,16 +452,29 @@ export const UploadModal: React.FC<UploadModalProps> = ({
                       total: queuedFiles.length,
                     })}
                   </span>
-                  <span className="font-semibold text-primary tabular-nums">
+                  <span className="font-mono font-semibold text-primary tabular-nums">
                     {completedCount} / {queuedFiles.length} ({progressPercent}%)
                   </span>
                 </div>
-                <div className="h-2 w-full rounded-full bg-surface-variant overflow-hidden">
+                <div
+                  role="progressbar"
+                  aria-valuenow={progressPercent}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-label={t("files:uploadModal.uploadingProgress", {
+                    current: Math.min(completedCount + 1, queuedFiles.length),
+                    total: queuedFiles.length,
+                  })}
+                  className="h-2 w-full rounded-full bg-surface-variant overflow-hidden"
+                >
                   <div
                     className="h-full bg-primary rounded-full transition-all duration-300"
                     style={{ width: `${Math.max(progressPercent, 8)}%` }}
                   />
                 </div>
+                <p className="text-caption text-on-surface-variant">
+                  {t("files:uploadModal.keepOpenNotice")}
+                </p>
               </div>
             )}
 
@@ -444,6 +482,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
             <QueuedFileList
               files={queuedFiles}
               uploading={uploading}
+              locale={locale}
               removeLabel={t("files:uploadModal.removeFile")}
               onRemove={removeFile}
             />
@@ -451,7 +490,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
             {error && (
               <div
                 role="alert"
-                className="mt-4 px-3.5 py-2.5 rounded-xl bg-error-container border border-error-border text-on-error-container flex items-start gap-2.5 text-sm"
+                className="mt-4 px-3.5 py-2.5 rounded-lg bg-error-container border border-error-border text-on-error-container flex items-start gap-2.5 text-sm"
               >
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-error" />
                 <span>{error}</span>
@@ -464,14 +503,19 @@ export const UploadModal: React.FC<UploadModalProps> = ({
       {/* Footer */}
       {!success && (
         <div className="bg-surface px-6 py-4 border-t border-outline-variant flex items-center justify-end gap-2.5">
-          <Button variant="ghost" onClick={handleClose} disabled={uploading} className="py-2">
+          <Button
+            variant="ghost"
+            onClick={handleClose}
+            disabled={uploading}
+            className="py-2 min-h-11 sm:min-h-0"
+          >
             {t("common:actions.cancel")}
           </Button>
           <Button
             onClick={handleUpload}
             disabled={remainingCount === 0}
             loading={uploading}
-            className="py-2 min-w-[120px]"
+            className="py-2 min-w-[120px] min-h-11 sm:min-h-0"
           >
             {uploading
               ? t("files:uploadModal.uploadingProgress", {

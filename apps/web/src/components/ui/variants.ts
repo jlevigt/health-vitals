@@ -39,7 +39,8 @@ export function buttonVariants({
 export type BadgeTone = "neutral" | "primary" | "success" | "warning" | "error";
 export type BadgeSize = "sm" | "md";
 
-const BADGE_BASE = "inline-flex items-center rounded-full font-semibold border w-fit";
+const BADGE_BASE =
+  "inline-flex items-center rounded-full font-semibold border w-fit whitespace-nowrap shrink-0";
 
 export const BADGE_TONE_CLASSES: Record<BadgeTone, string> = {
   neutral: "bg-surface-variant text-on-surface-variant border-outline-variant",

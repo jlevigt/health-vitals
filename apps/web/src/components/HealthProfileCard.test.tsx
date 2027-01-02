@@ -106,8 +106,7 @@ describe("HealthProfileCard", () => {
 
     const view = await renderWithI18n(<HealthProfileCard group={group} />, "pt-BR");
     expect(view.getByRole("heading", { name: "Outros Biomarcadores" })).toBeTruthy();
-    expect(view.getByText("Sem referência")).toBeTruthy();
-    expect(view.getByText("Indeterminado")).toBeTruthy();
+    expect(view.getAllByText("Sem referência").length).toBeGreaterThanOrEqual(2);
   });
 });
 
@@ -121,7 +120,9 @@ describe("TrendSparkline", () => {
     expect(svg.querySelector("line")).not.toBeNull();
     expect(svg.querySelector("polyline")).toBeNull();
     expect(svg.querySelector("circle")).toBeNull();
-    expect(svg.getAttribute("aria-label")).toBe("Glucose trend with 0 readings, status Unknown");
+    expect(svg.getAttribute("aria-label")).toBe(
+      "Glucose trend with 0 readings, status No reference",
+    );
   });
 
   it("renders a reference band and single dot for one-point series", async () => {

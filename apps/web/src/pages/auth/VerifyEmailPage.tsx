@@ -65,7 +65,7 @@ export const VerifyEmailPage: React.FC = () => {
       <div className="space-y-6 text-center py-2">
         {status === "verifying" && (
           <>
-            <div className="mx-auto w-14 h-14 rounded-2xl bg-primary-soft border border-primary-container flex items-center justify-center text-primary">
+            <div className="mx-auto w-14 h-14 rounded-lg bg-primary-soft border border-primary-container flex items-center justify-center text-primary">
               <Loader2 className="w-7 h-7 animate-spin" />
             </div>
             <div className="space-y-1.5">
@@ -79,7 +79,7 @@ export const VerifyEmailPage: React.FC = () => {
 
         {status === "success" && (
           <>
-            <div className="mx-auto w-14 h-14 rounded-2xl bg-success-container border border-success-border flex items-center justify-center text-success">
+            <div className="mx-auto w-14 h-14 rounded-lg bg-success-container border border-success-border flex items-center justify-center text-success">
               <CheckCircle2 className="w-7 h-7" />
             </div>
             <div className="space-y-1.5">
@@ -91,7 +91,10 @@ export const VerifyEmailPage: React.FC = () => {
               </p>
             </div>
             <div className="space-y-3 pt-1">
-              <Link to="/login" className={buttonVariants({ className: "w-full" })}>
+              <Link
+                to="/login"
+                className={buttonVariants({ className: "w-full min-h-11 sm:min-h-0" })}
+              >
                 {t("verifyEmail.goToLogin")}
                 <ArrowRight className="w-4 h-4" />
               </Link>
@@ -102,7 +105,7 @@ export const VerifyEmailPage: React.FC = () => {
 
         {status === "error" && (
           <>
-            <div className="mx-auto w-14 h-14 rounded-2xl bg-error-container border border-error-border flex items-center justify-center text-error">
+            <div className="mx-auto w-14 h-14 rounded-lg bg-error-container border border-error-border flex items-center justify-center text-error">
               <XCircle className="w-7 h-7" />
             </div>
             <div className="space-y-1.5">
@@ -116,14 +119,14 @@ export const VerifyEmailPage: React.FC = () => {
               </p>
             </div>
             <div className="space-y-3 pt-1">
-              <Button onClick={() => navigate("/login")} className="w-full">
+              <Button onClick={() => navigate("/login")} className="w-full min-h-11 sm:min-h-0">
                 {t("verifyEmail.goToLogin")}
               </Button>
               <p className="text-xs text-on-surface-variant">
                 {t("verifyEmail.needNewLink")}{" "}
                 <Link
                   to="/register"
-                  className="text-primary font-semibold hover:text-primary-hover hover:underline rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+                  className="inline-flex items-center min-h-11 sm:min-h-0 text-primary font-semibold hover:text-primary-hover hover:underline rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
                 >
                   {t("login.registerLink")}
                 </Link>

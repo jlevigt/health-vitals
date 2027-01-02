@@ -61,6 +61,7 @@ test.describe("Critical browser user flows", () => {
 
     await dialog.getByRole("button", { name: "Enviar 1 arquivo" }).click();
     await expect(dialog.getByText("Envio concluído!")).toBeVisible();
+    await dialog.getByRole("button", { name: "Concluir" }).click();
     await expect(dialog).toBeHidden();
     await expect(page.getByText("Exame_Perfil_Lipidico_Nov_2026.pdf")).toBeVisible();
 
@@ -79,7 +80,7 @@ test.describe("Critical browser user flows", () => {
       .click();
     await expect(page.getByText("Observações extraídas")).toBeVisible();
     await expect(page.getByRole("columnheader", { name: "Exame" })).toBeVisible();
-    await expect(page.getByRole("cell", { name: "Total Cholesterol" }).first()).toBeVisible();
+    await expect(page.getByRole("cell", { name: "Colesterol Total" }).first()).toBeVisible();
   });
 
   test("switches language between pt-BR and en-US and persists across reload", async ({ page }) => {

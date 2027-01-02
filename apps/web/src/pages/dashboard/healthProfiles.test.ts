@@ -7,6 +7,7 @@ import {
   getLatestPoint,
   groupBiomarkersByProfile,
   normalizeBiomarkerToken,
+  resolveCanonicalBiomarkerName,
   resolveHealthProfileId,
 } from "./healthProfiles";
 
@@ -41,6 +42,20 @@ describe("normalizeBiomarkerToken", () => {
     expect(normalizeBiomarkerToken("  Taxa de Filtração Glomerular  ")).toBe(
       "taxa_de_filtracao_glomerular",
     );
+  });
+});
+
+describe("resolveCanonicalBiomarkerName", () => {
+  it("maps English and Portuguese observation aliases to canonical biomarker keys", () => {
+    expect(resolveCanonicalBiomarkerName("Total Cholesterol")).toBe("total_cholesterol");
+    expect(resolveCanonicalBiomarkerName("Colesterol Total")).toBe("total_cholesterol");
+    expect(resolveCanonicalBiomarkerName("AST (SGOT)")).toBe("ast");
+    expect(resolveCanonicalBiomarkerName("ALT (SGPT)")).toBe("alt");
+    expect(resolveCanonicalBiomarkerName("TGO (AST)")).toBe("ast");
+    expect(resolveCanonicalBiomarkerName("TGP (ALT)")).toBe("alt");
+    expect(resolveCanonicalBiomarkerName("Estimated GFR")).toBe("estimated_gfr");
+    expect(resolveCanonicalBiomarkerName("Unknown Custom Assay")).toBeNull();
+    expect(resolveCanonicalBiomarkerName("   ")).toBeNull();
   });
 });
 
@@ -185,7 +200,7 @@ describe("classifyClinicalStatus", () => {
 
   it("maps statuses to semantic Badge tones", () => {
     expect(getClinicalStatusTone("normal")).toBe("success");
-    expect(getClinicalStatusTone("low")).toBe("warning");
+    expect(getClinicalStatusTone("low")).toBe("error");
     expect(getClinicalStatusTone("high")).toBe("error");
     expect(getClinicalStatusTone("unknown")).toBe("neutral");
   });

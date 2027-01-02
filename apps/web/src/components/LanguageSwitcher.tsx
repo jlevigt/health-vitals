@@ -72,7 +72,7 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({
             aria-label={`${shortLabel} — ${fullLabel}`}
             title={fullLabel}
             className={cn(
-              "rounded-full px-2.5 py-1 text-caption font-semibold leading-none tracking-wide transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30",
+              "rounded-full min-h-11 min-w-11 sm:min-h-0 sm:min-w-0 px-2.5 py-1 inline-flex items-center justify-center text-caption font-semibold leading-none tracking-wide transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30",
               isActive
                 ? variant === "default"
                   ? "bg-primary text-on-primary shadow-xs"

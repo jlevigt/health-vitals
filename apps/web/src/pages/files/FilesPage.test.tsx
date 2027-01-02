@@ -154,9 +154,44 @@ describe("FilesPage bulk selection and actions", () => {
     await waitFor(() => {
       expect(bulkReprocessSpy).toHaveBeenCalledWith([SAMPLE_FILES[0].id, SAMPLE_FILES[1].id]);
     });
-    expect(await view.findByText("1 queued for reprocessing, 1 skipped.")).toBeTruthy();
+    expect(
+      await view.findByText("1 queued for reprocessing, 1 skipped. (glucose-panel.pdf)"),
+    ).toBeTruthy();
     listSpy.mockRestore();
     bulkReprocessSpy.mockRestore();
+  });
+
+  it("disables bulk reprocess when only actively processing files are selected and filters by status", async () => {
+    const processingFile: FileListItem = {
+      id: "44444444-4444-4444-8444-444444444444",
+      filename: "active-processing.pdf",
+      status: "PROCESSING",
+      created_at: "2026-11-11T12:00:00.000Z",
+      processed_at: null,
+    };
+    const listSpy = spyOn(filesApi, "listFilesPage").mockResolvedValue({
+      files: [...SAMPLE_FILES, processingFile],
+      next_cursor: null,
+      has_more: false,
+    });
+
+    const user = createUser();
+    const view = await renderFilesPage();
+
+    const activeCheckbox = await view.findByRole("checkbox", {
+      name: "Select active-processing.pdf",
+    });
+    await user.click(activeCheckbox);
+    const reprocessButton = view.getByRole("button", {
+      name: "Reprocess selected",
+    }) as HTMLButtonElement;
+    expect(reprocessButton.disabled).toBe(true);
+
+    // Filter to failed only
+    await user.click(view.getByRole("button", { name: "Failed" }));
+    expect(view.getByText("glucose-panel.pdf")).toBeTruthy();
+    expect(view.queryByText("lipid-panel.pdf")).toBeNull();
+    listSpy.mockRestore();
   });
 
   it("supports inline reprocess on a failed file row with recovery hint", async () => {

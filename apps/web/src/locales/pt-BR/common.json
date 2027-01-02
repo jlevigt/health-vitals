@@ -3,7 +3,17 @@
     "name": "HealthVitals",
     "tagline": "Inteligência clínica para seus exames laboratoriais",
     "portal": "Portal Clínico",
-    "workbench": "Workbench"
+    "workbench": "Painel Clínico"
+  },
+  "pageTitles": {
+    "dashboard": "Painel de Saúde",
+    "reports": "Laudos Laboratoriais",
+    "files": "Arquivos",
+    "login": "Entrar",
+    "register": "Criar conta",
+    "forgotPassword": "Recuperar senha",
+    "resetPassword": "Nova senha",
+    "verifyEmail": "Verificar e-mail"
   },
   "nav": {
     "workspace": "Espaço de Trabalho",
